@@ -13,6 +13,7 @@
       "!**/*.tsbuildinfo",
       "!**/package-lock.json",
       "!**/*.md",
+      "!website/tx-diagram-ui/**",
       "!offchain/tx3/devnet/genesis",
       "!onchain",
       "!formal",
