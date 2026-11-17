@@ -23,6 +23,14 @@ belong to M1.2. A vesting artifact used by an M1.1 property or workflow test rem
 an M1.1 fixture. Only common predicates and generic process execution belong in
 [Shared](../Shared/README.md).
 
+## Phase 2: candidate generalisation
+
+Phase 2 aims to broaden useful candidate coverage across validators and models.
+Begin with discussion, research, analysis, and bounded experiments. Agree each
+claim, model, assumptions, limitations, and implementation scope before coding.
+Preserve the original validator snapshots and keep earlier results tied to their
+tested revisions and bounds.
+
 Historical validation retains its original revisions, model bounds, artifacts,
 and outcomes. Moving an implementation or updating a command path does not rerun
 its proofs or convert a timeout into a result.
