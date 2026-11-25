@@ -16,17 +16,12 @@ lake exe workflow_up004_tests --unit
 lake exe workflow_declarative_up004_tests
 ```
 
-The public run selects two combinations. `someRejected_claim` and
-`someRejected_cancel` each ask whether a context satisfies `validScriptContext`
-and the validator rejects it with an error or a non-unit halt within the bound.
-Fuel exhaustion never counts as rejection. These primary existential goals need
-no separate applicability jobs.
-
-The expected reference outcome is two PASS results. A workflow timeout or
-compiler/solver error leaves the affected claim unresolved; a script error is an
-explicit rejection. Confirm the outcome with
-fresh execution evidence. The public CLI command is a separate check from the
-automated native app scenario.
+The public command selects four combinations. The reference vesting artifact
+supports the TxM-007 Claim and TxM-008 Cancel jobs, with expected PASS results.
+Its datum falls outside the input schemas for TxM-010 and TxM-011, so those
+combinations skip. The automated vesting scenario selects the original pair.
+For the new spending models, use [the reusable fixture](../UP012/Inputs/reusable.json)
+with `--check UP-004`. Each admitted model generates its own existence obligation.
 
 The terminal prints a `Review` path to a local navigation README and an `Index`
 path to `run.json`. Each `UP-004-v1-TxM-007` or `UP-004-v1-TxM-008` directory retains
@@ -34,12 +29,10 @@ path to `run.json`. Each `UP-004-v1-TxM-007` or `UP-004-v1-TxM-008` directory re
 and `Checks.lean`. The shared source snapshot records the imported property and
 native models. These files stay under ignored `formal/output/` folders.
 
-The property-owned suite checks the original artifact, the second native-allowlist
-artifact, an incompatible vault, and equivalence to the original formulas. The
-workflow suite expects two PASS results for the original artifact and tests
-both skip paths. UP-004 skips the second artifact even though native model
-admission recognizes it. Native admission does not support the vault. Neither
-skip establishes a passing property.
+The vesting checks cover the original and alternate vesting artifacts and an
+incompatible vault. UP-004 admits only the original vesting artifact on the
+Claim and Cancel pairings. The TxM-010 and TxM-011 pairings use schema admission.
+The [property guide](../../../Properties/UP004/README.md) describes the claims and limits.
 
 A controlled app run sets a 1 ms execution deadline and expects two TIMEOUT
 results with INCONCLUSIVE assessments and retained generated files and logs.
@@ -62,8 +55,3 @@ automatic Aiken build or duplicate production validator fixture.
 
 The original [standalone guide](../../../Standalone/LinearVesting/UP004.md)
 retains earlier measured results and its separate always-accepting control command.
-The [property scope](../../../Properties/UP004/README.md) describes
-the fixed models and original-artifact restriction. Passing these checks does not
-establish ledger reachability, arbitrary action coverage, or funds safety. The
-integration adds no minimum ADA requirement and prints no rejected transaction
-witness. Workflow test success alone does not establish general readiness.

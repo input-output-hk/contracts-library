@@ -102,12 +102,19 @@ private def defaultSelection (root evidence : FilePath) : IO Unit := do
   let path := evidence / "unapplied parameter.json"
   IO.FS.writeFile path ((input.setObjVal! "validators" (.arr prepared)).pretty ++ "\n")
   let result ← invoke root evidence "default-selection" #["run", path.toString]
-  let (_, _, results) ← outputRun result
-  check "default discovery keeps all twenty current combinations"
-    (results.size == 20 && results.all fun checkResult =>
+  let (_, index, results) ← outputRun result
+  let entries ← array (← array index "validators")[0]! "checks"
+  for property in #["UP-000", "UP-004"] do
+    for model in #["TxM-010", "TxM-011"] do
+      let matching := entries.filter fun row =>
+        ((row.getObjVal? "property" >>= fun p => p.getObjValAs? String "id").toOption == some property) &&
+        (row.getObjValAs? String "tx_model").toOption == some model
+      check s!"default discovery records {property} and {model} once" (matching.size == 1)
+  check "unapplied parameters skip every registered combination"
+    (results.size == 24 && results.all fun checkResult =>
       (checkResult.getObjValAs? String "status").toOption == some "INCONCLUSIVE" &&
       (checkResult.getObjVal? "obligations" >>= Json.getArr?).toOption.any (·.isEmpty))
-  counts result "vault.vault" ["0", "0", "20", "0", "0"]
+  counts result "vault.vault" ["0", "0", "24", "0", "0"]
 
 private def declaredPurposes (root evidence : FilePath) : IO Unit := do
   let input ← json (root / "Formal/Universal/Workflow/Tests/UP012/Inputs/reusable.json")
