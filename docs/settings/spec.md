@@ -78,7 +78,7 @@ both parameterized by the constants of §3.b and sharing the same dispatch logic
 - **`settings`** (`settings.ak`) — reference validator. Its `validate_datum`
   predicate is the constant `True`, so any well-formed value is admissible
   (§6.a).
-- **`settings_typed`** (`settings_typed.ak`) — typed fork. Admissible values are
+- **`settings_typed`** (`settings_typed.ak`) — typed variant. Admissible values are
   exactly `Constr(0, [_])`: a single-field constructor whose field may be any
   `Data` (`onchain/lib/settings/typed.ak`; §6.d R7).
 
@@ -253,8 +253,12 @@ Attacks the protocol defends against, each backed by the invariants of §6.b:
 
 - **`validate_datum` semantics are deployer-chosen.** The reference `settings`
   validator uses a `True` stub; `settings_typed` ships a concrete predicate
-  (`Constr(0, [_])`, §3.d). Deployers who need other admissible values must fork
-  the validator; nothing here validates the setting's _meaning_.
+  (`Constr(0, [_])`, §3.d). Deployers who need other admissible values write
+  their own validator that calls `reference_spend` / `reference_mint` from
+  `settings/reference` with their own predicate, as `settings_typed` does. The
+  predicate is a function, not `Data`, so it cannot be a validator parameter:
+  each choice yields a distinct script hash. Nothing here validates the
+  setting's _meaning_.
 - **`apply_delay` is trusted at deployment.** The reference validator does not
   constrain it (a negative delay would admit immediate applies); it is part of
   the script hash, so all parties can see it.

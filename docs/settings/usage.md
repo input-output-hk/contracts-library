@@ -91,9 +91,11 @@ payment credential of the Settings address:
 | `settingsTokenName` | Asset name of the instance NFT (default `"settings"` hex-encoded) |
 
 The setting value itself is arbitrary `Data`. The reference validator accepts
-anything (`validate_datum` is a `True` stub); the `settings_typed` fork
+anything (`validate_datum` is a `True` stub); the `settings_typed` variant
 requires `Constr(0, [_])` — a single-field constructor whose field may be any
-`Data`. If you need a different predicate, fork the validator (§6.a of the spec).
+`Data`. If you need a different predicate, write your own validator that calls
+`reference_spend` / `reference_mint` from `settings/reference` with it, as
+`settings_typed` does (§6.a of the spec).
 
 ## Reading the settings (consumers)
 
@@ -143,7 +145,7 @@ const scriptAddr = settingsScriptAddress(script, networkId);
 ```
 
 Use `settingsTypedScript(params)` instead if you deploy the `settings_typed`
-fork (integer-valued settings).
+variant (values must be `Constr(0, [_])`).
 
 ### 2. Launch
 
@@ -369,7 +371,7 @@ and invoked via a withdraw-0 keyed by its reward address
   reproduce the spent UTxO's full address; move the instance to a new staking
   key only via a fresh deployment.
 - **`validate_datum` is a stub.** Nothing validates the *meaning* of the
-  value unless you deploy the `settings_typed` fork or your own fork.
+  value unless you deploy the `settings_typed` variant or your own validator.
 - **Slot/ms rounding.** Builders compute `next_apply` from the validity upper
   bound's slot-start millisecond conversion (exclusive upper bound: the start
   of the slot after the window); keep that convention if you write your own
