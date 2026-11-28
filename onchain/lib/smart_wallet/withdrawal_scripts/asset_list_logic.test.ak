@@ -96,6 +96,18 @@ fn allow_only(
 
 // ------------------------------------------------- only_allowed_assets_moved
 
+// Name-level allow entries: moving a listed name is accepted. Every other
+// name-level case rejects, so this is the only check that matching by name
+// can succeed.
+test allow_listed_name_ok() {
+  only_allowed_assets_moved(
+    tx(holding(policy_a, name_x, 10), lovelace(2_000_000)),
+    Script(wallet_policy),
+    wallet_token,
+    allow_only(policy_a, [name_y, name_x]),
+  )
+}
+
 test allow_rejects_unlisted_name() fail {
   only_allowed_assets_moved(
     tx(holding(policy_a, name_x, 10), lovelace(2_000_000)),
@@ -273,8 +285,10 @@ fn asset_scenario() -> Fuzzer<(PolicyId, AssetName, Int, Int)> {
           fuzz.and_then(
             fuzz.int_between(1, 1_000),
             fn(qty_in) {
+              // Unchanged half the time, so the `iff unchanged` properties
+              // exercise their accepted side too.
               fuzz.map(
-                fuzz.int_between(0, 1_000),
+                fuzz.either(fuzz.constant(qty_in), fuzz.int_between(0, 1_000)),
                 fn(qty_out) { (policy, name, qty_in, qty_out) },
               )
             },
@@ -319,5 +333,7 @@ test prop_deny_listed_policy_iff_unchanged(
     wallet_token,
     allow_any(policy),
   )
+  fuzz.label_if(@"moving", qty_in != qty_out)
+  fuzz.label_if(@"unchanged", qty_in == qty_out)
   accepted == ( qty_in == qty_out )
 }

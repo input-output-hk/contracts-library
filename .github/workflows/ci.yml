@@ -63,6 +63,10 @@ jobs:
           key: ${{ runner.os }}-aiken-${{ hashFiles('onchain/aiken.lock') }}
           restore-keys: |
             ${{ runner.os }}-aiken-
+      # scripts/pbt-coverage.mjs reads the aiken report (no npm deps).
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
       - name: On-chain checks
         run: just onchain
 

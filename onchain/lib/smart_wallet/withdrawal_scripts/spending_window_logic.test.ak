@@ -193,13 +193,38 @@ test prop_window_initial_state(last_upper via fuzz.int()) {
   initial_state_valid(state(last_upper)) == ( last_upper == 0 )
 }
 
+/// `(last_upper, lower, upper_delta, window, next_upper)`. A never-spent
+/// state half the time, a lower bound either past or inside the cooldown,
+/// a range width either within or over the window, and the recorded `next_upper`
+/// equal to `upper` half the time (random otherwise).
 fn window_scenario() -> Fuzzer<(Int, Int, Int, Int, Int)> {
-  fuzz.tuple5(
-    fuzz.int_between(0, 10_000_000),
-    fuzz.int_between(0, 10_000_000),
-    fuzz.int_between(0, 1_000_000),
-    fuzz.int_between(0, 5_000_000),
-    fuzz.int_between(0, 10_000_000),
+  fuzz.and_then(
+    fuzz.tuple3(
+      fuzz.int_between(1, 5_000_000),
+      fuzz.either(fuzz.constant(0), fuzz.int_between(1, 10_000_000)),
+      fuzz.int_between(-1_000_000, 1_000_000),
+    ),
+    fn(params) {
+      let (window_value, last_upper, gap_offset) = params
+      // Lower bound `window + gap_offset` after the previous spend: elapsed
+      // when the offset is non-negative, still cooling down otherwise.
+      let lower = last_upper + window_value + gap_offset
+      fuzz.and_then(
+        fuzz.either(
+          fuzz.int_between(0, window_value),
+          fuzz.int_between(window_value + 1, window_value + 1_000_000),
+        ),
+        fn(upper_delta) {
+          let upper = lower + upper_delta
+          fuzz.map(
+            fuzz.either(fuzz.constant(upper), fuzz.int_between(0, 20_000_000)),
+            fn(next_upper) {
+              (last_upper, lower, upper_delta, window_value, next_upper)
+            },
+          )
+        },
+      )
+    },
   )
 }
 
@@ -213,8 +238,15 @@ test prop_window_rule(
     lower,
     upper,
   )
-  let expected = ( last_upper == 0 || lower - last_upper >= window_value ) && upper_delta <= window_value && next_upper == upper
+  let first_spend = last_upper == 0
+  let cooled_down = lower - last_upper >= window_value
+  let narrow = upper_delta <= window_value
+  let records_upper = next_upper == upper
+  let expected = ( first_spend || cooled_down ) && narrow && records_upper
   fuzz.label_if(@"accepted", expected)
-  fuzz.label_if(@"rejected", !expected)
+  fuzz.label_if(@"first-spend", first_spend)
+  fuzz.label_if(@"cooling-down", !first_spend && !cooled_down)
+  fuzz.label_if(@"too-wide", !narrow)
+  fuzz.label_if(@"wrong-next", !records_upper)
   validate_with_window(tx, window_value) == expected
 }

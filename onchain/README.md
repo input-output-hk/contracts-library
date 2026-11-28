@@ -68,6 +68,26 @@ keep unit tests for exact boundaries, regression pins, and rule-specific
   fixtures.
 - Name properties `prop_*` and use `fuzz.label*` for interesting branches
   (empty vs non-empty, key vs script, boundaries).
+- **Label every outcome a property asserts, and make the generator reach it on
+  purpose.** A property of the form `validate(tx) == expected` silently tests
+  only one side if the generator never produces the other: a random gain almost
+  never equals an exact principal, and two independent random integers are
+  almost never equal. Draw the target case explicitly (for example
+  `fuzz.either(fuzz.constant(target), other)`), include the ±1 boundary where
+  the rule is an exact or strict comparison, and label `accepted` / `rejected`
+  (or the specific reasons).
+- Validators that reject by crashing (`expect`) cannot be compared to an
+  expected `Bool`. Write an accept/reject pair instead: one property that
+  generates only valid spends, and one marked `fail` that generates only spends
+  breaking exactly one rule. On a property, `fail` passes only if **every**
+  sample fails (`fail once` passes after a single failing sample). Back each
+  `fail` property with a mutation check: weaken the rule and confirm the
+  property catches it, so it is not passing because the fixture crashes.
+- `just onchain` and `just pbt` fail if any labelled property reaches fewer
+  than two labels or hits a label in under 2% of iterations
+  (`scripts/pbt-coverage.mjs`, report in `build/test-report.json`).
+- Removing a unit test because a property subsumes it is only safe if the
+  property's labels show it reaches that test's case.
 - `aiken check` runs property tests with 100 samples by default. Reproduce a
   failure with the seed it reports: `aiken check --seed <seed>`.
 - CI runs the PR suite at `--max-success=100`; the nightly job runs

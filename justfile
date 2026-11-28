@@ -34,15 +34,24 @@ fmt-check:
 lint:
     npm run lint:check
 
-# On-chain: aiken check, aiken build, fail if plutus.json drifted.
-onchain:
-    cd onchain && aiken check --max-success=100
+# On-chain: aiken check + property label coverage, aiken build, plutus.json drift.
+onchain: (pbt-coverage "100")
     cd onchain && aiken build
     cd onchain && git diff --exit-code -- plutus.json
 
 # Nightly-strength property tests, as .github/workflows/onchain-pbt.yml runs.
-pbt:
-    cd onchain && aiken check --max-success=1000
+pbt: (pbt-coverage "1000")
+
+# aiken check at `samples`; fail on a failed test or an unreached property label.
+pbt-coverage samples="100":
+    #!/usr/bin/env bash
+    set -uo pipefail
+    report=onchain/build/test-report.json
+    mkdir -p onchain/build
+    (cd onchain && aiken check --max-success={{samples}}) > "$report"
+    status=$?
+    node scripts/pbt-coverage.mjs "$report" || status=1
+    exit $status
 
 # Re-pin the off-chain blueprints from onchain/plutus.json (writes).
 blueprints:

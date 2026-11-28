@@ -90,6 +90,19 @@ fn check(action: VaultAction, self: Transaction) -> Bool {
 
 // ------------------------------------------------------------------ deposit
 
+// Anchor for the accepted side: the other deposit tests all reject, so without
+// this a validator refusing every deposit would still pass them.
+test deposit_ok() {
+  check(
+    VaultDeposit,
+    Transaction {
+      ..placeholder,
+      inputs: [vault_input(0, 5_000_000, True)],
+      outputs: [vault_output(5_000_000 + principal, True)],
+    },
+  )
+}
+
 test deposit_rejects_datum_change() {
   let tampered = Output {
     ..vault_output(5_000_000 + principal, True),
@@ -121,6 +134,30 @@ test deposit_rejects_without_nft() {
 }
 
 // ------------------------------------------------------------------- top-up
+
+// `VaultTopUp` needs no signature, so the strict `> 0` gain is the only thing
+// stopping anyone from withdrawing through it. Pin the zero-gain edge.
+test top_up_rejects_zero_gain() {
+  !check(
+    VaultTopUp,
+    Transaction {
+      ..placeholder,
+      inputs: [vault_input(0, 5_000_000, True)],
+      outputs: [vault_output(5_000_000, True)],
+    },
+  )
+}
+
+test top_up_rejects_loss() {
+  !check(
+    VaultTopUp,
+    Transaction {
+      ..placeholder,
+      inputs: [vault_input(0, 5_000_000, True)],
+      outputs: [vault_output(4_999_999, True)],
+    },
+  )
+}
 
 test top_up_rejects_removing_native_asset() {
   !check(
@@ -388,12 +425,24 @@ test deposit_rejects_removing_native_asset() {
 
 // --------------------------------------------------------------- properties
 
+// An offset from an exact target: zero (the target itself), the ±1 boundary,
+// or an arbitrary non-zero distance. Each branch is drawn a third of the time,
+// so both the accepted and the rejected side of an exact-equality rule run.
+fn offset() -> Fuzzer<Int> {
+  fuzz.either3(
+    fuzz.constant(0),
+    fuzz.one_of([-1, 1]),
+    fuzz.such_that(fuzz.int_between(-1_000_000, 1_000_000), fn(d) { d != 0 }),
+  )
+}
+
 test prop_deposit_exact_principal(
-  (input_ada, gain) via fuzz.tuple(
-    fuzz.int_between(0, 10_000_000),
-    fuzz.int_between(0, 1_000_000),
+  (input_ada, off) via fuzz.tuple(
+    fuzz.int_between(2_000_000, 10_000_000),
+    offset(),
   ),
 ) {
+  let gain = principal + off
   let tx = Transaction {
     ..placeholder,
     inputs: [vault_input(0, input_ada, True)],
@@ -407,8 +456,12 @@ test prop_deposit_exact_principal(
 
 test prop_top_up_positive_gain(
   (input_ada, gain) via fuzz.tuple(
-    fuzz.int_between(0, 10_000_000),
-    fuzz.int_between(0, 1_000_000),
+    fuzz.int_between(2_000_000, 10_000_000),
+    fuzz.either3(
+      fuzz.int_between(1, 1_000_000),
+      fuzz.constant(0),
+      fuzz.int_between(-1_000_000, -1),
+    ),
   ),
 ) {
   let tx = Transaction {
@@ -417,17 +470,16 @@ test prop_top_up_positive_gain(
     outputs: [vault_output(input_ada + gain, True)],
   }
   let expected = gain > 0
-  fuzz.label_if(@"gain", expected)
-  fuzz.label_if(@"no-gain", !expected)
+  fuzz.label_if(@"gain", gain > 0)
+  fuzz.label_if(@"no-gain", gain == 0)
+  fuzz.label_if(@"loss", gain < 0)
   check(VaultTopUp, tx) == expected
 }
 
 test prop_redeem_conservation(
-  (burned, payout) via fuzz.tuple(
-    fuzz.int_between(1, 1_000_000),
-    fuzz.int_between(0, 1_000_000),
-  ),
+  (burned, off) via fuzz.tuple(fuzz.int_between(2, 1_000_000), offset()),
 ) {
+  let payout = burned + off
   let tx = Transaction {
     ..placeholder,
     inputs: [vault_input(0, 10_000_000, True)],
