@@ -243,7 +243,7 @@ self-transfer that writes (or clears) the certificate's `commit`.
 | **Withdrawals** | `programmable_logic_global` [TransferAct] → `transfer` → `transfer_logic` (ours). |
 | **Signatures** | Owner. |
 | **Outputs** | Certificate at the PLB [stake: owner], same name step `k`, `{ start, commit: Some(pay), cnt_policy }` — or `None` to revoke. |
-| **Constraints** | `commit` may change only when the input and output stake credentials are equal (a self-transfer, §4.3); the name step, `start` and `cnt_policy` are preserved (I7). Only the owner can authorise it, so the commitment is authentic; it is cleared automatically whenever the owner changes, so the issuer can never pay a previous owner. |
+| **Constraints** | `commit` may change only when the input and output stake credentials are equal (a self-transfer, §4.3); the name step, `start` and `cnt_policy` are preserved (I7). Only the owner can authorise it, so the commitment is authentic; it is cleared automatically whenever the owner changes, so the issuer can never pay a previous owner. `pay` must be able to spend a datum-less output (I9): a key, a native script or a Plutus V3 script — **never a Plutus V1/V2 script**, which could not spend the issuer-triggered payouts (§7). |
 
 ### 4.5 Coupon claim (step k, T-k)
 
@@ -512,6 +512,23 @@ scope.
 - **Certificate custody.** The holder must hold a certificate to claim from its
   unit; losing it loses that unit's remaining coupons and the principal claim
   (bounded by I1's transferability).
+- **Committed scripts must spend without a datum.** Issuer-triggered payouts
+  carry no datum (I9), and the ledger cannot run a Plutus V1/V2 script on an
+  output without one. If an owner commits a V1/V2 script hash as `pay`, every
+  coupon and the principal the issuer triggers to it are **locked forever** —
+  with no further action from the holder. The validator cannot tell a script's
+  language from its hash, so this is not enforced on-chain: `commit` must be a
+  key, a native script or a Plutus V3 script that accepts a missing datum. The
+  MeshJS `buildAuthorizeTx` refuses a script commit unless the caller confirms
+  this (`scriptCommitSpendsWithoutDatum: true`). The owner's own claim and
+  graduation paths are unaffected, since the owner picks those outputs.
+  *Possible future improvement:* let the owner pin the payout datum alongside
+  the credential (e.g. `commit: Option<(Credential, Datum)>`, with `NoDatum` as
+  today's behaviour), and have `coupon_to_pay` require exactly that datum.
+  That would make V1/V2 scripts and datum-reading payees (vesting, smart
+  wallets) safe targets while keeping the issuer from choosing the datum: the
+  owner, not the issuer, fixes it at authorization. The cost is a larger
+  certificate datum and a datum-format change for every certificate.
 - **Issuer liveness.** Issuer triggering is a convenience: if the issuer never
   triggers, the owner can always claim and graduate through the transfer path.
 - **Issuer graduation leaves one shell.** On a claim, the third-party logic

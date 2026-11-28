@@ -758,10 +758,39 @@ export interface AuthorizeTxParams extends TxBase {
   holderStakeHash: string;
   holderIsScript?: boolean;
   authorizer?: ScriptAuthorizer;
+  /**
+   * Required (`true`) to commit a script credential. Issuer-triggered payouts
+   * are datum-less outputs (I9), and a Plutus V1/V2 script can never spend an
+   * output without a datum, so those payouts would be locked forever. Set
+   * this only after checking that the committed script is a native or Plutus
+   * V3 script that accepts a missing datum. The hash alone does not reveal the
+   * script's language, so the builder cannot check this itself.
+   */
+  scriptCommitSpendsWithoutDatum?: boolean;
+}
+
+/**
+ * A committed script credential must be able to spend the datum-less outputs
+ * the issuer-triggered paths produce. Reject a script commit unless the caller
+ * has explicitly confirmed it; key commits and revocations always pass.
+ */
+function assertCommitSpendsWithoutDatum(p: AuthorizeTxParams): void {
+  if (
+    p.commit?.kind === "script" &&
+    p.scriptCommitSpendsWithoutDatum !== true
+  ) {
+    throw new Error(
+      "Committing a script credential requires scriptCommitSpendsWithoutDatum: " +
+        "true. Issuer-triggered payouts carry no datum, so a Plutus V1/V2 " +
+        "script could never spend them; commit only a native or Plutus V3 " +
+        "script that accepts a missing datum.",
+    );
+  }
 }
 
 /** Self-transfer opt-in/revoke (§4.4): same stake, `commit` written. */
 export async function buildAuthorizeTx(p: AuthorizeTxParams): Promise<string> {
+  assertCommitSpendsWithoutDatum(p);
   return buildTransferTx({
     txBuilder: p.txBuilder,
     deployment: p.deployment,

@@ -716,6 +716,42 @@ describe("authorize delegates to transfer with the commit written", () => {
   });
 });
 
+describe("authorize guards script commits against datum-less payouts", () => {
+  const scriptCommit = { kind: "script" as const, hash: "c5".repeat(28) };
+  const params = () => {
+    const cert = certUtxo(0);
+    return {
+      ...base([cert]),
+      bond,
+      node,
+      certificate: cert,
+      datum: holderDatum,
+      holderStakeHash: HOLDER_KEY,
+      holderIsScript: false,
+    };
+  };
+
+  it("rejects a script commit without the explicit confirmation", async () => {
+    await expect(
+      buildAuthorizeTx({ ...params(), commit: scriptCommit }),
+    ).rejects.toThrow(/scriptCommitSpendsWithoutDatum/);
+  });
+
+  it("accepts a script commit once confirmed", async () => {
+    const hex = await buildAuthorizeTx({
+      ...params(),
+      commit: scriptCommit,
+      scriptCommitSpendsWithoutDatum: true,
+    });
+    expect(deserializeTx(hex).body()).toBeDefined();
+  });
+
+  it("needs no confirmation to revoke", async () => {
+    const hex = await buildAuthorizeTx({ ...params(), commit: null });
+    expect(deserializeTx(hex).body()).toBeDefined();
+  });
+});
+
 describe("redeem burns coupons and pays the payouts", () => {
   it("pays the payout addresses and drains the vault by the coupon value", async () => {
     const vault = utxo(tx("d2"), vaultAddress(bond), [

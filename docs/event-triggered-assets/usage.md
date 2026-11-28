@@ -255,7 +255,7 @@ writes (or clears) the payout commitment — only a self-transfer may change
 | Builder | Purpose | Key args |
 | --- | --- | --- |
 | `buildTransferTx` | Plain transfer / owner change (§4.3) | `bond`, `node`, `certificate`, `recipientAddress`, `outputDatum`, `holderStakeHash` |
-| `buildAuthorizeTx` | Opt-in/out of the issuer trigger (§4.4) | `bond`, `node`, `certificate`, `datum`, `commit` (`{ kind: "key", hash }` to commit, `null` to revoke) |
+| `buildAuthorizeTx` | Opt-in/out of the issuer trigger (§4.4) | `bond`, `node`, `certificate`, `datum`, `commit` (`{ kind: "key", hash }` to commit, `null` to revoke); a `{ kind: "script", hash }` commit also needs `scriptCommitSpendsWithoutDatum: true` |
 
 Both spend the certificate through the transfer dispatch chain and preserve
 `start` and `cnt_policy` byte-for-byte.
@@ -567,6 +567,13 @@ Notes:
   datum hash. `commit` is owner-set, may change only on a self-transfer, and is
   cleared on an owner change. The ghost shell preserves the spent UTxO's
   address and datum byte-for-byte.
+- **Never commit a Plutus V1/V2 script.** Issuer-triggered payouts carry no
+  datum, and a Plutus V1/V2 script cannot spend an output without one, so every
+  coupon and the principal the issuer pays to such a `commit` would be locked
+  forever. Commit a key, a native script, or a Plutus V3 script that accepts a
+  missing datum. `buildAuthorizeTx` rejects a script commit unless you pass
+  `scriptCommitSpendsWithoutDatum: true` to confirm you have checked this; the
+  builder cannot read the script's language from its hash.
 - **The issuer path is enforced by the CIP-113 core.** A certificate spend is a
   PLB spend: the PLB requires the global dispatcher, `ThirdPartyAct` requires
   the core third-party validator, and that validator requires this module's

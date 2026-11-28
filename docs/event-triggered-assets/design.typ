@@ -271,6 +271,7 @@ certificate to themselves with a committed payment credential._
     - The owner writes `commit: Some(pay)` (or `None` to revoke) on a self-transfer: same stake in and out, step name, `start` and `cnt_policy` preserved. Only the owner can authorise it, so the commitment is authentic.
     - `commit` is cleared automatically when the owner changes — a transfer to a different stake must set it to `None` — so the issuer can never pay a previous owner.
     - With the commitment in place the issuer may trigger this certificate's coupon claims and graduation through the third-party path (issuer pages), always paying `pay`; the owner keeps the self-service path.
+    - `pay` must be able to spend a datum-less output: a key, a native script or a Plutus V3 script. Issuer-triggered payouts carry no datum, so a Plutus V1/V2 `pay` would lock every issuer-paid coupon and the principal forever. This is not checked on-chain (a script hash does not reveal its language); the off-chain builder requires an explicit confirmation for script commits. A possible future improvement is an owner-pinned payout datum committed alongside `pay`.
   ],
 )
 
