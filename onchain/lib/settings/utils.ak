@@ -2,7 +2,6 @@
 //// continuation outputs. See `docs/settings/spec.md` §4.a and §5.b–§5.c.
 
 use aiken/collection/list
-use cardano/address.{Script}
 use cardano/assets.{AssetName, PolicyId, has_nft_strict, match}
 use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Transaction, find_input,
@@ -42,7 +41,6 @@ pub fn expect_continuation(
 ) -> Data {
   expect Some(cont_output) = list.at(outputs, out_ix)
   expect Some(own_input) = find_input(inputs, own_ref)
-  expect Script(_) = own_input.output.address.payment_credential
 
   expect  
       Output {

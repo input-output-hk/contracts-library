@@ -516,6 +516,28 @@ test apply_ok_with_extra_lovelace() {
   )
 }
 
+test rejects_apply_foreign_token_stuffing() fail {
+  spend_with_value(
+    Apply { out_ix: 0 },
+    pending(),
+    datum(value_b()),
+    value_nft() |> assets.add(other_policy, "foreign", 1),
+    now,
+    [applier],
+  )
+}
+
+test rejects_apply_nft_detached() fail {
+  spend_with_value(
+    Apply { out_ix: 0 },
+    pending(),
+    datum(value_b()),
+    assets.from_lovelace(2_000_000),
+    now,
+    [applier],
+  )
+}
+
 test rejects_apply_without_pending() fail {
   spend(Apply { out_ix: 0 }, datum(value_a()), datum(value_a()), now, [applier])
 }
