@@ -7,6 +7,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # release.yml runs the full suite before publishing. Every job blocks there:
+  # github.event_name is the caller's (push), not pull_request.
+  workflow_call:
 
 # New pushes cancel stale runs of the same branch (a PR run takes ~30 min,
 # dominated by the Yaci e2e suite; the ~45 min tx3 devnet suites live in
@@ -88,6 +91,9 @@ jobs:
       # (plain node — no dependencies needed for this step).
       - name: Blueprint sync check
         run: just blueprints-check
+      # One version across aiken.toml, package.json and the lockfiles.
+      - name: Version check
+        run: just release-check
       - name: Install
         run: just install lib
       - name: Typecheck & unit tests
