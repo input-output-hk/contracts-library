@@ -33,6 +33,7 @@ import {
   lovelaceSpendingPeriodLimitCode,
   paymentStakingAllowListCode,
   paymentStakingDenyListCode,
+  recipientDatumCheckCode,
   spendingWindowCode,
 } from "./blueprint";
 import {
@@ -47,6 +48,7 @@ import {
   lovelaceSpendingPeriodLimitParamsToData,
   paymentStakingAllowListParamsToData,
   paymentStakingDenyListParamsToData,
+  recipientDatumCheckParamsToData,
   spendingWindowParamsToData,
 } from "./datum";
 import type {
@@ -61,6 +63,7 @@ import type {
   LovelaceSpendingPeriodLimitParams,
   PaymentStakingAllowListParams,
   PaymentStakingDenyListParams,
+  RecipientDatumCheckParams,
   SpendingWindowParams,
 } from "./types";
 
@@ -172,6 +175,20 @@ export function assetDepositDenyListScript(
 /** Parameterized `fee_cap` script (spender): every spend pays at most `maxFee`. */
 export function feeCapScript(params: FeeCapParams): PlutusScript {
   return applyScript(feeCapCode, feeCapParamsToData(params));
+}
+
+/**
+ * Parameterized `recipient_datum_check` script (spender): payouts to each
+ * rule's credential must carry an inline datum satisfying its check. Throws
+ * on a rule set the script would refuse to register.
+ */
+export function recipientDatumCheckScript(
+  params: RecipientDatumCheckParams,
+): PlutusScript {
+  return applyScript(
+    recipientDatumCheckCode,
+    recipientDatumCheckParamsToData(params),
+  );
 }
 
 /** Address of a withdrawal script's reward account (stake credential). */

@@ -7,16 +7,18 @@
 //// fail until the corresponding fix lands; the `control_*` tests check that the
 //// fixtures themselves describe valid, honest transactions.
 
+use aiken/collection/list
 use aiken/crypto.{ScriptHash, VerificationKeyHash}
 use aiken/interval
 use cardano/address.{
-  Address, Inline, Script, VerificationKey, from_script, from_verification_key,
+  Address, Credential, Inline, Script, VerificationKey, from_script,
+  from_verification_key,
 }
 use cardano/assets.{Assets}
 use cardano/certificate.{Certificate, RegisterCredential, UnregisterCredential}
 use cardano/transaction.{
-  InlineDatum, Input, NoDatum, Output, OutputReference, Publish, Transaction,
-  placeholder,
+  Datum, DatumHash, InlineDatum, Input, NoDatum, Output, OutputReference,
+  Publish, Transaction, placeholder,
 }
 use settings/types as settings_types
 use smart_wallet/checks
@@ -28,10 +30,15 @@ use smart_wallet/types.{
 use smart_wallet/withdrawal_scripts/asset_allow_list
 use smart_wallet/withdrawal_scripts/asset_deposit_allow_list
 use smart_wallet/withdrawal_scripts/fee_cap
+use smart_wallet/withdrawal_scripts/full_recipient_allow_list
 use smart_wallet/withdrawal_scripts/lovelace_spending_limit
 use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit
 use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit_logic.{
   SpendingPeriodState,
+}
+use smart_wallet/withdrawal_scripts/recipient_datum_check
+use smart_wallet/withdrawal_scripts/recipient_datum_logic.{
+  BytesOfLength, Constr, DataCheck, IntBetween,
 }
 use smart_wallet/withdrawal_scripts/spending_window
 use smart_wallet/withdrawal_scripts/spending_window_logic.{SpendingWindowState}
@@ -74,6 +81,20 @@ const fc2 = #"57575757575757575757575757575757575757575757575757575757"
 
 /// `fee_cap` cap.
 const max_fee = 2_000_000
+
+/// Two `recipient_datum_check` instances (different rules, hence different
+/// hashes), and a `full_recipient_allow_list` instance.
+const rdc = #"58585858585858585858585858585858585858585858585858585858"
+
+const rdc2 = #"59595959595959595959595959595959595959595959595959595959"
+
+const fral = #"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+
+/// A third-party script the wallet pays into, and one it has no rule for.
+const vault = #"e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1"
+
+const unknown_script =
+  #"e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2"
 
 const ada = 1_000_000
 
@@ -1002,4 +1023,212 @@ test publish_rejects_out_of_band_unregister_reregister() fail {
     certificates: [unregister(sl), register(sl)],
   }
   sl_publish(unregister(sl), tx)
+}
+
+// ------------------------------------------- 10. recipient_datum_check
+//
+// A payout to a third-party script under a datum that script never accepts
+// locks the funds for good. `recipient_datum_check` pins the datum of payouts
+// to the scripts it lists; payouts to scripts it does not list are untouched,
+// so a recipient allow-list is what forbids those.
+
+/// The vault's datum: `VaultDatum { owner: ByteArray, unlock: Int }`.
+type VaultDatum {
+  owner: ByteArray,
+  unlock: Int,
+}
+
+fn vault_rules() -> Pairs<Credential, DataCheck> {
+  [
+    Pair(
+      Script(vault),
+      Constr { index: 0, fields: [BytesOfLength(28), IntBetween(0, 1_000)] },
+    ),
+  ]
+}
+
+fn rdc_withdraw(tx: Transaction) -> Bool {
+  recipient_datum_check.recipient_datum_check.withdraw(
+    Script(wallet_hash),
+    wallet_token,
+    vault_rules(),
+    0,
+    Script(rdc),
+    tx,
+  )
+}
+
+fn rdc_publish(
+  rules: Pairs<Credential, DataCheck>,
+  certificate: Certificate,
+  tx: Transaction,
+) -> Bool {
+  recipient_datum_check.recipient_datum_check.publish(
+    Script(wallet_hash),
+    wallet_token,
+    rules,
+    0,
+    certificate,
+    tx,
+  )
+}
+
+fn fral_withdraw(tx: Transaction) -> Bool {
+  full_recipient_allow_list.full_recipient_allow_list.withdraw(
+    Script(wallet_hash),
+    wallet_token,
+    [from_script(vault)],
+    0,
+    Script(fral),
+    tx,
+  )
+}
+
+fn vault_datum(unlock: Int) -> Datum {
+  let raw: Data = VaultDatum { owner: member, unlock }
+  InlineDatum(raw)
+}
+
+/// A wallet spend paying 10 ADA to `recipient` under `datum`, with the given
+/// delegated spenders invoked.
+fn pay_script(
+  spenders: Pairs<ScriptHash, Data>,
+  recipient: Address,
+  datum: Datum,
+) -> Transaction {
+  Transaction {
+    ..member_tx(),
+    inputs: [wallet_in(wallet_out(nft_value(100 * ada), spenders, []))],
+    outputs: [
+      wallet_out(nft_value(90 * ada), spenders, []),
+      Output {
+        address: recipient,
+        value: assets.from_lovelace(10 * ada),
+        datum,
+        reference_script: None,
+      },
+    ],
+    withdrawals: list.map(spenders, fn(p) { Pair(Script(p.1st), 0) }),
+  }
+}
+
+fn rdc_datum() -> WalletDatum {
+  WalletDatum { spenders: [Pair(rdc, unit())], depositors: [] }
+}
+
+test control_pay_vault_with_valid_datum() {
+  let tx = pay_script(rdc_datum().spenders, from_script(vault), vault_datum(5))
+  core_spend(rdc_datum(), Spend, tx) && rdc_withdraw(tx)
+}
+
+test recipient_datum_rejects_out_of_range_datum() fail {
+  let tx = pay_script(
+    rdc_datum().spenders,
+    from_script(vault),
+    vault_datum(5_000),
+  )
+  core_spend(rdc_datum(), Spend, tx) && rdc_withdraw(tx)
+}
+
+test recipient_datum_rejects_missing_datum() fail {
+  let tx = pay_script(rdc_datum().spenders, from_script(vault), NoDatum)
+  core_spend(rdc_datum(), Spend, tx) && rdc_withdraw(tx)
+}
+
+/// A datum hash hides the value, so even a hash of a valid datum is refused.
+test recipient_datum_rejects_datum_hash() fail {
+  let tx = pay_script(
+    rdc_datum().spenders,
+    from_script(vault),
+    DatumHash(#"abcd"),
+  )
+  core_spend(rdc_datum(), Spend, tx) && rdc_withdraw(tx)
+}
+
+/// Re-pointing the payout's stake credential does not escape the rule: rules
+/// match on the payment credential.
+test recipient_datum_rejects_restaked_vault_address() fail {
+  let address = Address {
+    payment_credential: Script(vault),
+    stake_credential: Some(Inline(VerificationKey(member))),
+  }
+  let tx = pay_script(rdc_datum().spenders, address, vault_datum(5_000))
+  core_spend(rdc_datum(), Spend, tx) && rdc_withdraw(tx)
+}
+
+/// Leaving the check out of the transaction is not an escape: the core wallet
+/// requires every listed spender to be invoked.
+test recipient_datum_cannot_be_skipped() fail {
+  let tx = Transaction {
+    ..pay_script(rdc_datum().spenders, from_script(vault), vault_datum(5_000)),
+    withdrawals: [],
+  }
+  core_spend(rdc_datum(), Spend, tx)
+}
+
+/// Limitation: a script with no rule is not checked at all, so a quorum can
+/// still strand funds there.
+test control_unlisted_script_is_unconstrained() {
+  let tx = pay_script(
+    rdc_datum().spenders,
+    from_script(unknown_script),
+    NoDatum,
+  )
+  core_spend(rdc_datum(), Spend, tx) && rdc_withdraw(tx)
+}
+
+/// ...which a recipient allow-list listing only the vault closes.
+test recipient_datum_with_allow_list_rejects_unlisted_script() fail {
+  let datum = WalletDatum {
+    spenders: [Pair(rdc, unit()), Pair(fral, unit())],
+    depositors: [],
+  }
+  let tx = pay_script(datum.spenders, from_script(unknown_script), NoDatum)
+  and {
+    core_spend(datum, Spend, tx),
+    rdc_withdraw(tx),
+    fral_withdraw(tx),
+  }
+}
+
+test control_recipient_datum_with_allow_list_pays_vault() {
+  let datum = WalletDatum {
+    spenders: [Pair(rdc, unit()), Pair(fral, unit())],
+    depositors: [],
+  }
+  let tx = pay_script(datum.spenders, from_script(vault), vault_datum(5))
+  and {
+    core_spend(datum, Spend, tx),
+    rdc_withdraw(tx),
+    fral_withdraw(tx),
+  }
+}
+
+/// Adding the script requires its `publish` to accept the rules: an
+/// unsatisfiable rule is refused at registration, before it can block payouts.
+test recipient_datum_refuses_unsatisfiable_rules_on_add() {
+  let old = WalletDatum { spenders: [], depositors: [] }
+  let cert = register(rdc)
+  let tx = Transaction {
+    ..update_tx(old, rdc_datum(), [cert]),
+    redeemers: [Pair(Publish { at: 0, certificate: cert }, unit())],
+  }
+  and {
+    core_spend(old, UpdatePermissions { out_ix: 0 }, tx),
+    rdc_publish(vault_rules(), cert, tx),
+    !rdc_publish([Pair(Script(vault), IntBetween(1, 0))], cert, tx),
+  }
+}
+
+/// Changing the rules swaps the instance in a single UpdatePermissions: the
+/// old hash is unregistered and the new one published, so payouts are never
+/// unchecked in between.
+test control_recipient_datum_swapped_in_one_update() {
+  let new = WalletDatum { spenders: [Pair(rdc2, unit())], depositors: [] }
+  let cert = register(rdc2)
+  let tx = Transaction {
+    ..update_tx(rdc_datum(), new, [unregister(rdc), cert]),
+    redeemers: [Pair(Publish { at: 1, certificate: cert }, unit())],
+  }
+  core_spend(rdc_datum(), UpdatePermissions { out_ix: 0 }, tx)
 }

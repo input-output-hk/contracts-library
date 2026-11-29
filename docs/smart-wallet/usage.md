@@ -435,7 +435,7 @@ The reference validators are `lovelace_spending_limit`, `spending_window`,
 (`full_recipient_allow_list` / `full_recipient_deny_list`,
 `payment_staking_allow_list` / `payment_staking_deny_list`), the asset lists
 (`asset_allow_list` / `asset_deny_list`, `asset_deposit_allow_list` /
-`asset_deposit_deny_list`) and `fee_cap`. All
+`asset_deposit_deny_list`), `fee_cap` and `recipient_datum_check`. All
 are parameterized by the **wallet's payment credential** and the **asset name of
 its identifying NFT**, so one script instance works with exactly one wallet.
 Stateless scripts use the canonical marker `data: 0`: the reference validators
@@ -748,6 +748,81 @@ const capHash = resolveScriptHash(cap.code, cap.version);
 // datum: { spenders: [{ scriptHash: capHash, data: 0 }], depositors: [] }
 ```
 
+### `recipient_datum_check`
+
+Pins the **datum** of payouts to known scripts. A payout to a script under a
+datum that script never accepts — missing, a hash nobody has the preimage of,
+the wrong shape, or a value out of range — locks the funds for good, and no
+other check notices: the recipient address is fine. For each listed **payment
+credential** (any stake credential matches), every output paying it must carry
+an **inline** datum satisfying that credential's `DataCheck`; `NoDatum` and
+datum hashes are rejected, since neither can be inspected.
+
+A `DataCheck` describes the expected value:
+
+| `kind`          | Holds when the value is…                                          |
+| --------------- | ----------------------------------------------------------------- |
+| `anything`      | anything                                                          |
+| `equals`        | exactly `value`                                                   |
+| `oneOf`         | exactly one of `values` (non-empty)                               |
+| `constr`        | constructor `index` with exactly one check per field, in order    |
+| `intBetween`    | an integer in `[min, max]` (inclusive; `bigint` is fine)          |
+| `bytesOfLength` | a byte string of exactly `length` bytes (28 for a key/script hash) |
+
+`constr` nests, so a check can pin the shape of the recipient's datum type and
+constrain individual fields. A value of the wrong kind (bytes where a
+constructor is expected) rejects the spend.
+
+```ts
+import { recipientDatumCheckScript } from "@contracts-library/meshjs";
+
+// The vault expects `VaultDatum { owner: ByteArray, unlock: Int }`.
+const check = recipientDatumCheckScript({
+  wallet: { kind: "script", hash: walletHash },
+  walletTokenName: WALLET_TOKEN_NAME,
+  rules: [
+    {
+      credential: { kind: "script", hash: vaultHash },
+      check: {
+        kind: "constr",
+        index: 0,
+        fields: [
+          { kind: "equals", value: ownerKeyHash },       // our key, nobody else's
+          { kind: "intBetween", min: 0, max: 1_000 },    // a sane unlock time
+        ],
+      },
+    },
+  ],
+});
+const checkHash = resolveScriptHash(check.code, check.version);
+// datum: { spenders: [{ scriptHash: checkHash, data: 0 }], depositors: [] }
+```
+
+Things to know:
+
+- **Unlisted credentials are not checked.** A payout to a script without a rule
+  passes, whatever its datum. To also forbid unknown recipients, delegate a
+  recipient allow-list (`full_recipient_allow_list`) alongside it.
+- **Shape is not meaning.** A `constr` with `bytesOfLength(28)` accepts *any*
+  28-byte hash, including the wrong owner. Pin values that matter with
+  `equals` / `oneOf`. For checks the rule set cannot express (lists, maps,
+  cross-field conditions), write your own delegated script around
+  `payout_datums_valid` in `recipient_datum_logic.ak`, which takes the check
+  as an Aiken function — e.g. a typed `expect d: VaultDatum = raw`.
+- **The whole transaction is checked.** Like the recipient lists, every output
+  paying a listed credential must comply, including outputs funded by other
+  inputs.
+- **Rules are part of the script hash.** Changing them (including reordering)
+  is a new instance: swap it in **one** `UpdatePermissions`, unregistering the
+  old hash and registering the new one, so payouts are never unchecked.
+- **Invalid rule sets are refused.** Registration rejects a credential listed
+  twice, a rule on the wallet itself (its outputs are always exempt), and a
+  check no value can satisfy (`oneOf` with no values, `min > max`, a negative
+  index or length, at any depth). `recipientDatumCheckScript` throws on the same
+  mistakes, naming the offending rule.
+
+Stateless (`data: 0`).
+
 For custom scripts and hand-assembled transactions, the library exports
 `registerWithdrawalScript`, `deregisterWithdrawalScript`, and
 `invokeWithdrawalScript` (the builders call them internally via
@@ -880,6 +955,10 @@ tests use a 1-of-1 wallet.
   same script hash can never host another wallet.
 - **`Close` is an admin escape hatch.** The admin can drain the wallet to any
   address with `Close`, without member signatures or delegated-script approval.
+- **Payout datums are not checked by default.** A spend to a third-party
+  script under a datum it never accepts locks those funds permanently. Delegate
+  `recipient_datum_check` for the scripts the wallet pays, and validate datums
+  against the recipient's blueprint off-chain before signing.
 - **The wallet must survive a spend.** `Spend` requires an NFT-bearing
   continuation at the wallet address, with `depositors` unchanged, the
   `spenders` key set fixed, and a value no greater than the input's. Removing
