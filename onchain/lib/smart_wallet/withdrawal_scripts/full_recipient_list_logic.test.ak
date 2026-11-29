@@ -1,3 +1,4 @@
+use aiken/collection/list
 use aiken/fuzz
 use cardano/address.{
   Address, Script, VerificationKey, from_script, from_verification_key,
@@ -12,10 +13,15 @@ use cardano/certificate.{
 }
 use cardano/fuzz as cardano_fuzz
 use cardano/governance.{NicePoll, ProposalProcedure}
-use cardano/transaction.{InlineDatum, NoDatum, Output, Transaction, placeholder}
+use cardano/transaction.{
+  InlineDatum, Input, NoDatum, Output, OutputReference, Transaction, placeholder,
+}
 use smart_wallet/types.{WalletDatum}
 use smart_wallet/withdrawal_scripts/full_recipient_list_logic.{
   no_denied_recipients, only_allowed_recipients,
+}
+use smart_wallet/withdrawal_scripts/hidden_outflow_logic.{
+  CoveredOutflows, NoHiddenOutflows,
 }
 
 const wallet_policy =
@@ -70,11 +76,16 @@ fn tx_with(outputs: List<Output>) -> Transaction {
 }
 
 fn allowed_payout(tx: Transaction) -> Bool {
-  only_allowed_recipients(tx, Script(wallet_policy), [alice()])
+  only_allowed_recipients(
+    tx,
+    Script(wallet_policy),
+    [alice()],
+    NoHiddenOutflows,
+  )
 }
 
 fn denied_payout(tx: Transaction) -> Bool {
-  no_denied_recipients(tx, Script(wallet_policy), [alice()])
+  no_denied_recipients(tx, Script(wallet_policy), [alice()], NoHiddenOutflows)
 }
 
 // ------------------------------------------------- only_allowed_recipients
@@ -84,6 +95,7 @@ test allow_allows_multiple_listed_payouts() {
     tx_with([wallet_output(), payout(alice()), payout(bob())]),
     Script(wallet_policy),
     [alice(), bob()],
+    NoHiddenOutflows,
   )
 }
 
@@ -96,6 +108,7 @@ test allow_empty_list_rejects_any_payout() fail {
     tx_with([wallet_output(), payout(bob())]),
     Script(wallet_policy),
     [],
+    NoHiddenOutflows,
   )
 }
 
@@ -124,6 +137,7 @@ test deny_empty_list_allows_any_payout() {
     tx_with([wallet_output(), payout(alice())]),
     Script(wallet_policy),
     [],
+    NoHiddenOutflows,
   )
 }
 
@@ -140,6 +154,7 @@ test deny_exempts_wallet_address() {
     tx_with([wallet_output()]),
     Script(wallet_policy),
     [from_script(wallet_policy)],
+    NoHiddenOutflows,
   )
 }
 
@@ -157,6 +172,7 @@ test prop_allow_empty_rejects_payout(address via non_wallet_address()) {
     tx_with([wallet_output(), payout(address)]),
     Script(wallet_policy),
     [],
+    NoHiddenOutflows,
   )
 }
 
@@ -165,6 +181,7 @@ test prop_allow_listed_accepts(address via non_wallet_address()) {
     tx_with([wallet_output(), payout(address)]),
     Script(wallet_policy),
     [address],
+    NoHiddenOutflows,
   )
 }
 
@@ -173,6 +190,7 @@ test prop_deny_listed_rejects(address via non_wallet_address()) {
     tx_with([wallet_output(), payout(address)]),
     Script(wallet_policy),
     [address],
+    NoHiddenOutflows,
   )
 }
 
@@ -181,6 +199,7 @@ test prop_deny_empty_allows(address via non_wallet_address()) {
     tx_with([wallet_output(), payout(address)]),
     Script(wallet_policy),
     [],
+    NoHiddenOutflows,
   )
 }
 
@@ -339,4 +358,133 @@ test deny_rejects_pool_registration_deposit() {
 
 test deny_accepts_deposit_free_certificates() {
   denied_payout(with_deposit_free_certificates())
+}
+
+// ------------------------------------------------------ CoveredOutflows
+//
+// With `CoveredOutflows` the same channels are allowed, as long as the outputs
+// and the fee cover the lovelace on the wallet's inputs: any deposit or
+// donation must then come from the transaction's other inputs. The per-output
+// check applies unchanged.
+
+fn covered_allowed_payout(tx: Transaction) -> Bool {
+  only_allowed_recipients(tx, Script(wallet_policy), [alice()], CoveredOutflows)
+}
+
+fn covered_denied_payout(tx: Transaction) -> Bool {
+  no_denied_recipients(tx, Script(wallet_policy), [alice()], CoveredOutflows)
+}
+
+/// Adds a wallet input carrying more lovelace than all the outputs hold, so
+/// the hidden outflow can only have come out of the wallet.
+fn wallet_funded(self: Transaction) -> Transaction {
+  let wallet_input = Input {
+    output_reference: OutputReference {
+      transaction_id: #"0000000000000000000000000000000000000000000000000000000000000000",
+      output_index: 0,
+    },
+    output: Output {
+      ..wallet_output(),
+      value: assets.from_lovelace(100_000_000_000),
+    },
+  }
+  Transaction { ..self, inputs: [wallet_input, ..self.inputs] }
+}
+
+fn externally_funded_channels() -> List<Transaction> {
+  [
+    with_proposal(),
+    with_donation(),
+    with_stake_registration(),
+    with_register_and_delegate(),
+    with_drep_registration(),
+    with_pool_registration(),
+  ]
+}
+
+test covered_allow_accepts_externally_funded_outflows() {
+  list.all(externally_funded_channels(), covered_allowed_payout)
+}
+
+test covered_allow_rejects_wallet_funded_outflows() {
+  list.all(
+    externally_funded_channels(),
+    fn(tx) { !covered_allowed_payout(wallet_funded(tx)) },
+  )
+}
+
+test covered_allow_still_rejects_unlisted_payout() {
+  !covered_allowed_payout(
+    Transaction { ..with_proposal(), outputs: [wallet_output(), payout(bob())] },
+  )
+}
+
+test covered_deny_accepts_externally_funded_outflows() {
+  list.all(externally_funded_channels(), covered_denied_payout)
+}
+
+test covered_deny_rejects_wallet_funded_outflows() {
+  list.all(
+    externally_funded_channels(),
+    fn(tx) { !covered_denied_payout(wallet_funded(tx)) },
+  )
+}
+
+test covered_deny_still_rejects_denied_payout() {
+  !covered_denied_payout(
+    Transaction {
+      ..with_proposal(),
+      outputs: [wallet_output(), payout(alice())],
+    },
+  )
+}
+
+/// Two wallets of one quorum, each allowed to top up the other, neither
+/// allowed to pay a stranger. The treasury keeps its value and the ops wallet
+/// pays a proposal deposit refunded to the stranger. If each counted only its
+/// own inputs, the treasury continuation would cover both and both checks
+/// would pass.
+test covered_rejects_two_wallets_sharing_cover() {
+  let ops = #"cccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  let at = fn(address, lovelace) {
+    Output {
+      address,
+      value: assets.from_lovelace(lovelace),
+      datum: NoDatum,
+      reference_script: None,
+    }
+  }
+  let spent = fn(index, output) {
+    Input {
+      output_reference: OutputReference {
+        transaction_id: #"0000000000000000000000000000000000000000000000000000000000000000",
+        output_index: index,
+      },
+      output,
+    }
+  }
+  let tx = Transaction {
+    ..with_proposal(),
+    inputs: [
+      spent(0, at(from_script(ops), 100_000_000_000)),
+      spent(1, at(from_script(wallet_policy), 100_000_000_000)),
+    ],
+    outputs: [
+      at(from_script(wallet_policy), 100_000_000_000),
+      at(from_script(ops), 2_000_000),
+    ],
+  }
+  let ops_ok = only_allowed_recipients(
+    tx,
+    Script(ops),
+    [from_script(wallet_policy), alice()],
+    CoveredOutflows,
+  )
+  let treasury_ok = only_allowed_recipients(
+    tx,
+    Script(wallet_policy),
+    [from_script(ops)],
+    CoveredOutflows,
+  )
+  !ops_ok && !treasury_ok
 }

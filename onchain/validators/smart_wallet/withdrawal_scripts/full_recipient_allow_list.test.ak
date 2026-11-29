@@ -11,6 +11,9 @@ use cardano/transaction.{
 }
 use smart_wallet/types.{WalletDatum}
 use smart_wallet/withdrawal_scripts/full_recipient_allow_list
+use smart_wallet/withdrawal_scripts/hidden_outflow_logic.{
+  CoveredOutflows, NoHiddenOutflows, OutflowGuard,
+}
 
 const a = #"11111111111111111111111111111111111111111111111111111111"
 
@@ -41,6 +44,7 @@ fn publish(certificate: Certificate, tx: Transaction) -> Bool {
     Script(b),
     wallet_token,
     allowed(),
+    NoHiddenOutflows,
     redeemer,
     certificate,
     tx,
@@ -48,10 +52,19 @@ fn publish(certificate: Certificate, tx: Transaction) -> Bool {
 }
 
 fn withdraw(allowed: List<Address>, tx: Transaction) -> Bool {
+  withdraw_guarded(NoHiddenOutflows, allowed, tx)
+}
+
+fn withdraw_guarded(
+  guard: OutflowGuard,
+  allowed: List<Address>,
+  tx: Transaction,
+) -> Bool {
   full_recipient_allow_list.full_recipient_allow_list.withdraw(
     Script(b),
     wallet_token,
     allowed,
+    guard,
     0,
     Script(a),
     tx,
@@ -145,6 +158,64 @@ test withdraw_rejects_proposal_deposit_to_stranger() fail {
           governance_action: NicePoll,
         },
       ],
+    },
+  )
+}
+
+fn stranger_proposal() -> ProposalProcedure {
+  ProposalProcedure {
+    deposit: 100_000_000_000,
+    return_address: VerificationKey(stranger),
+    governance_action: NicePoll,
+  }
+}
+
+/// The same proposal paid for by a non-wallet input: the wallet's lovelace all
+/// reaches its continuation and the listed recipient.
+fn externally_funded_proposal_tx() -> Transaction {
+  let spend = spend_tx(from_verification_key(recipient))
+  let funder = Input {
+    output_reference: OutputReference { transaction_id: tx_id, output_index: 1 },
+    output: Output {
+      address: from_verification_key(stranger),
+      value: assets.from_lovelace(100_000_000_000),
+      datum: NoDatum,
+      reference_script: None,
+    },
+  }
+  Transaction {
+    ..spend,
+    inputs: [funder, ..spend.inputs],
+    proposal_procedures: [stranger_proposal()],
+  }
+}
+
+test withdraw_strict_rejects_externally_funded_proposal() fail {
+  withdraw(allowed(), externally_funded_proposal_tx())
+}
+
+test withdraw_covered_accepts_externally_funded_proposal() {
+  withdraw_guarded(CoveredOutflows, allowed(), externally_funded_proposal_tx())
+}
+
+/// The wallet input carries the deposit and no output takes it back.
+test withdraw_covered_rejects_wallet_funded_proposal() fail {
+  let data: Data = 0
+  let spend = spend_tx(from_verification_key(recipient))
+  let funded_input = Input {
+    ..wallet_input([Pair(a, data)]),
+    output: Output {
+      ..wallet_output([Pair(a, data)]),
+      value: assets.add(nft(), "", "", 100_000_000_000),
+    },
+  }
+  withdraw_guarded(
+    CoveredOutflows,
+    allowed(),
+    Transaction {
+      ..spend,
+      inputs: [funded_input],
+      proposal_procedures: [stranger_proposal()],
     },
   )
 }

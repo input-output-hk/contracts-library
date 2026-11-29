@@ -88,24 +88,44 @@ export interface SpendingPeriodState {
  */
 export type AssetList = Array<[policy: string, names: string[]]>;
 
+/**
+ * How a recipient list stops wallet lovelace from leaving outside the outputs
+ * (proposal and registration deposits, treasury donations):
+ * - `"noHiddenOutflows"` rejects any transaction that uses those channels.
+ * - `"coveredOutflows"` allows them as long as the outputs and the fee cover
+ *   all script-held lovelace entering the transaction (script inputs, the
+ *   wallet's included, script reward withdrawals and DRep refunds), so only
+ *   key-held inputs can fund them. Use it to batch a wallet spend with
+ *   proposals, registrations or donations.
+ *
+ * Each mode is a different script hash.
+ */
+export type OutflowGuard = "noHiddenOutflows" | "coveredOutflows";
+
+/** Parameters shared by the recipient-list scripts. */
+export interface RecipientListParams extends WalletScriptParams {
+  /** Balance guard; defaults to `"noHiddenOutflows"`. */
+  outflowGuard?: OutflowGuard;
+}
+
 /** `full_recipient_allow_list` parameters (bech32 recipient addresses). */
-export interface FullRecipientAllowListParams extends WalletScriptParams {
+export interface FullRecipientAllowListParams extends RecipientListParams {
   allowed: string[];
 }
 
 /** `full_recipient_deny_list` parameters (bech32 recipient addresses). */
-export interface FullRecipientDenyListParams extends WalletScriptParams {
+export interface FullRecipientDenyListParams extends RecipientListParams {
   denied: string[];
 }
 
 /** `payment_staking_allow_list` parameters. */
-export interface PaymentStakingAllowListParams extends WalletScriptParams {
+export interface PaymentStakingAllowListParams extends RecipientListParams {
   allowedPayments: Credential[];
   allowedStakings: Credential[];
 }
 
 /** `payment_staking_deny_list` parameters. */
-export interface PaymentStakingDenyListParams extends WalletScriptParams {
+export interface PaymentStakingDenyListParams extends RecipientListParams {
   deniedPayments: Credential[];
   deniedStakings: Credential[];
 }

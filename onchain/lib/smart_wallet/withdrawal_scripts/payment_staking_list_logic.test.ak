@@ -1,3 +1,4 @@
+use aiken/collection/list
 use aiken/fuzz
 use cardano/address.{
   Address, Credential, Inline, Pointer, Script, VerificationKey, from_script,
@@ -11,8 +12,13 @@ use cardano/certificate.{
 }
 use cardano/fuzz as cardano_fuzz
 use cardano/governance.{NicePoll, ProposalProcedure}
-use cardano/transaction.{InlineDatum, NoDatum, Output, Transaction, placeholder}
+use cardano/transaction.{
+  InlineDatum, Input, NoDatum, Output, OutputReference, Transaction, placeholder,
+}
 use smart_wallet/types.{WalletDatum}
+use smart_wallet/withdrawal_scripts/hidden_outflow_logic.{
+  CoveredOutflows, NoHiddenOutflows,
+}
 use smart_wallet/withdrawal_scripts/payment_staking_list_logic.{
   no_denied_recipients, only_allowed_recipients,
 }
@@ -75,6 +81,7 @@ fn allowed_payout(tx: Transaction) -> Bool {
     Script(wallet_policy),
     [VerificationKey(payer1)],
     [VerificationKey(staker1)],
+    NoHiddenOutflows,
   )
 }
 
@@ -84,6 +91,7 @@ fn denied_payout(tx: Transaction) -> Bool {
     Script(wallet_policy),
     [VerificationKey(payer1)],
     [VerificationKey(staker1)],
+    NoHiddenOutflows,
   )
 }
 
@@ -102,6 +110,7 @@ test allow_empty_allowed_payments_permits_any_payment() {
     Script(wallet_policy),
     [],
     [VerificationKey(staker1)],
+    NoHiddenOutflows,
   )
 }
 
@@ -118,6 +127,7 @@ test allow_empty_allowed_stakings_permits_any_staking() {
     Script(wallet_policy),
     [VerificationKey(payer1)],
     [],
+    NoHiddenOutflows,
   )
 }
 
@@ -134,6 +144,7 @@ test allow_empty_lists_permit_all() {
     Script(wallet_policy),
     [],
     [],
+    NoHiddenOutflows,
   )
 }
 
@@ -145,6 +156,7 @@ test allow_missing_staking_ok_when_stakings_empty() {
     Script(wallet_policy),
     [VerificationKey(payer1)],
     [],
+    NoHiddenOutflows,
   )
 }
 
@@ -159,6 +171,7 @@ test allow_matches_script_payment_credential() {
     Script(wallet_policy),
     [Script(payer3)],
     [VerificationKey(staker1)],
+    NoHiddenOutflows,
   )
 }
 
@@ -206,6 +219,7 @@ test deny_empty_denied_payments_permits_any_payment() {
     Script(wallet_policy),
     [],
     [VerificationKey(staker1)],
+    NoHiddenOutflows,
   )
 }
 
@@ -222,6 +236,7 @@ test deny_empty_denied_stakings_permits_any_staking() {
     Script(wallet_policy),
     [VerificationKey(payer1)],
     [],
+    NoHiddenOutflows,
   )
 }
 
@@ -238,6 +253,7 @@ test deny_empty_lists_permit_all() {
     Script(wallet_policy),
     [],
     [],
+    NoHiddenOutflows,
   )
 }
 
@@ -266,6 +282,7 @@ test deny_wallet_output_exempt() {
     Script(wallet_policy),
     [Script(wallet_policy)],
     [VerificationKey(staker1)],
+    NoHiddenOutflows,
   )
 }
 
@@ -319,6 +336,7 @@ test prop_empty_lists_allow_any(
     Script(wallet_policy),
     [],
     [],
+    NoHiddenOutflows,
   )
 }
 
@@ -328,6 +346,7 @@ test prop_empty_lists_allow_without_stake(payment via non_wallet_credential()) {
     Script(wallet_policy),
     [],
     [],
+    NoHiddenOutflows,
   )
 }
 
@@ -342,6 +361,7 @@ test prop_allow_listed_both(
     Script(wallet_policy),
     [payment],
     [stake],
+    NoHiddenOutflows,
   )
 }
 
@@ -356,6 +376,7 @@ test prop_allow_rejects_unlisted_payment(
     Script(wallet_policy),
     [VerificationKey(payer1)],
     [stake],
+    NoHiddenOutflows,
   )
 }
 
@@ -370,6 +391,7 @@ test prop_allow_rejects_unlisted_staking(
     Script(wallet_policy),
     [VerificationKey(payer1)],
     [VerificationKey(staker1)],
+    NoHiddenOutflows,
   )
 }
 
@@ -379,6 +401,7 @@ test prop_allow_rejects_missing_stake(payment via non_wallet_credential()) {
     Script(wallet_policy),
     [payment],
     [VerificationKey(staker1)],
+    NoHiddenOutflows,
   )
 }
 
@@ -390,6 +413,7 @@ test prop_allow_pointer_stake_counts_as_absent(
     Script(wallet_policy),
     [payment],
     [VerificationKey(staker1)],
+    NoHiddenOutflows,
   )
 }
 
@@ -404,6 +428,7 @@ test prop_deny_rejects_listed_payment(
     Script(wallet_policy),
     [payment],
     [],
+    NoHiddenOutflows,
   )
 }
 
@@ -418,6 +443,7 @@ test prop_deny_rejects_listed_staking(
     Script(wallet_policy),
     [],
     [stake],
+    NoHiddenOutflows,
   )
 }
 
@@ -432,6 +458,7 @@ test prop_wallet_payment_is_exempt(stake via cardano_fuzz.credential()) {
     Script(wallet_policy),
     [VerificationKey(payer1)],
     [VerificationKey(staker1)],
+    NoHiddenOutflows,
   )
 }
 
@@ -590,4 +617,108 @@ test deny_rejects_pool_registration_deposit() {
 
 test deny_accepts_deposit_free_certificates() {
   denied_payout(with_deposit_free_certificates())
+}
+
+// ------------------------------------------------------ CoveredOutflows
+//
+// With `CoveredOutflows` the same channels are allowed, as long as the outputs
+// and the fee cover the lovelace on the wallet's inputs: any deposit or
+// donation must then come from the transaction's other inputs. The per-output
+// check applies unchanged.
+
+fn covered_allowed_payout(tx: Transaction) -> Bool {
+  only_allowed_recipients(
+    tx,
+    Script(wallet_policy),
+    [VerificationKey(payer1)],
+    [VerificationKey(staker1)],
+    CoveredOutflows,
+  )
+}
+
+fn covered_denied_payout(tx: Transaction) -> Bool {
+  no_denied_recipients(
+    tx,
+    Script(wallet_policy),
+    [VerificationKey(payer1)],
+    [VerificationKey(staker1)],
+    CoveredOutflows,
+  )
+}
+
+/// Adds a wallet input carrying more lovelace than all the outputs hold, so
+/// the hidden outflow can only have come out of the wallet.
+fn wallet_funded(self: Transaction) -> Transaction {
+  let wallet_input = Input {
+    output_reference: OutputReference {
+      transaction_id: #"0000000000000000000000000000000000000000000000000000000000000000",
+      output_index: 0,
+    },
+    output: Output {
+      ..wallet_output(),
+      value: assets.from_lovelace(100_000_000_000),
+    },
+  }
+  Transaction { ..self, inputs: [wallet_input, ..self.inputs] }
+}
+
+fn externally_funded_channels() -> List<Transaction> {
+  [
+    with_proposal(),
+    with_donation(),
+    with_stake_registration(),
+    with_register_and_delegate(),
+    with_drep_registration(),
+    with_pool_registration(),
+  ]
+}
+
+test covered_allow_accepts_externally_funded_outflows() {
+  list.all(externally_funded_channels(), covered_allowed_payout)
+}
+
+test covered_allow_rejects_wallet_funded_outflows() {
+  list.all(
+    externally_funded_channels(),
+    fn(tx) { !covered_allowed_payout(wallet_funded(tx)) },
+  )
+}
+
+test covered_allow_still_rejects_unlisted_payout() {
+  !covered_allowed_payout(
+    Transaction {
+      ..with_proposal(),
+      outputs: [
+        wallet_output(),
+        payout(
+          address_with_stake(VerificationKey(payer2), VerificationKey(staker1)),
+        ),
+      ],
+    },
+  )
+}
+
+test covered_deny_accepts_externally_funded_outflows() {
+  list.all(externally_funded_channels(), covered_denied_payout)
+}
+
+test covered_deny_rejects_wallet_funded_outflows() {
+  list.all(
+    externally_funded_channels(),
+    fn(tx) { !covered_denied_payout(wallet_funded(tx)) },
+  )
+}
+
+test covered_deny_still_rejects_denied_payout() {
+  !covered_denied_payout(
+    Transaction {
+      ..with_proposal(),
+      outputs: [
+        wallet_output(),
+        payout(
+          address_with_stake(VerificationKey(payer1), VerificationKey(staker2)),
+        ),
+      ],
+    },
+  )
 }

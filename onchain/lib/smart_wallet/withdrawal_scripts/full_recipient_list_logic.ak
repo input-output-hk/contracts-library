@@ -5,36 +5,42 @@
 //// Both checks match *full* addresses (payment and stake credential) and
 //// exempt outputs at the wallet's payment credential, which stay under the
 //// wallet's own control (e.g. the `Spend` continuation output). Both also
-//// reject value leaving outside `outputs` (proposal and registration deposits,
-//// treasury donations); see `hidden_outflow_logic`.
+//// guard value leaving outside `outputs` (proposal and registration deposits,
+//// treasury donations) in the mode their `OutflowGuard` selects; see
+//// `hidden_outflow_logic`.
 
 use aiken/collection/list
 use cardano/address.{Address, Credential}
 use cardano/transaction.{Transaction}
-use smart_wallet/withdrawal_scripts/hidden_outflow_logic.{no_hidden_outflows}
+use smart_wallet/withdrawal_scripts/hidden_outflow_logic.{
+  OutflowGuard, outflows_guarded,
+}
 
 /// Allow-list check: every payout address must be listed in `allowed` (an
-/// empty list forbids any payout), and no value may leave outside `outputs`.
+/// empty list forbids any payout), and `guard` holds for value leaving outside
+/// `outputs`.
 pub fn only_allowed_recipients(
   self: Transaction,
   wallet: Credential,
   allowed: List<Address>,
+  guard: OutflowGuard,
 ) -> Bool {
-  no_hidden_outflows(self) && (
+  outflows_guarded(self, guard) && (
     payout_addresses(self, wallet)
       |> list.all(fn(address) { list.has(allowed, address) })
   )
 }
 
 /// Deny-list check: no payout address may be listed in `denied` (an empty
-/// list allows any payout), and no value may leave outside `outputs`, where a
-/// denied party could still collect it as a deposit refund.
+/// list allows any payout), and `guard` holds for value leaving outside
+/// `outputs`, where a denied party could still collect it as a deposit refund.
 pub fn no_denied_recipients(
   self: Transaction,
   wallet: Credential,
   denied: List<Address>,
+  guard: OutflowGuard,
 ) -> Bool {
-  no_hidden_outflows(self) && (
+  outflows_guarded(self, guard) && (
     payout_addresses(self, wallet)
       |> list.all(fn(address) { !list.has(denied, address) })
   )

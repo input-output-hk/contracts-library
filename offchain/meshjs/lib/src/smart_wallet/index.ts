@@ -16,6 +16,7 @@ export {
   fullRecipientDenyListParamsToData,
   lovelaceSpendingLimitParamsToData,
   lovelaceSpendingPeriodLimitParamsToData,
+  outflowGuardToData,
   paymentStakingAllowListParamsToData,
   paymentStakingDenyListParamsToData,
   recipientDatumCheckParamsToData,
