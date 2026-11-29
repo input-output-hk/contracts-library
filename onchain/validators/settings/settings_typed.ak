@@ -5,9 +5,11 @@
 use cardano/address.{Credential}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
-use settings/reference
-use settings/typed.{validate_datum}
-use settings/types.{MintRedeemer, SettingsDatum, SpendRedeemer}
+use contracts_library/settings/reference
+use contracts_library/settings/typed.{validate_datum}
+use contracts_library/settings/types.{
+  MintRedeemer, SettingsDatum, SpendRedeemer,
+}
 
 /// Setting values must be `Constr(0, [_])` — a single-field constructor whose
 /// field may be any `Data` (spec §3.d, §6.d R7); the predicate lives in

@@ -1,6 +1,6 @@
 /**
  * Off-chain side of the pluggable authorization in
- * `onchain/lib/authorization.ak`. An action is authorized by satisfying a
+ * `contracts_library/authorization.ak`. An action is authorized by satisfying a
  * `Credential`:
  *
  *   - a **key** credential  → a required signer (the library adds it for you);

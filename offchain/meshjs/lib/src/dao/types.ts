@@ -1,5 +1,5 @@
 /**
- * Off-chain mirror of the on-chain types in `onchain/lib/dao/types.ak`.
+ * Off-chain mirror of the on-chain types in `contracts_library/dao/types.ak`.
  */
 
 import type { TxInput } from "@meshsdk/core";

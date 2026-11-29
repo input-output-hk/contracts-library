@@ -3,12 +3,12 @@ use cardano/address.{Credential}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/certificate.{Certificate}
 use cardano/transaction.{Transaction}
+use contracts_library/upgradeability/delegate.{Delegated, delegated_to}
+use contracts_library/withdraw_zero.{accept_registration}
 use upgradeability/counter.{carries_state_token, spent_with_tick}
-use upgradeability/delegate.{Delegated, delegated_to}
 use upgradeability/stepped_counter.{
   validate_stepped_genesis, validate_stepped_tick,
 }
-use withdraw_zero.{accept_registration}
 
 /// The counter logic after a schema upgrade: reads both counter shapes and
 /// writes `Stepped`, so a repoint from `counter_logic` converts each counter

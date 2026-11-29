@@ -19,7 +19,7 @@ Registry : Map<ScriptHash, ScriptHash>
 
 The two mechanisms differ only in **which paths forward**: a **forced** validator forwards every path of every script purpose (the value is the protocol's logic); an **opt-in** validator forwards only its `Upgrade` path (the value is the migration script).
 
-This document specifies the reusable predicates (`onchain/lib/upgradeability/`) and their trust model. The `counter_*` reference validators are a non-normative demo used to exercise the mechanics.
+This document specifies the reusable predicates (`contracts_library/upgradeability/`) and their trust model. The `counter_*` reference validators are a non-normative demo used to exercise the mechanics.
 
 > **Scope note.** This spec builds on the settings spec (#20) and does not re-specify config storage, propose/apply, timelock, or authorization. Governance is delegated to the pluggable `Credential` (#11 / DAO #12 / Agora / multisig #11). CIP-112 (Observe Script Type) is not available on-chain today, so forwarding uses the withdraw-zero staking-validator convention.
 
@@ -71,7 +71,7 @@ A `Registry` is a `Map` from 28-byte script hashes to 28-byte script hashes, sto
 
 ### 3.d Validators
 
-The reusable predicates and helpers live in `onchain/lib/upgradeability/`. The demo's own helpers (`counter`, `stepped_counter`) live beside its validators in `onchain/validators/upgradeability/`.
+The reusable predicates and helpers live in `contracts_library/upgradeability/`. The demo's own helpers (`counter`, `stepped_counter`) live beside its validators in `onchain/validators/upgradeability/`.
 
 **`registry`** (reading the registry, and the forwarder / V1 side):
 

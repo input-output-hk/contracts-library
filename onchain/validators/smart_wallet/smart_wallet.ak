@@ -1,5 +1,5 @@
 //// Reference validator for the smart wallet (see `docs/smart-wallet/design.typ`).
-//// Thin wrapper over the reusable predicates in `lib/smart_wallet`: a
+//// Thin wrapper over the reusable predicates in `contracts_library/smart_wallet`: a
 //// multivalidator — a one-shot minting policy that creates the wallet's
 //// identifying NFT, plus the spending script with its base M-of-N floor.
 //// Consumers may use this as-is or embed the `checks` functions in their own
@@ -7,13 +7,13 @@
 
 use aiken/collection/list
 use aiken/crypto.{ScriptHash}
-use authorization
 use cardano/address.{Credential, Script}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{InlineDatum, OutputReference, Transaction, find_input}
-use smart_wallet/checks
-use smart_wallet/mint.{validate_burn, validate_mint}
-use smart_wallet/types.{
+use contracts_library/authorization
+use contracts_library/smart_wallet/checks
+use contracts_library/smart_wallet/mint.{validate_burn, validate_mint}
+use contracts_library/smart_wallet/types.{
   Burn, Close, Deposit, Mint, MintRedeemer, Spend, SpendRedeemer,
   UpdatePermissions, WalletDatum,
 }

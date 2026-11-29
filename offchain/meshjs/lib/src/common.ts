@@ -81,7 +81,7 @@ export function option<T>(value: T | null, wrap: (v: T) => Data): Data {
 /**
  * The unique NFT name an on-chain script derives from a consumed output
  * reference: `blake2b_256(serialise_data(ref))`. Mirrors `nft_name_from_ref`
- * in `onchain/lib/dao/utils.ak`.
+ * in `contracts_library/dao/utils.ak`.
  */
 export function nftNameFromRef(ref: TxInput): string {
   return resolveDataHash(mConStr0([ref.txHash, ref.outputIndex]));

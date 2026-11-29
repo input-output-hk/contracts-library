@@ -9,8 +9,10 @@ use cardano/address.{Credential, Script}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/certificate.{Certificate}
 use cardano/transaction.{Transaction}
-use smart_wallet/withdrawal
-use smart_wallet/withdrawal_scripts/asset_list_logic.{only_allowed_assets_moved}
+use contracts_library/smart_wallet/withdrawal
+use contracts_library/smart_wallet/withdrawal_scripts/asset_list_logic.{
+  only_allowed_assets_moved,
+}
 
 /// Delegated asset deposit allow-list script (deposit-0/publish?). Requires
 /// every asset class moved by the deposit to be authorised by `allowed`.

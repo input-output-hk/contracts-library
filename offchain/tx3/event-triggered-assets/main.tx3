@@ -3,7 +3,7 @@
 // Reference Tx3 implementation of the event-triggered assets CIP-113
 // substandard (issue #28), mirroring the on-chain validators in
 // `onchain/validators/event_triggered_assets.ak` and
-// `onchain/lib/event_triggered/`. The normative spec is
+// `contracts_library/event_triggered/`. The normative spec is
 // `docs/event-triggered-assets/spec.md`; these templates follow the flows of
 // `docs/event-triggered-assets/design.typ`.
 //
@@ -294,7 +294,7 @@ type VaultDatum {
 }
 
 // The core registry's node datum (§3.4), field order per
-// `onchain/lib/event_triggered/types.ak` (positional CBOR encoding). The
+// `contracts_library/event_triggered/types.ak` (positional CBOR encoding). The
 // unfracking hook uses the `empty_vkey` convention — `VerificationKey(#"")`,
 // which forbids unfracking — so its type is `Credential`, not an optional.
 type RegistryNode {

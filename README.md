@@ -24,7 +24,7 @@ Every contract supports a layered consumption model:
 You can choose how you want to use this library depending on your needs. While the packages are pre-release (not yet published to a registry), consume the library by cloning it:
 
 1. **Use** — drive a finished contract through its off-chain builders. Each contract ships transaction builders under `offchain/`; for linear vesting see [`offchain/meshjs/lib`](offchain/meshjs/lib) (`buildLockTx` / `buildClaimTx` / `buildCancelTx`) and its [README](offchain/meshjs/lib/README.md).
-2. **Compose** — import the parameterized on-chain predicates from [`onchain/lib/<contract>/`](onchain/) and the off-chain helpers to build something new, instead of the ready-made validator.
+2. **Compose** — import the parameterized on-chain predicates from the [`contracts-library-aiken`](https://github.com/input-output-hk/contracts-library-aiken) Aiken package (`contracts_library/<contract>/`) and the off-chain helpers to build something new, instead of the ready-made validator.
 3. **Fork** — copy the contract's `onchain/`, `offchain/`, and `docs/<contract>/` modules and modify them for your needs.
 
 Start from the contract's **spec** to understand the behavior, then pick a layer above. Compiled blueprints live in [`onchain/plutus.json`](onchain/plutus.json).
@@ -45,7 +45,7 @@ Validators are written as well-behaved predicates that avoid global assumptions 
 ## Repository structure
 
 ```
-onchain/      Aiken workspace (lib/<contract>/, validators/)
+onchain/      Aiken workspace (reference validators/; logic comes from contracts-library-aiken)
 offchain/
   meshjs/     MeshJS implementations
   tx3/        Tx3 implementations

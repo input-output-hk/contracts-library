@@ -5,7 +5,7 @@ use cardano/certificate.{Certificate, RegisterCredential}
 use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Transaction, placeholder,
 }
-use smart_wallet/types.{WalletDatum}
+use contracts_library/smart_wallet/types.{WalletDatum}
 use smart_wallet/withdrawal_scripts/full_recipient_deny_list
 
 const a = #"11111111111111111111111111111111111111111111111111111111"

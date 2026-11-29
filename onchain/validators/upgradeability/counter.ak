@@ -5,7 +5,7 @@ use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Transaction, find_input,
 }
-use upgradeability/delegate.{spend_redeemer}
+use contracts_library/upgradeability/delegate.{spend_redeemer}
 
 /// State of the demo counter used to exercise the upgradeability pattern end to
 /// end.

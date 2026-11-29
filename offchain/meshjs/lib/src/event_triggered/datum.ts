@@ -1,7 +1,7 @@
 /**
  * Datum/redeemer/parameter encoding for the event-triggered assets (tokenized
  * bond) substandard. Mirrors the Aiken constructor layout in
- * `onchain/lib/event_triggered/types.ak`.
+ * `contracts_library/event_triggered/types.ak`.
  *
  *   MintingAction     = Constr 0 Register | 1 Deposit | 2 Advance | 3 Retire
  *   TransferAction    = Constr 0 [] (Move)

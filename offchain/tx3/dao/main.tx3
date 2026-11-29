@@ -313,7 +313,7 @@ type VoteRedeemer {
     // the output where the refunded lovelace must go: a refund output tagged
     // with the vote's own output reference as inline datum, holding nothing
     // but lovelace, addressed to the vote's recorded stake owner (enforced
-    // by the vote validator, see onchain/lib/dao/vote/spend.ak).
+    // by the vote validator, see contracts_library/dao/vote/spend.ak).
     TallyVote {
         out_idx: Int,
     },

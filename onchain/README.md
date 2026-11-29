@@ -7,17 +7,17 @@ For the project as a whole (off-chain, specs, formal proofs, contributor docs), 
 ## Layout
 
 ```
-lib/<contract>/   reusable, parameterized validation predicates (the real logic)
-lib/*.ak          shared cross-contract helpers (e.g. authorization.ak)
-validators/       thin reference validators that dispatch a redeemer to lib/
-artifacts/        committed UPLC for inspection / formal verification
+validators/       thin reference validators that dispatch a redeemer to the library
+artifacts/        UPLC dumped by `aiken build -u` for formal verification
 plutus.json       generated blueprint (compiled code + datum/redeemer schemas)
 ```
 
 Each contract is split into two parts on purpose:
 
-- **`lib/<contract>/`** holds well-behaved predicates that avoid global assumptions about transaction shape, so contracts compose freely in shared transactions. This is what you import to compose or fork.
-- **`validators/<contract>.ak`** (or `validators/<contract>/` for contracts with several validators, e.g. settings and smart wallet) is a thin wrapper that decodes the redeemer and delegates to `lib/`. Use it as-is, or embed the `lib/` functions in your own validator.
+- **The library**, [`contracts-library-aiken`](https://github.com/input-output-hk/contracts-library-aiken), holds well-behaved predicates that avoid global assumptions about transaction shape, so contracts compose freely in shared transactions. It is an Aiken package (a pinned dependency in `aiken.toml`) and every module lives under `contracts_library/` (e.g. `use contracts_library/vesting/linear`). This is what you import to compose or fork. Its own unit and property tests live in that repository.
+- **`validators/<contract>.ak`** (or `validators/<contract>/` for contracts with several validators, e.g. settings and smart wallet) is a thin wrapper that decodes the redeemer and delegates to the library. Use it as-is, or embed the library functions in your own validator.
+
+Changing contract logic means a release of `contracts-library-aiken` first, then bumping its version in `aiken.toml` here. `just onchain` fails if `plutus.json` drifts, so a bump that changes a script hash is always visible in review.
 
 See [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) for the composability conventions every contract follows.
 
@@ -35,11 +35,12 @@ When reading a validator, start from its spec; the code comments reference spec 
 
 | Contract | Library | Validator | Spec |
 |---|---|---|---|
-| Linear vesting | `lib/vesting/` | `validators/linear_vesting.ak` | [`../docs/vesting/spec.md`](../docs/vesting/spec.md) |
-| DAO | `lib/dao/` | `validators/dao/{proposal,stake,vote}.ak` (+ `poll_effect.ak`) | [`../docs/dao/spec.md`](../docs/dao/spec.md) |
-| Settings | `lib/settings/` | `validators/settings/{settings,settings_typed}.ak` | [`../docs/settings/spec.md`](../docs/settings/spec.md) |
-| Smart wallet | `lib/smart_wallet/` | `validators/smart_wallet/smart_wallet.ak` (+ `withdrawal_scripts/`) | [`../docs/smart-wallet/spec.md`](../docs/smart-wallet/spec.md) |
-| Event-triggered assets | `lib/event_triggered/` | `validators/event_triggered_assets.ak` | [`../docs/event-triggered-assets/spec.md`](../docs/event-triggered-assets/spec.md) |
+| Linear vesting | `contracts_library/vesting/` | `validators/linear_vesting.ak` | [`../docs/vesting/spec.md`](../docs/vesting/spec.md) |
+| DAO | `contracts_library/dao/` | `validators/dao/{proposal,stake,vote}.ak` (+ `poll_effect.ak`) | [`../docs/dao/spec.md`](../docs/dao/spec.md) |
+| Settings | `contracts_library/settings/` | `validators/settings/{settings,settings_typed}.ak` | [`../docs/settings/spec.md`](../docs/settings/spec.md) |
+| Smart wallet | `contracts_library/smart_wallet/` | `validators/smart_wallet/smart_wallet.ak` (+ `withdrawal_scripts/`) | [`../docs/smart-wallet/spec.md`](../docs/smart-wallet/spec.md) |
+| Event-triggered assets | `contracts_library/event_triggered/` | `validators/event_triggered_assets.ak` | [`../docs/event-triggered-assets/spec.md`](../docs/event-triggered-assets/spec.md) |
+| Upgradeability | `contracts_library/upgradeability/` | `validators/upgradeability/` (counter demo) | [`../docs/upgradeability/spec.md`](../docs/upgradeability/spec.md) |
 
 
 More contracts (escrow, AMM, CIP-68, …) are triaged in the [PRD](../docs/PRD.md#7-contract-catalog).

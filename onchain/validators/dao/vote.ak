@@ -3,13 +3,13 @@
 
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
-use dao/types.{
+use contracts_library/dao/types.{
   BurnVotes, Cancel, MintVote, TallyVote, VoteDatum, VoteRedeemer,
   VoteTokenRedeemer,
 }
-use dao/utils.{get_dao_settings}
-use dao/vote/mint.{validate_burn_votes, validate_mint_vote}
-use dao/vote/spend.{validate_vote_cancel, validate_vote_tally}
+use contracts_library/dao/utils.{get_dao_settings}
+use contracts_library/dao/vote/mint.{validate_burn_votes, validate_mint_vote}
+use contracts_library/dao/vote/spend.{validate_vote_cancel, validate_vote_tally}
 
 /// Vote artifact script: its hash is the vote NFT policy id and the address
 /// where vote artifacts live while awaiting tally.

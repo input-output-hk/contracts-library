@@ -1,14 +1,14 @@
 //// Reference validator for a stateful `spending_window` withdrawal script:
 //// limits the wallet to at most one spend per `window` milliseconds. See
-//// `lib/smart_wallet/withdrawal_scripts/spending_window_logic.ak` for the state
+//// `contracts_library/smart_wallet/withdrawal_scripts/spending_window_logic.ak` for the state
 //// type and logic.
 
 use cardano/address.{Credential, Script}
 use cardano/assets.{AssetName}
 use cardano/certificate.{Certificate}
 use cardano/transaction.{Transaction}
-use smart_wallet/withdrawal
-use smart_wallet/withdrawal_scripts/spending_window_logic.{
+use contracts_library/smart_wallet/withdrawal
+use contracts_library/smart_wallet/withdrawal_scripts/spending_window_logic.{
   initial_state_valid, validate_withdraw,
 }
 

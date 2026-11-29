@@ -6,11 +6,11 @@ use cardano/transaction.{
   Datum, InlineDatum, Input, NoDatum, Output, OutputReference, Transaction,
   placeholder,
 }
-use smart_wallet/types.{WalletDatum}
-use smart_wallet/withdrawal_scripts/recipient_datum_check
-use smart_wallet/withdrawal_scripts/recipient_datum_logic.{
+use contracts_library/smart_wallet/types.{WalletDatum}
+use contracts_library/smart_wallet/withdrawal_scripts/recipient_datum_logic.{
   Anything, BytesOfLength, Constr, DataCheck, IntBetween,
 }
+use smart_wallet/withdrawal_scripts/recipient_datum_check
 
 const a = #"11111111111111111111111111111111111111111111111111111111"
 

@@ -6,11 +6,11 @@ use cardano/certificate.{Certificate, RegisterCredential, UnregisterCredential}
 use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Transaction, placeholder,
 }
-use smart_wallet/types.{WalletDatum}
-use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit
-use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit_logic.{
+use contracts_library/smart_wallet/types.{WalletDatum}
+use contracts_library/smart_wallet/withdrawal_scripts/lovelace_spending_period_limit_logic.{
   SpendingPeriodState,
 }
+use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit
 
 const a = #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
