@@ -415,6 +415,19 @@ therefore cannot be used to bloat the datum.
   real spend fees blocks every spend until the admin swaps it. The
   lovelace-counting scripts (`lovelace_spending_limit`,
   `lovelace_spending_period_limit`) also count the fee in the net outflow.
+- **Payouts stranded under a bad datum.** A payout to a third-party script with
+  a missing datum, a datum hash whose preimage nobody holds, or a datum the
+  script never accepts is locked for good, while its address passes every
+  recipient check. The `recipient_datum_check` delegated script takes rules
+  keyed by recipient payment credential and requires every output paying a
+  listed credential to carry an **inline** datum satisfying that credential's
+  `DataCheck` (exact value, one of several values, constructor shape with
+  per-field checks, integer range, bytes length; `NoDatum` and datum hashes are
+  rejected). Registration refuses rule sets it could never apply: a credential
+  listed twice, a rule on the wallet itself, or an unsatisfiable check. For
+  checks beyond the rule set, `payout_datums_valid` takes the check as an Aiken
+  function, so a custom delegated script can decode the recipient's datum type
+  directly.
 - **Unvalidated script state.** A script enters `spenders` or `depositors` only
   after its own `publish` handler validates its initial `Data` (I4), proven by
   the matching `Publish` redeemer rather than a bare certificate; stateful
@@ -431,6 +444,12 @@ therefore cannot be used to bloat the datum.
   certificates even when another input funds them, so a wallet `Spend` under a
   recipient list cannot be batched with such actions. The recipient lists do
   not cap the fee; that is `fee_cap`'s job (see *Fee burning* above).
+- **Datum rules check form, not intent.** `recipient_datum_check` constrains
+  only credentials it lists (pair it with a recipient allow-list to forbid
+  unknown scripts), checks every output paying them (including outputs funded by
+  other inputs), and cannot tell a well-formed but wrong value (e.g. another
+  party's key hash of the right length) from the intended one unless the rule
+  pins it with an exact value.
 - **Spending limits cap lovelace only.** `lovelace_spending_limit` and
   `lovelace_spending_period_limit` bound the wallet's net lovelace outflow;
   native tokens are not counted and can leave in any amount. Pair them with

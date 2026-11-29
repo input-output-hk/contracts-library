@@ -107,6 +107,7 @@ const PINS = [
         "asset_deposit_allow_list",
         "asset_deposit_deny_list",
         "fee_cap",
+        "recipient_datum_check",
       ].map((slug) => ({
         mapKey: `smart_wallet.${slug}`,
         title: `smart_wallet/withdrawal_scripts/${slug}.${slug}.publish`,

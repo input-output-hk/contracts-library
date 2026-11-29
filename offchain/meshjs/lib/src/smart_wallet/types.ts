@@ -135,3 +135,44 @@ export interface FeeCapParams extends WalletScriptParams {
    */
   maxFee: number;
 }
+
+/**
+ * A check on a datum value, mirroring `DataCheck` in
+ * `onchain/lib/smart_wallet/withdrawal_scripts/recipient_datum_logic.ak`. A
+ * value of the wrong kind (e.g. bytes where a constructor is expected) is
+ * rejected.
+ */
+export type DataCheck =
+  /** Any value. */
+  | { kind: "anything" }
+  /** Exactly this value. */
+  | { kind: "equals"; value: Data }
+  /** Exactly one of these values (must be non-empty). */
+  | { kind: "oneOf"; values: Data[] }
+  /**
+   * A constructor with this index (an integer ≥ 0) and exactly one check per
+   * field, in order: pins the shape and, recursively, each field.
+   */
+  | { kind: "constr"; index: number; fields: DataCheck[] }
+  /** An integer in `[min, max]` (requires `min <= max`). */
+  | { kind: "intBetween"; min: number | bigint; max: number | bigint }
+  /** A byte string of exactly `length` bytes (an integer ≥ 0), e.g. 28 for a hash. */
+  | { kind: "bytesOfLength"; length: number };
+
+/** One `recipient_datum_check` rule: payouts to `credential` must satisfy `check`. */
+export interface RecipientDatumRule {
+  /** Payment credential of the recipient (any stake credential matches). */
+  credential: Credential;
+  check: DataCheck;
+}
+
+/** `recipient_datum_check` withdrawal script parameters. */
+export interface RecipientDatumCheckParams extends WalletScriptParams {
+  /**
+   * At most one rule per payment credential, none for the wallet itself, and
+   * every check satisfiable. Payouts to credentials without a rule are not
+   * checked. The rules are part of the script hash: change them by swapping
+   * instances in one `UpdatePermissions`.
+   */
+  rules: RecipientDatumRule[];
+}

@@ -26,6 +26,8 @@ import type {
   AssetAllowListParams,
   AssetDenyListParams,
   AssetList,
+  Credential,
+  DataCheck,
   DelegatedScript,
   FeeCapParams,
   FullRecipientAllowListParams,
@@ -34,6 +36,7 @@ import type {
   LovelaceSpendingPeriodLimitParams,
   PaymentStakingAllowListParams,
   PaymentStakingDenyListParams,
+  RecipientDatumCheckParams,
   SpendingPeriodState,
   SpendingWindowParams,
   SpendingWindowState,
@@ -194,4 +197,97 @@ export const assetDepositDenyListParamsToData = assetDenyListParamsToData;
 
 export function feeCapParamsToData(p: FeeCapParams): Data[] {
   return [credentialToData(p.wallet), p.walletTokenName, p.maxFee];
+}
+
+// ------------------------------------------------ recipient_datum_check
+
+/**
+ * Encode a `DataCheck`:
+ *   Anything=0 | Equals(Data)=1 | OneOf(List<Data>)=2
+ *   | Constr{index, fields}=3 | IntBetween{min, max}=4 | BytesOfLength(Int)=5
+ */
+export function dataCheckToData(c: DataCheck): Data {
+  switch (c.kind) {
+    case "anything":
+      return mConStr0([]);
+    case "equals":
+      return mConStr1([c.value]);
+    case "oneOf":
+      return mConStr2([c.values]);
+    case "constr":
+      return mConStr(3, [c.index, c.fields.map(dataCheckToData)]);
+    case "intBetween":
+      return mConStr(4, [c.min, c.max]);
+    case "bytesOfLength":
+      return mConStr(5, [c.length]);
+  }
+}
+
+/**
+ * Why `check` can never be satisfied (mirrors on-chain `check_valid`), or
+ * `null` when it can.
+ */
+export function dataCheckProblem(c: DataCheck, path = "check"): string | null {
+  switch (c.kind) {
+    case "anything":
+    case "equals":
+      return null;
+    case "oneOf":
+      return c.values.length === 0 ? `${path}: oneOf has no values` : null;
+    case "constr": {
+      if (!Number.isInteger(c.index) || c.index < 0)
+        return `${path}: constr index must be an integer >= 0, got ${c.index}`;
+      for (const [i, field] of c.fields.entries()) {
+        const problem = dataCheckProblem(field, `${path}.fields[${i}]`);
+        if (problem) return problem;
+      }
+      return null;
+    }
+    case "intBetween":
+      return BigInt(c.min) > BigInt(c.max)
+        ? `${path}: intBetween min ${c.min} > max ${c.max}`
+        : null;
+    case "bytesOfLength":
+      return !Number.isInteger(c.length) || c.length < 0
+        ? `${path}: bytesOfLength must be an integer >= 0, got ${c.length}`
+        : null;
+  }
+}
+
+const sameCredential = (a: Credential, b: Credential): boolean =>
+  a.kind === b.kind && a.hash.toLowerCase() === b.hash.toLowerCase();
+
+/**
+ * Encode `recipient_datum_check` parameters. Throws on a rule set the script's
+ * registration would refuse (a credential listed twice, a rule on the wallet
+ * itself, an unsatisfiable check), so the mistake surfaces before a
+ * transaction is built.
+ */
+export function recipientDatumCheckParamsToData(
+  p: RecipientDatumCheckParams,
+): Data[] {
+  p.rules.forEach((rule, i) => {
+    if (sameCredential(rule.credential, p.wallet))
+      throw new Error(`rules[${i}]: targets the wallet itself (always exempt)`);
+    if (
+      p.rules
+        .slice(0, i)
+        .some((r) => sameCredential(r.credential, rule.credential))
+    )
+      throw new Error(
+        `rules[${i}]: credential ${rule.credential.hash} listed twice`,
+      );
+    const problem = dataCheckProblem(rule.check, `rules[${i}].check`);
+    if (problem) throw new Error(problem);
+  });
+  return [
+    credentialToData(p.wallet),
+    p.walletTokenName,
+    new Map(
+      p.rules.map((r) => [
+        credentialToData(r.credential),
+        dataCheckToData(r.check),
+      ]),
+    ),
+  ];
 }
