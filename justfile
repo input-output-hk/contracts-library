@@ -61,6 +61,15 @@ blueprints:
 blueprints-check:
     npm run blueprint:check
 
+# Set the library version everywhere (aiken.toml, package.json, lockfiles) and
+# date the CHANGELOG Unreleased section; merge that, then push tag v<version>.
+release-version version:
+    node scripts/release.mjs bump {{version}}
+
+# Fail on version drift; with a tag, also require tag == v<version> and notes.
+release-check tag="":
+    node scripts/release.mjs check {{tag}}
+
 # Build the MeshJS lib that the e2e and tx3 suites import (installs deps too).
 build: (install "lib")
     cd offchain/meshjs/lib && npm run build
@@ -144,7 +153,7 @@ formal:
     cd formal && just verify
 
 # Everything the PR CI workflow (ci.yml) runs, in its order.
-ci: (install "root") fmt-check lint blueprints-check onchain build unit pack-smoke (install "e2e") e2e
+ci: (install "root") fmt-check lint blueprints-check release-check onchain build unit pack-smoke (install "e2e") e2e
 
 # Everything the tx3 devnet workflow (tx3-devnet.yml) runs: prep, then suites.
 tx3-suite: build (install "e2e") tx3-codegen (install "tx3") tx3
