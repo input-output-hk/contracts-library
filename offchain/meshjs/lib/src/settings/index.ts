@@ -2,7 +2,7 @@
  * Protocol settings — MeshJS off-chain submodule.
  */
 
-export { plutusVersion } from "./blueprint";
+export { plutusVersion } from "./blueprint.js";
 export {
   applyRedeemer,
   burnRedeemer,
@@ -12,7 +12,7 @@ export {
   paramsToData,
   proposeRedeemer,
   settingsDatumToData,
-} from "./datum";
+} from "./datum.js";
 export {
   type ApplyParams,
   buildApplyTx,
@@ -30,5 +30,5 @@ export {
   settingsScript,
   settingsScriptAddress,
   settingsTypedScript,
-} from "./settings";
-export * from "./types";
+} from "./settings.js";
+export * from "./types.js";

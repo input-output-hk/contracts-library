@@ -20,17 +20,17 @@ import {
   type UTxO,
 } from "@meshsdk/core";
 
-import { applyAuthorization, type ScriptAuthorizer } from "../authorization";
-import { finalizeTx, type Network, networkIdOf, slotBound } from "../common";
-import { compiledCode, plutusVersion } from "./blueprint";
+import { applyAuthorization, type ScriptAuthorizer } from "../authorization.js";
+import { finalizeTx, type Network, networkIdOf, slotBound } from "../common.js";
+import { compiledCode, plutusVersion } from "./blueprint.js";
 import {
   assertValidBundle,
   cancelRedeemer,
   claimRedeemer,
   requiredRemainder,
   vestingDatumToData,
-} from "./datum";
-import type { VestedAsset, VestingDatum } from "./types";
+} from "./datum.js";
+import type { VestedAsset, VestingDatum } from "./types.js";
 
 /** Default floor (in lovelace) for the continuing output's ada. The validator
  * permits extra, schedule-unprotected ada, so bumping to satisfy min-utxo is

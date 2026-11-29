@@ -22,15 +22,15 @@ import {
   type UTxO,
 } from "@meshsdk/core";
 
-import { applyAuthorization, type ScriptAuthorizer } from "../authorization";
+import { applyAuthorization, type ScriptAuthorizer } from "../authorization.js";
 import {
   type Credential,
   enclosingSlotBound,
   finalizeTx,
   networkIdOf,
   slotBound,
-} from "../common";
-import { compiledCode, plutusVersion, typedCompiledCode } from "./blueprint";
+} from "../common.js";
+import { compiledCode, plutusVersion, typedCompiledCode } from "./blueprint.js";
 import {
   applyRedeemer,
   burnRedeemer,
@@ -39,8 +39,8 @@ import {
   paramsToData,
   proposeRedeemer,
   settingsDatumToData,
-} from "./datum";
-import type { SettingsDatum, SettingsParams } from "./types";
+} from "./datum.js";
+import type { SettingsDatum, SettingsParams } from "./types.js";
 
 const DEFAULT_MIN_UTXO_LOVELACE = 1_500_000n;
 

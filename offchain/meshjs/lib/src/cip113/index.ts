@@ -6,6 +6,6 @@
  * produces.
  */
 
-export * from "./core";
-export * from "./data";
-export * from "./types";
+export * from "./core.js";
+export * from "./data.js";
+export * from "./types.js";

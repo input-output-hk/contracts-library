@@ -23,7 +23,7 @@ import {
   mConStr3,
 } from "@meshsdk/core";
 
-import { addressToData, credentialToData } from "../common";
+import { addressToData, credentialToData } from "../common.js";
 import type {
   CertificateDatum,
   CouponParams,
@@ -36,7 +36,7 @@ import type {
   VaultDatum,
   VaultNftParams,
   VaultParams,
-} from "./types";
+} from "./types.js";
 
 // ------------------------------------------------------------- redeemers
 

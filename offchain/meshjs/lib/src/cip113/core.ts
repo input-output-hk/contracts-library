@@ -20,7 +20,7 @@ import {
   type UTxO,
 } from "@meshsdk/core";
 
-import { cip113PlutusVersion } from "./types";
+import { cip113PlutusVersion } from "./types.js";
 
 /** Strip every CBOR bytestring wrapper (`58xx`/`59xxxx`) to the flat program. */
 export function stripCborWrappers(hex: string): string {

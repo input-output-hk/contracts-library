@@ -19,7 +19,7 @@ import {
   serializeRewardAddress,
 } from "@meshsdk/core";
 
-import { applyScript } from "../cip113/core";
+import { applyScript } from "../cip113/core.js";
 
 import {
   assetAllowListCode,
@@ -35,7 +35,7 @@ import {
   paymentStakingDenyListCode,
   recipientDatumCheckCode,
   spendingWindowCode,
-} from "./blueprint";
+} from "./blueprint.js";
 import {
   assetAllowListParamsToData,
   assetDenyListParamsToData,
@@ -50,7 +50,7 @@ import {
   paymentStakingDenyListParamsToData,
   recipientDatumCheckParamsToData,
   spendingWindowParamsToData,
-} from "./datum";
+} from "./datum.js";
 import type {
   AssetAllowListParams,
   AssetDenyListParams,
@@ -65,13 +65,13 @@ import type {
   PaymentStakingDenyListParams,
   RecipientDatumCheckParams,
   SpendingWindowParams,
-} from "./types";
+} from "./types.js";
 
 // Shared with every withdraw-0 script; re-exported to keep this module's API.
 export {
   deregisterWithdrawalScript,
   registerWithdrawalScript,
-} from "../withdraw_zero";
+} from "../withdraw_zero.js";
 
 /** Parameterized `lovelace_spending_limit` script: net outflow stays below `bound`. */
 export function lovelaceSpendingLimitScript(

@@ -18,8 +18,8 @@ import {
   type TxInput,
 } from "@meshsdk/core";
 
-import { credentialToData, option } from "../common";
-import type { SettingsDatum, SettingsParams } from "./types";
+import { credentialToData, option } from "../common.js";
+import type { SettingsDatum, SettingsParams } from "./types.js";
 
 export function settingsDatumToData(d: SettingsDatum): Data {
   return mConStr0([

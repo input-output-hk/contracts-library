@@ -35,8 +35,8 @@ export {
   voteParamsToData,
   voteRedeemerToData,
   voteTokenRedeemerToData,
-} from "./datum";
-export { pollEffectScript } from "./effect";
+} from "./datum.js";
+export { pollEffectScript } from "./effect.js";
 export {
   buildAcceptDraftTx,
   buildCosignProposalTx,
@@ -57,7 +57,7 @@ export {
   type SimpleProposalParams,
   type TallyParams,
   type WinnerEffect,
-} from "./proposal";
+} from "./proposal.js";
 export {
   buildClosePositionTx,
   buildCreateStakePositionTx,
@@ -72,11 +72,11 @@ export {
   stakeScript,
   stakeScriptAddress,
   type WithdrawParams,
-} from "./stake";
-export * from "./types";
+} from "./stake.js";
+export * from "./types.js";
 export {
   buildVoteTx,
   type VoteBuilderParams,
   voteScript,
   voteScriptAddress,
-} from "./vote";
+} from "./vote.js";

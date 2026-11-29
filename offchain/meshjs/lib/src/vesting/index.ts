@@ -13,8 +13,8 @@ export {
   vestedAssetToData,
   vestedQuantity,
   vestingDatumToData,
-} from "./datum";
-export * from "./types";
+} from "./datum.js";
+export * from "./types.js";
 export {
   assertLockValue,
   buildCancelTx,
@@ -26,4 +26,4 @@ export {
   type LockValueOptions,
   vestingScript,
   vestingScriptAddress,
-} from "./vesting";
+} from "./vesting.js";

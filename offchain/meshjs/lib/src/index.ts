@@ -16,14 +16,14 @@
  *   - examples/upgradeability/   The counter demo (`.../examples/upgradeability`)
  */
 
-export { applyAuthorization, type ScriptAuthorizer } from "./authorization";
-export * from "./cip113";
-export * from "./common";
+export { applyAuthorization, type ScriptAuthorizer } from "./authorization.js";
+export * from "./cip113/index.js";
+export * from "./common.js";
 // Submodules re-export this encoder; name it explicitly so the package root keeps it.
-export { addressToData } from "./common";
-export * from "./dao";
-export * from "./event_triggered";
-export * from "./settings";
-export * from "./smart_wallet";
-export * from "./upgradeability";
-export * from "./vesting";
+export { addressToData } from "./common.js";
+export * from "./dao/index.js";
+export * from "./event_triggered/index.js";
+export * from "./settings/index.js";
+export * from "./smart_wallet/index.js";
+export * from "./upgradeability/index.js";
+export * from "./vesting/index.js";

@@ -10,8 +10,8 @@
  */
 
 import { type Data, mConStr0, mConStr1 } from "@meshsdk/core";
-import { credentialToData } from "../common";
-import type { VestedAsset, VestingDatum } from "./types";
+import { credentialToData } from "../common.js";
+import type { VestedAsset, VestingDatum } from "./types.js";
 
 export { credentialToData };
 

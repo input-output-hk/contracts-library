@@ -70,6 +70,11 @@ unit:
     cd offchain/meshjs/lib && npm run typecheck
     cd offchain/meshjs/lib && npm test
 
+# MeshJS lib: pack the tarball, install it into a scratch consumer, import every
+# export from plain Node and typecheck it under NodeNext (needs `just build`).
+pack-smoke:
+    cd offchain/meshjs/lib && npm run smoke:pack
+
 # MeshJS e2e on an ephemeral Yaci devnet; `just e2e <file>` runs one suite.
 e2e file="":
     cd offchain/meshjs/e2e && npm run typecheck
@@ -139,7 +144,7 @@ formal:
     cd formal && just verify
 
 # Everything the PR CI workflow (ci.yml) runs, in its order.
-ci: (install "root") fmt-check lint blueprints-check onchain build unit (install "e2e") e2e
+ci: (install "root") fmt-check lint blueprints-check onchain build unit pack-smoke (install "e2e") e2e
 
 # Everything the tx3 devnet workflow (tx3-devnet.yml) runs: prep, then suites.
 tx3-suite: build (install "e2e") tx3-codegen (install "tx3") tx3
