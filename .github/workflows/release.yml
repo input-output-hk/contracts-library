@@ -152,5 +152,6 @@ jobs:
               --notes-file "$RUNNER_TEMP/notes.md" \
               "${assets[@]}"
           fi
-      # Aiken package: publishing it (a mirror repo or tag, per the on-chain
-      # release decision) goes here, after the GitHub release.
+      # The Aiken package is released from its own repository
+      # (input-output-hk/contracts-library-aiken); `verify` checks that
+      # onchain/aiken.toml pins it at this same version.

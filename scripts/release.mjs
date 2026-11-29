@@ -1,8 +1,13 @@
 #!/usr/bin/env node
 /**
- * Release versioning — one version number for the whole library (PRD §9):
- * the Aiken package, the npm package and the private workspace packages all
- * carry the same version, and a release is the git tag `v<version>`.
+ * Release versioning — one version number for the whole library (PRD §9).
+ * The Aiken package lives in its own repository (contracts-library-aiken, tag
+ * v<version>); this repository releases the npm package @contracts-library/meshjs
+ * under the tag v<version>. Both carry the same version: the npm package, the
+ * private workspace packages and the reference-validator workspace
+ * (onchain/aiken.toml) are bumped together, and onchain/aiken.toml must pin
+ * contracts-library-aiken at v<version>. Moving that pin is an on-chain change
+ * (it can change plutus.json), so `bump` checks it but never edits it.
  *
  *   node scripts/release.mjs bump <version>   # set the version everywhere and
  *                                             # date the CHANGELOG section
@@ -32,7 +37,9 @@ const json = (path) => ({
     const doc = JSON.parse(text);
     const parent = path.slice(0, -1).reduce((o, k) => o[k], doc);
     parent[path.at(-1)] = version;
-    return `${JSON.stringify(doc, null, 2)}\n`;
+    // Keep the file's own ending: npm writes a final newline, aiken does not.
+    const eol = text.endsWith("\n") ? "\n" : "";
+    return `${JSON.stringify(doc, null, 2)}${eol}`;
   },
 });
 const AIKEN_VERSION = /^version\s*=\s*"([^"]*)"/m;
@@ -44,6 +51,9 @@ const toml = {
 
 const SOURCES = [
   ["onchain/aiken.toml", toml],
+  // aiken build copies the project version into the blueprint preamble, and
+  // CI fails when a rebuild changes plutus.json.
+  ["onchain/plutus.json", json(["preamble", "version"])],
   ["offchain/meshjs/lib/package.json", json(["version"])],
   ["offchain/meshjs/lib/package-lock.json", json(["version"])],
   ["offchain/meshjs/lib/package-lock.json", json(["packages", "", "version"])],
@@ -59,6 +69,24 @@ const SOURCES = [
   ["package-lock.json", json(["version"])],
   ["package-lock.json", json(["packages", "", "version"])],
 ];
+
+/** The contracts-library-aiken pin in onchain/aiken.toml, e.g. "v0.1.0". */
+const AIKEN_PACKAGE = "input-output-hk/contracts-library-aiken";
+function aikenPackagePin() {
+  const blocks = read("onchain/aiken.toml").split(/^\[\[dependencies\]\]$/m);
+  const block = blocks.find((b) =>
+    new RegExp(`^name\\s*=\\s*"${AIKEN_PACKAGE}"`, "m").test(b),
+  );
+  return block?.match(/^version\s*=\s*"([^"]*)"/m)?.[1];
+}
+function checkAikenPin(version) {
+  const pin = aikenPackagePin();
+  if (pin !== `v${version}`) {
+    die(
+      `onchain/aiken.toml pins ${AIKEN_PACKAGE} at ${pin ?? "(missing)"}, but the library version is ${version}. Release ${AIKEN_PACKAGE} v${version} and move the pin first.`,
+    );
+  }
+}
 
 const read = (file) => readFileSync(join(REPO, file), "utf8");
 const write = (file, text) => writeFileSync(join(REPO, file), text);
@@ -95,6 +123,7 @@ function check(tag) {
     );
   }
   const [version] = distinct;
+  checkAikenPin(version);
   if (tag !== undefined) {
     if (tag !== `v${version}`) {
       die(`Tag ${tag} does not match the library version ${version}.`);
@@ -104,11 +133,14 @@ function check(tag) {
       die(`${CHANGELOG} has no non-empty "## [${version}]" section.`);
     }
   }
-  console.log(`✓ version ${version} in all ${SOURCES.length} places`);
+  console.log(
+    `✓ version ${version} in all ${SOURCES.length} places; ${AIKEN_PACKAGE} pinned at v${version}`,
+  );
 }
 
 function bump(version) {
   if (!SEMVER.test(version ?? "")) die(`Not a semver version: ${version}`);
+  checkAikenPin(version);
   const changelog = read(CHANGELOG);
   if (changelogSection(changelog, version) !== undefined) {
     die(`${CHANGELOG} already has a section for ${version}.`);
