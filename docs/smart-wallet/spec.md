@@ -97,7 +97,10 @@ the core does not enforce disjointness, and the two entries are independent and
 may carry different `Data`. Reference validators are single-role and their
 `publish` handler validates only the map it reads, so sharing one instance
 across both maps leaves one side's initial `Data` unvalidated; use separate
-instances when both sides need the restriction. Both maps are per-UTxO:
+instances when both sides need the restriction. A shared hash is backed by a
+single stake credential, so registration is tracked per hash across both maps
+(§5.3): dropping it from one map does not unregister it while the other map
+still lists it. Both maps are per-UTxO:
 different wallet UTxOs may carry different restriction sets.
 
 ### 4.2 Identity & one-shot mint
@@ -174,7 +177,7 @@ unchanged, its `spenders` key set fixed, and a value no greater than the input's
 | **Outputs** | One continuation at `out_ix`: same address, every **non-ADA asset exactly preserved** (including the NFT), inline datum with the new config, no reference script. Lovelace may only increase — an explicit top-up exception (see below). No other output may sit at the wallet's payment credential: an NFT-less output there would be unspendable forever. |
 | **Redeemer** | `UpdatePermissions { out_ix }`. |
 | **Authorization** | `admin`. |
-| **Constraints** | The new `spenders` and `depositors` maps must have unique keys. The old and new maps are diffed: every script *added* must be **published** here (`RegisterCredential` **and its matching `Publish` redeemer**); every script *removed* must be **unregistered** (`UnregisterCredential`); every script *kept* must carry unchanged `Data`. |
+| **Constraints** | The new `spenders` and `depositors` maps must have unique keys. The old and new maps are diffed: every script *added* must be **published** here (`RegisterCredential` **and its matching `Publish` redeemer**); every script *removed* from **both** maps must be **unregistered** (`UnregisterCredential`); a script dropped from one map but still listed in the other is not unregistered; every script *kept* must carry unchanged `Data`; and every script left in either map must still be **registered** once the transaction's certificates are applied (the last certificate touching its credential, if any, is a registration). |
 
 Funds cannot move except for the explicit ADA top-up: the continuation sits at
 the same address with every non-ADA asset unchanged and lovelace at least the
@@ -182,9 +185,22 @@ input's. The admin may add only ADA (for example to cover a larger datum); that
 top-up bypasses `depositors`, unlike an ordinary `Deposit`.
 
 A hash present in both the old and new maps is **kept** even if the transaction
-also unregisters and registers it; its `Data` must remain byte-identical. To
-re-initialize a script, remove it in one transaction and add it back in a later
-transaction; its own `withdraw` transition is the only way its state advances.
+also unregisters and registers it; its `Data` must remain byte-identical.
+Unregistering a kept hash without re-registering it is rejected, since every
+later `Spend` or `Deposit` that requires it would fail at the ledger.
+
+The "still registered" constraint (on `Mint` too) is a safeguard against
+mistakes, not against a malicious admin, who can already `Close` the wallet.
+It stops a wrong certificate set from leaving a listed script unregistered,
+which would lock the wallet: it could no longer spend, deposit, or close.
+The reference validator enforces it. A custom validator built from the library
+checks may omit `withdrawals_stay_registered` when its off-chain tooling
+guarantees the certificate set, saving roughly 270 bytes of script size on
+every transaction that uses the wallet script. The removal rule above (only
+unregister a script gone from both maps) is required either way.
+
+To re-initialize a script, remove it in one transaction and add it back in a
+later transaction; its own `withdraw` transition is the only way its state advances.
 
 ### 5.4 Deposit
 
@@ -293,9 +309,11 @@ therefore cannot be used to bloat the datum.
   (so its `publish` handler validated its initial `Data`) in the same
   transaction — at `Mint` or on `UpdatePermissions`. A `Spend` may not add one:
   it keeps the `spenders` key set fixed.
-- **I5 — Unregistered removals.** A script leaving `spenders` or `depositors` (on
-  `UpdatePermissions` or `Close`) must be unregistered in the same transaction. A
-  `Spend` may not remove one.
+- **I5 — Unregistered removals.** A script leaving the wallet — gone from both
+  `spenders` and `depositors` (on `UpdatePermissions` or `Close`) — must be
+  unregistered in the same transaction, and every script still listed in either
+  map (after `Mint` or `UpdatePermissions`) must remain registered. A `Spend`
+  may not remove one.
 - **I6 — Deposit adds, never removes.** `Deposit` preserves `spenders` and the
   `depositors` key set and only increases value, and every `depositors` script
   must run and approve (with an empty map, deposits are open); depositor `Data`

@@ -328,20 +328,25 @@ await buildWalletUpdatePermissionsTx({
   collateralUtxo,
   admin: { kind: "key", hash: adminKeyHash },
   registerScripts: [],                        // scripts added by this update (either map)
-  deregisterScripts: [],                      // scripts removed by this update (either map)
+  deregisterScripts: [],                      // scripts removed from both maps by this update
   topUpLovelace: 0n,                          // optional: add ADA; other assets stay identical
   network: "preprod",
 });
 ```
 
 Every script *added* must be registered here with its matching `Publish`
-redeemer (`registerWithdrawalScript` supplies both); every script *removed* must
-be unregistered; every script *kept* (in either map) must carry
+redeemer (`registerWithdrawalScript` supplies both); every script *removed*
+from both maps must be unregistered; every script *kept* (in either map) must carry
 **byte-identical** `Data`. A script's mutable state advances only through its
 own `withdraw` transition on `Spend`/`Deposit`; `UpdatePermissions` cannot reset
 it. To re-initialize a script, remove it in one transaction and re-add it in a
 later one — doing both in the same transaction keeps the hash “kept” and
 requires identical `Data`.
+
+A hash listed in both `spenders` and `depositors` shares one stake credential.
+Dropping it from only one map must **not** unregister it: leave it out of
+`deregisterScripts`, since the other map still needs it, and the wallet rejects
+an update that leaves any listed script unregistered.
 
 ### 5. Close
 

@@ -6,6 +6,7 @@
 //// validators.
 
 use aiken/collection/list
+use aiken/crypto.{ScriptHash}
 use authorization
 use cardano/address.{Credential, Script}
 use cardano/assets.{AssetName, PolicyId}
@@ -139,18 +140,8 @@ fn validate_config_update(
       new_datum.spenders,
       self,
     ),
-    checks.withdrawals_removed_unregistered(
-      old_datum.spenders,
-      new_datum.spenders,
-      self,
-    ),
     checks.withdrawals_kept_unchanged(old_datum.spenders, new_datum.spenders),
     checks.withdrawals_added_published(
-      old_datum.depositors,
-      new_datum.depositors,
-      self,
-    ),
-    checks.withdrawals_removed_unregistered(
       old_datum.depositors,
       new_datum.depositors,
       self,
@@ -159,5 +150,17 @@ fn validate_config_update(
       old_datum.depositors,
       new_datum.depositors,
     ),
+    checks.withdrawals_removed_unregistered(
+      all_scripts(old_datum),
+      all_scripts(new_datum),
+      self,
+    ),
+    checks.withdrawals_stay_registered(all_scripts(new_datum), self),
   }
+}
+
+/// Both delegated-script maps of a wallet datum, as one list. A hash present in
+/// both maps appears twice.
+fn all_scripts(datum: WalletDatum) -> Pairs<ScriptHash, Data> {
+  list.concat(datum.spenders, datum.depositors)
 }

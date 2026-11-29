@@ -315,7 +315,11 @@ export interface WalletUpdatePermissionsParams {
   authorizer?: ScriptAuthorizer;
   /** Scripts added by this update, in either map (published here). */
   registerScripts?: PlutusScript[];
-  /** Scripts removed by this update, in either map (unregistered here). */
+  /**
+   * Scripts removed from both maps by this update (unregistered here). A script
+   * dropped from one map but still listed in the other must stay registered,
+   * so leave it out.
+   */
   deregisterScripts?: PlutusScript[];
   /**
    * Optional ADA added to the continuation as an explicit top-up. All non-ADA

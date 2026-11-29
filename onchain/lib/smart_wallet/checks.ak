@@ -7,7 +7,10 @@ use aiken/crypto.{ScriptHash, VerificationKeyHash}
 use authorization
 use cardano/address.{Address, Credential, Script}
 use cardano/assets.{AssetName, Assets, Lovelace, PolicyId}
-use cardano/certificate.{RegisterCredential, UnregisterCredential}
+use cardano/certificate.{
+  Certificate, RegisterAndDelegateCredential, RegisterCredential,
+  UnregisterCredential,
+}
 use cardano/transaction.{
   InlineDatum, Output, OutputReference, Publish, Transaction, find_input,
 }
@@ -135,6 +138,59 @@ pub fn withdrawals_removed_unregistered(
       }
     },
   )
+}
+
+/// Registration check: every script in `scripts` is still registered once the
+/// transaction's certificates are applied, i.e. the last certificate touching
+/// its stake credential (if any) is a registration, not an
+/// `UnregisterCredential`. Scripts left registered can still be invoked as
+/// withdrawals; an unregistered one would make every `Spend` or `Deposit` that
+/// requires it fail at the ledger. An unregister followed by a re-register ends
+/// registered and is allowed.
+///
+/// Optional safeguard. It guards against mistakes, not a malicious admin (who
+/// can already `Close` the wallet). You may leave it out when your off-chain
+/// tooling guarantees the certificate set, saving roughly 270 bytes of script
+/// size on every transaction that uses the wallet script.
+pub fn withdrawals_stay_registered(
+  scripts: Pairs<ScriptHash, Data>,
+  self: Transaction,
+) -> Bool {
+  no_dangling_unregistration(self.certificates, scripts)
+}
+
+/// A single pass over the certificates: every `UnregisterCredential` of a
+/// listed script must be followed by a re-registration of it. A later
+/// unregistration is checked in turn when the pass reaches it, so the last
+/// certificate touching each listed script is a registration. Certificates for
+/// unlisted credentials, or other kinds, only cost the walk itself.
+fn no_dangling_unregistration(
+  certificates: List<Certificate>,
+  scripts: Pairs<ScriptHash, Data>,
+) -> Bool {
+  when certificates is {
+    [] -> True
+    [certificate, ..rest] -> {
+      let ok = when certificate is {
+        UnregisterCredential { credential: Script(hash), .. } ->
+          !pairs.has_key(scripts, hash) || list.any(
+            rest,
+            fn(later) { registers(later, hash) },
+          )
+        _ -> True
+      }
+      ok && no_dangling_unregistration(rest, scripts)
+    }
+  }
+}
+
+/// Whether `certificate` registers the stake credential of `hash`.
+fn registers(certificate: Certificate, hash: ScriptHash) -> Bool {
+  when certificate is {
+    RegisterCredential { credential: Script(h), .. } -> h == hash
+    RegisterAndDelegateCredential { credential: Script(h), .. } -> h == hash
+    _ -> False
+  }
 }
 
 /// Update check: every script *kept* across the update (a hash in both `old`

@@ -724,3 +724,141 @@ test update_cannot_reset_state_in_one_tx() fail {
   }
   core_spend(datum, UpdatePermissions { out_ix: 0 }, tx)
 }
+
+// ------------------------- 7. UpdatePermissions: registration stays coherent
+//
+// A hash may sit in both `spenders` and `depositors`, backed by one stake
+// credential. Dropping it from one map must not unregister that credential
+// while the other map still requires it: the next withdrawal for it would be
+// rejected by the ledger, bricking `Deposit` (or `Spend`). More generally,
+// every hash in the new maps must still be registered once the transaction's
+// certificates have been applied.
+
+fn shared() -> WalletDatum {
+  WalletDatum { spenders: [Pair(sl, unit())], depositors: [Pair(sl, unit())] }
+}
+
+fn update_tx(
+  old: WalletDatum,
+  new: WalletDatum,
+  certificates: List<Certificate>,
+) -> Transaction {
+  Transaction {
+    ..admin_tx(),
+    inputs: [
+      wallet_in(wallet_out(nft_value(10 * ada), old.spenders, old.depositors)),
+    ],
+    outputs: [wallet_out(nft_value(10 * ada), new.spenders, new.depositors)],
+    certificates,
+  }
+}
+
+// Dropping a shared hash from `spenders` keeps it in `depositors`, so its
+// credential must stay registered: no unregistration is required.
+test update_drop_shared_from_spenders_needs_no_unregister() {
+  let new = WalletDatum { spenders: [], depositors: [Pair(sl, unit())] }
+  core_spend(
+    shared(),
+    UpdatePermissions { out_ix: 0 },
+    update_tx(shared(), new, []),
+  )
+}
+
+test update_drop_shared_from_depositors_needs_no_unregister() {
+  let new = WalletDatum { spenders: [Pair(sl, unit())], depositors: [] }
+  core_spend(
+    shared(),
+    UpdatePermissions { out_ix: 0 },
+    update_tx(shared(), new, []),
+  )
+}
+
+// Unregistering it anyway would brick the map that still holds it.
+test update_rejects_unregistering_hash_kept_in_other_map() fail {
+  let new = WalletDatum { spenders: [], depositors: [Pair(sl, unit())] }
+  core_spend(
+    shared(),
+    UpdatePermissions { out_ix: 0 },
+    update_tx(shared(), new, [unregister(sl)]),
+  )
+}
+
+// The same holds within one map: a kept hash must not be left unregistered.
+test update_rejects_unregistering_kept_hash() fail {
+  let datum = WalletDatum { spenders: [Pair(sl, unit())], depositors: [] }
+  core_spend(
+    datum,
+    UpdatePermissions { out_ix: 0 },
+    update_tx(datum, datum, [unregister(sl)]),
+  )
+}
+
+// An added hash must not be unregistered again after its publication.
+test update_rejects_unregistering_added_hash() fail {
+  let old = WalletDatum { spenders: [], depositors: [] }
+  let new = WalletDatum { spenders: [Pair(sl, unit())], depositors: [] }
+  let cert = register(sl)
+  let tx = Transaction {
+    ..update_tx(old, new, [cert, unregister(sl)]),
+    redeemers: [Pair(Publish { at: 0, certificate: cert }, unit())],
+  }
+  core_spend(old, UpdatePermissions { out_ix: 0 }, tx)
+}
+
+// Controls: dropping a hash from both maps still requires unregistering it, and
+// a kept hash unregistered then re-registered ends registered, so it stays
+// allowed (its `Data` must still be unchanged).
+test update_drop_shared_from_both_requires_unregister() fail {
+  let new = WalletDatum { spenders: [], depositors: [] }
+  core_spend(
+    shared(),
+    UpdatePermissions { out_ix: 0 },
+    update_tx(shared(), new, []),
+  )
+}
+
+test control_update_drop_shared_from_both_with_unregister() {
+  let new = WalletDatum { spenders: [], depositors: [] }
+  core_spend(
+    shared(),
+    UpdatePermissions { out_ix: 0 },
+    update_tx(shared(), new, [unregister(sl)]),
+  )
+}
+
+test control_update_kept_hash_reregistered() {
+  let datum = WalletDatum { spenders: [Pair(sl, unit())], depositors: [] }
+  core_spend(
+    datum,
+    UpdatePermissions { out_ix: 0 },
+    update_tx(datum, datum, [unregister(sl), register(sl)]),
+  )
+}
+
+// Mint: a script published and then unregistered in the same transaction would
+// leave the wallet born with a map entry it can never invoke.
+test mint_rejects_unregistering_published_script() fail {
+  let cert = register(sl)
+  let tx = Transaction {
+    ..admin_tx(),
+    inputs: [seed_input()],
+    outputs: [wallet_out(nft_value(2 * ada), [Pair(sl, unit())], [])],
+    mint: assets.from_asset(wallet_hash, wallet_token, 1),
+    certificates: [cert, unregister(sl)],
+    redeemers: [Pair(Publish { at: 0, certificate: cert }, unit())],
+  }
+  core_mint(0, tx)
+}
+
+test control_mint_with_published_script() {
+  let cert = register(sl)
+  let tx = Transaction {
+    ..admin_tx(),
+    inputs: [seed_input()],
+    outputs: [wallet_out(nft_value(2 * ada), [Pair(sl, unit())], [])],
+    mint: assets.from_asset(wallet_hash, wallet_token, 1),
+    certificates: [cert],
+    redeemers: [Pair(Publish { at: 0, certificate: cert }, unit())],
+  }
+  core_mint(0, tx)
+}
