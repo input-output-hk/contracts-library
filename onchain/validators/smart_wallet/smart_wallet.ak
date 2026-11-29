@@ -46,18 +46,19 @@ validator smart_wallet(
     expect Script(own_hash) = own_input.output.address.payment_credential
     expect assets.has_nft(own_input.output.value, own_hash, wallet_token_name)
     when redeemer is {
-      Spend ->
-        checks.signed_m_of_n(self, settings_policy, settings_token_name) && checks.withdrawals_invoked(
-          wallet_datum.spenders,
-          self.withdrawals,
-        ) && checks.validate_spend_continuation(
-          wallet_datum,
-          own_input.output.value,
-          own_input.output.address,
-          own_hash,
-          wallet_token_name,
-          self,
-        )
+      Spend -> and {
+          checks.signed_m_of_n(self, settings_policy, settings_token_name),
+          checks.withdrawals_invoked(wallet_datum.spenders, self.withdrawals),
+          checks.validate_spend_continuation(
+            wallet_datum,
+            own_input.output.value,
+            own_input.output.address,
+            own_hash,
+            wallet_token_name,
+            self,
+          ),
+        }
+
       UpdatePermissions { out_ix } ->
         validate_config_update(admin, out_ix, own_ref, wallet_token_name, self)
       Deposit { out_ix } ->

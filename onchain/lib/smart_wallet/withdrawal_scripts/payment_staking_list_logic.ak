@@ -7,24 +7,27 @@
 //// dimension unrestricted. Staking credentials are compared only when given
 //// inline; pointer staking credentials cannot be listed and count as absent.
 //// Outputs at the wallet's payment credential are exempt — they stay under
-//// the wallet's own control (e.g. the `Spend` continuation output).
+//// the wallet's own control (e.g. the `Spend` continuation output). Both checks
+//// also reject value leaving outside `outputs` (proposal and registration
+//// deposits, treasury donations); see `hidden_outflow_logic`.
 
 use aiken/collection/list
 use cardano/address.{Address, Credential, Inline}
 use cardano/transaction.{Transaction}
+use smart_wallet/withdrawal_scripts/hidden_outflow_logic.{no_hidden_outflows}
 
 /// Allow check: every payout address's payment credential must be listed in
 /// `allowed_payments` (unless that list is empty) and its inline staking
 /// credential in `allowed_stakings` (unless that list is empty). A payout
 /// without an inline staking credential is rejected when `allowed_stakings`
-/// is non-empty.
+/// is non-empty. No value may leave outside `outputs`.
 pub fn only_allowed_recipients(
   self: Transaction,
   wallet: Credential,
   allowed_payments: List<Credential>,
   allowed_stakings: List<Credential>,
 ) -> Bool {
-  list.all(
+  no_hidden_outflows(self) && list.all(
     self.outputs,
     fn(output) {
       output.address.payment_credential == wallet || payment_permitted(
@@ -37,14 +40,16 @@ pub fn only_allowed_recipients(
 
 /// Deny check: no payout address's payment credential may be listed in
 /// `denied_payments` and no inline staking credential in `denied_stakings`
-/// (each list left empty leaves its dimension unrestricted).
+/// (each list left empty leaves its dimension unrestricted). No value may leave
+/// outside `outputs`, where a denied party could still collect it as a deposit
+/// refund.
 pub fn no_denied_recipients(
   self: Transaction,
   wallet: Credential,
   denied_payments: List<Credential>,
   denied_stakings: List<Credential>,
 ) -> Bool {
-  list.all(
+  no_hidden_outflows(self) && list.all(
     self.outputs,
     fn(output) {
       output.address.payment_credential == wallet || !payment_denied(

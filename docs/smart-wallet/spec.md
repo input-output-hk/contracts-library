@@ -367,6 +367,21 @@ therefore cannot be used to bloat the datum.
   period, or recipient restrictions (or to lock a deposit by routing it to an
   NFT-less output at the wallet address). The reference value-accounting
   scripts also count only NFT-bearing wallet UTxOs.
+- **Recipient bypass via the transaction balance.** Wallet lovelace can leave a
+  transaction without appearing in any output: as a governance proposal deposit
+  (refunded to the proposal's arbitrary `return_address`), as a registration
+  deposit (stake credential, DRep, or stake pool — refunded to whoever later
+  unregisters or retires that credential), or as a treasury donation. 
+  The reference recipient lists (`full_recipient_allow_list` /
+  `full_recipient_deny_list`, `payment_staking_allow_list` /
+  `payment_staking_deny_list`) therefore reject any transaction carrying
+  proposal procedures, a treasury donation, or a deposit-taking certificate
+  (`RegisterCredential`, `RegisterAndDelegateCredential`,
+  `RegisterDelegateRepresentative`, `RegisterStakePool`). Certificates that take
+  no deposit (delegation, unregistration, DRep update, pool retirement,
+  committee actions) remain allowed, since a refund only adds value to the
+  transaction. The deny lists apply the same guard, because a denied party could
+  otherwise collect the funds as a refund.
 - **Unvalidated script state.** A script enters `spenders` or `depositors` only
   after its own `publish` handler validates its initial `Data` (I4), proven by
   the matching `Publish` redeemer rather than a bare certificate; stateful
@@ -378,6 +393,13 @@ therefore cannot be used to bloat the datum.
   scripts are wallet-parameterized; both are slated to change.
 - **Settings config is trusted.** The M-of-N `members`/`threshold` are read from an
   external settings UTxO; the wallet does not validate that contract.
+- **Recipient lists restrict batching.** The balance-outflow guard is
+  conservative: it rejects proposals, treasury donations, and deposit-taking
+  certificates even when another input funds them, so a wallet `Spend` under a
+  recipient list cannot be batched with such actions. The fee is not capped: an
+  overpaid fee is lost to the reward pot rather than redirected to a recipient,
+  and the lovelace-counting scripts (`spending_limit`, `spending_period_limit`)
+  include it in the net outflow.
 - **Min-ada / surplus value.** A wallet UTxO may hold ADA beyond what restrictions
   reference; only the delegated scripts' own checks (if any) constrain it.
 - **UpdatePermissions ADA top-up.** The `admin` may add ADA in a config update;

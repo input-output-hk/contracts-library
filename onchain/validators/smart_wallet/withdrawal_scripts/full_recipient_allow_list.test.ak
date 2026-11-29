@@ -1,9 +1,11 @@
 use aiken/crypto.{ScriptHash}
 use cardano/address.{
-  Address, Script, from_script, from_verification_key, with_delegation_key,
+  Address, Script, VerificationKey, from_script, from_verification_key,
+  with_delegation_key,
 }
 use cardano/assets
 use cardano/certificate.{Certificate, RegisterCredential}
+use cardano/governance.{NicePoll, ProposalProcedure}
 use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Transaction, placeholder,
 }
@@ -126,4 +128,23 @@ test withdraw_rejects_stake_variant_of_listed() fail {
 test withdraw_continuation_only_passes() {
   let data: Data = 0
   withdraw(allowed(), wallet_tx([Pair(a, data)]))
+}
+
+/// A listed-recipient spend that also routes wallet funds to a stranger
+/// through a governance proposal deposit (refunded to `return_address`), which
+/// never appears in `outputs`.
+test withdraw_rejects_proposal_deposit_to_stranger() fail {
+  withdraw(
+    allowed(),
+    Transaction {
+      ..spend_tx(from_verification_key(recipient)),
+      proposal_procedures: [
+        ProposalProcedure {
+          deposit: 100_000_000_000,
+          return_address: VerificationKey(stranger),
+          governance_action: NicePoll,
+        },
+      ],
+    },
+  )
 }

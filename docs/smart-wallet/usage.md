@@ -599,6 +599,14 @@ rejects any other output at the wallet address, so a stray output cannot bypass
 the filter. Parameterized by the wallet credential and a list of bech32
 addresses. Both are stateless (`data: 0`).
 
+Both scripts also reject value that leaves **outside the outputs**: a
+transaction carrying a governance proposal, a treasury donation, or a
+deposit-taking certificate (stake credential, register-and-delegate, DRep, or
+stake pool registration) fails, because those deposits are refunded to a
+credential the list never sees. Deposit-free certificates (delegation,
+unregistration, DRep update, pool retirement) are still accepted. See
+[`spec.md`](spec.md) §8.
+
 ```ts
 import { fullRecipientAllowListScript } from "@contracts-library/meshjs";
 
@@ -607,6 +615,9 @@ const allow = fullRecipientAllowListScript({
   walletTokenName: WALLET_TOKEN_NAME,
   allowed: [memberBech32],                    // only these may receive funds
 });
+// A spend under this script must not carry proposals, a treasury donation, or
+// registration certificates: they move funds outside the outputs and are
+// rejected, even when another input pays for them.
 const allowHash = resolveScriptHash(allow.code, allow.version);
 // datum: { spenders: [{ scriptHash: allowHash, data: 0 }], depositors: [] }
 ```
@@ -622,7 +633,9 @@ listed payment credential *and* a listed inline staking credential; the deny
 list requires neither a listed payment nor a listed staking credential. An empty
 list leaves its dimension unrestricted; with a non-empty `allowedStakings`, an
 output without an inline staking credential is rejected. Credentials use the
-library's `Credential` shape.
+library's `Credential` shape. Like the full-address lists, both reject
+transactions that move value outside the outputs (proposals, treasury
+donations, deposit-taking certificates).
 
 ```ts
 import {
@@ -862,6 +875,13 @@ tests use a 1-of-1 wallet.
   payout exactly equal to `bound` is rejected. Sums cover only the NFT-bearing
   UTxOs at the wallet's payment credential; the core rejects any other output
   there, so a spend that recreates value at the wallet address nets it out.
+- **Recipient lists forbid off-output outflows.** The four recipient-list
+  scripts reject any transaction with governance proposals, a treasury donation,
+  or a deposit-taking certificate (`RegisterCredential`,
+  `RegisterAndDelegateCredential`, `RegisterDelegateRepresentative`,
+  `RegisterStakePool`), since those deposits are refunded to a credential the
+  list cannot check. Don't batch such actions into a wallet spend, even when
+  they are funded by other inputs. The fee is not capped.
 - **Stateful scripts need both validity bounds.** `spending_window` reads the
   lower bound as the current time and requires the output state to record the
   finite upper bound, so always set `invalidBeforeSlot` and
