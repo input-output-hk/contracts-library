@@ -17,7 +17,7 @@ use cardano/transaction.{
   DatumHash, InlineDatum, Input, NoDatum, Output, OutputReference, Spend,
   Transaction, placeholder,
 }
-use settings/types.{SettingsDatum}
+use contracts_library/settings/types.{SettingsDatum}
 use upgradeability/counter.{CounterDatum, Tick, Upgrade, state_token_name}
 use upgradeability/counter_forwarder
 use upgradeability/counter_logic

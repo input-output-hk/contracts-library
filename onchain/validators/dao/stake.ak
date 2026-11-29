@@ -3,18 +3,20 @@
 
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
-use dao/stake/mint.{validate_close_position, validate_create_position}
-use dao/stake/spend.{
+use contracts_library/dao/stake/mint.{
+  validate_close_position, validate_create_position,
+}
+use contracts_library/dao/stake/spend.{
   validate_stake_close_position, validate_stake_cosign,
   validate_stake_create_proposal, validate_stake_delegate,
   validate_stake_deposit, validate_stake_vote, validate_stake_withdraw,
 }
-use dao/types.{
+use contracts_library/dao/types.{
   ClosePosition, CloseStakePosition, CosignProposal, CreatePosition,
   CreateProposal, DelegateTo, Deposit, StakePositionDatum, StakeRedeemer,
   StakeTokenRedeemer, VoteProposal, Withdraw,
 }
-use dao/utils.{get_dao_settings}
+use contracts_library/dao/utils.{get_dao_settings}
 
 /// Stake position script: its hash is the stake NFT policy id and the address
 /// where positions live. Governance parameters and sibling script hashes are

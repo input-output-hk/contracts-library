@@ -51,7 +51,7 @@
       "redeemer": {
         "title": "redeemer",
         "schema": {
-          "$ref": "#/definitions/dao~1types~1ProposalTokenRedeemer"
+          "$ref": "#/definitions/contracts_library~1dao~1types~1ProposalTokenRedeemer"
         }
       },
       "parameters": [
@@ -88,13 +88,13 @@
       "datum": {
         "title": "datum",
         "schema": {
-          "$ref": "#/definitions/dao~1types~1ProposalDatum"
+          "$ref": "#/definitions/contracts_library~1dao~1types~1ProposalDatum"
         }
       },
       "redeemer": {
         "title": "redeemer",
         "schema": {
-          "$ref": "#/definitions/dao~1types~1ProposalRedeemer"
+          "$ref": "#/definitions/contracts_library~1dao~1types~1ProposalRedeemer"
         }
       },
       "parameters": [
@@ -165,7 +165,7 @@
       "redeemer": {
         "title": "redeemer",
         "schema": {
-          "$ref": "#/definitions/dao~1types~1StakeTokenRedeemer"
+          "$ref": "#/definitions/contracts_library~1dao~1types~1StakeTokenRedeemer"
         }
       },
       "parameters": [
@@ -202,13 +202,13 @@
       "datum": {
         "title": "datum",
         "schema": {
-          "$ref": "#/definitions/dao~1types~1StakePositionDatum"
+          "$ref": "#/definitions/contracts_library~1dao~1types~1StakePositionDatum"
         }
       },
       "redeemer": {
         "title": "redeemer",
         "schema": {
-          "$ref": "#/definitions/dao~1types~1StakeRedeemer"
+          "$ref": "#/definitions/contracts_library~1dao~1types~1StakeRedeemer"
         }
       },
       "parameters": [
@@ -279,7 +279,7 @@
       "redeemer": {
         "title": "redeemer",
         "schema": {
-          "$ref": "#/definitions/dao~1types~1VoteTokenRedeemer"
+          "$ref": "#/definitions/contracts_library~1dao~1types~1VoteTokenRedeemer"
         }
       },
       "parameters": [
@@ -316,13 +316,13 @@
       "datum": {
         "title": "datum",
         "schema": {
-          "$ref": "#/definitions/dao~1types~1VoteDatum"
+          "$ref": "#/definitions/contracts_library~1dao~1types~1VoteDatum"
         }
       },
       "redeemer": {
         "title": "redeemer",
         "schema": {
-          "$ref": "#/definitions/dao~1types~1VoteRedeemer"
+          "$ref": "#/definitions/contracts_library~1dao~1types~1VoteRedeemer"
         }
       },
       "parameters": [
@@ -400,7 +400,7 @@
         {
           "title": "p",
           "schema": {
-            "$ref": "#/definitions/event_triggered~1types~1CouponParams"
+            "$ref": "#/definitions/contracts_library~1event_triggered~1types~1CouponParams"
           }
         }
       ],
@@ -416,7 +416,7 @@
         {
           "title": "p",
           "schema": {
-            "$ref": "#/definitions/event_triggered~1types~1CouponParams"
+            "$ref": "#/definitions/contracts_library~1event_triggered~1types~1CouponParams"
           }
         }
       ],
@@ -428,14 +428,14 @@
       "redeemer": {
         "title": "redeemer",
         "schema": {
-          "$ref": "#/definitions/event_triggered~1types~1MintingAction"
+          "$ref": "#/definitions/contracts_library~1event_triggered~1types~1MintingAction"
         }
       },
       "parameters": [
         {
           "title": "p",
           "schema": {
-            "$ref": "#/definitions/event_triggered~1types~1MintingParams"
+            "$ref": "#/definitions/contracts_library~1event_triggered~1types~1MintingParams"
           }
         }
       ],
@@ -454,7 +454,7 @@
         {
           "title": "p",
           "schema": {
-            "$ref": "#/definitions/event_triggered~1types~1MintingParams"
+            "$ref": "#/definitions/contracts_library~1event_triggered~1types~1MintingParams"
           }
         }
       ],
@@ -470,7 +470,7 @@
         {
           "title": "p",
           "schema": {
-            "$ref": "#/definitions/event_triggered~1types~1MintingParams"
+            "$ref": "#/definitions/contracts_library~1event_triggered~1types~1MintingParams"
           }
         }
       ],
@@ -482,14 +482,14 @@
       "redeemer": {
         "title": "_redeemer",
         "schema": {
-          "$ref": "#/definitions/event_triggered~1types~1ThirdPartyAction"
+          "$ref": "#/definitions/contracts_library~1event_triggered~1types~1ThirdPartyAction"
         }
       },
       "parameters": [
         {
           "title": "p",
           "schema": {
-            "$ref": "#/definitions/event_triggered~1types~1ThirdPartyParams"
+            "$ref": "#/definitions/contracts_library~1event_triggered~1types~1ThirdPartyParams"
           }
         }
       ],
@@ -508,7 +508,7 @@
         {
           "title": "p",
           "schema": {
-            "$ref": "#/definitions/event_triggered~1types~1ThirdPartyParams"
+            "$ref": "#/definitions/contracts_library~1event_triggered~1types~1ThirdPartyParams"
           }
         }
       ],
@@ -524,7 +524,7 @@
         {
           "title": "p",
           "schema": {
-            "$ref": "#/definitions/event_triggered~1types~1ThirdPartyParams"
+            "$ref": "#/definitions/contracts_library~1event_triggered~1types~1ThirdPartyParams"
           }
         }
       ],
@@ -536,14 +536,14 @@
       "redeemer": {
         "title": "_redeemer",
         "schema": {
-          "$ref": "#/definitions/event_triggered~1types~1TransferAction"
+          "$ref": "#/definitions/contracts_library~1event_triggered~1types~1TransferAction"
         }
       },
       "parameters": [
         {
           "title": "p",
           "schema": {
-            "$ref": "#/definitions/event_triggered~1types~1TransferParams"
+            "$ref": "#/definitions/contracts_library~1event_triggered~1types~1TransferParams"
           }
         }
       ],
@@ -562,7 +562,7 @@
         {
           "title": "p",
           "schema": {
-            "$ref": "#/definitions/event_triggered~1types~1TransferParams"
+            "$ref": "#/definitions/contracts_library~1event_triggered~1types~1TransferParams"
           }
         }
       ],
@@ -578,7 +578,7 @@
         {
           "title": "p",
           "schema": {
-            "$ref": "#/definitions/event_triggered~1types~1TransferParams"
+            "$ref": "#/definitions/contracts_library~1event_triggered~1types~1TransferParams"
           }
         }
       ],
@@ -590,20 +590,20 @@
       "datum": {
         "title": "datum",
         "schema": {
-          "$ref": "#/definitions/event_triggered~1types~1VaultDatum"
+          "$ref": "#/definitions/contracts_library~1event_triggered~1types~1VaultDatum"
         }
       },
       "redeemer": {
         "title": "redeemer",
         "schema": {
-          "$ref": "#/definitions/event_triggered~1types~1VaultAction"
+          "$ref": "#/definitions/contracts_library~1event_triggered~1types~1VaultAction"
         }
       },
       "parameters": [
         {
           "title": "p",
           "schema": {
-            "$ref": "#/definitions/event_triggered~1types~1VaultParams"
+            "$ref": "#/definitions/contracts_library~1event_triggered~1types~1VaultParams"
           }
         }
       ],
@@ -619,7 +619,7 @@
         {
           "title": "p",
           "schema": {
-            "$ref": "#/definitions/event_triggered~1types~1VaultParams"
+            "$ref": "#/definitions/contracts_library~1event_triggered~1types~1VaultParams"
           }
         }
       ],
@@ -638,7 +638,7 @@
         {
           "title": "p",
           "schema": {
-            "$ref": "#/definitions/event_triggered~1types~1VaultNftParams"
+            "$ref": "#/definitions/contracts_library~1event_triggered~1types~1VaultNftParams"
           }
         }
       ],
@@ -654,7 +654,7 @@
         {
           "title": "p",
           "schema": {
-            "$ref": "#/definitions/event_triggered~1types~1VaultNftParams"
+            "$ref": "#/definitions/contracts_library~1event_triggered~1types~1VaultNftParams"
           }
         }
       ],
@@ -666,13 +666,13 @@
       "datum": {
         "title": "datum",
         "schema": {
-          "$ref": "#/definitions/vesting~1types~1VestingDatum"
+          "$ref": "#/definitions/contracts_library~1vesting~1types~1VestingDatum"
         }
       },
       "redeemer": {
         "title": "redeemer",
         "schema": {
-          "$ref": "#/definitions/vesting~1types~1VestingRedeemer"
+          "$ref": "#/definitions/contracts_library~1vesting~1types~1VestingRedeemer"
         }
       },
       "compiledCode": "59075b01010029800aba2aba1aba0aab9faab9eaab9dab9a488888896600264653001300800198041804800cdc3a400530080024888966002600460106ea800e2653001300d00198069807000cdc3a400091119912cc004c00c0062b3001300f37540150028b20208acc004c0200062b3001300f37540150028b20208b201a40342b30013001300c375400519800980818069baa0029112cc004c010c03cdd5001c4c8c8cc004004010896600200314a115980099b8f375c602c00200714a31330020023017001404480a0dd7180998081baa00389919800800801112cc00400629422b30013375e00a6022602a00314a313300200230160014040809900e48c044c048c048c048c0480064602260246024602400323011301200148888966002600c60226ea8036264b300130073012375400319800912cc004cdc8001000c5300103d87980008acc004cdc7801000c530103d87a80008a6103d87b8000404c809a4602e603060300032259800800c52000899b8048008cc008008c064005016488c8cc00400400c896600200314a31598009801980d000c4cc008008c06c00629410152030980118099baa301630133754003301337540169111114c004c010012444b30013375e603e60386ea800c00a266ebcc020c070dd5001800c5282034912cc0040062946264b3001001899b8948000dd69804180e1baa301f002899912cc004cdc4a40006eb4c028c078dd5001456600264b300130130018a518acc004c060006266ebd300103d87980003300c375c601c603e6ea800cdd71807180f9baa0028a50407480e8c074dd5198059bae3021301e37540046eb8c084c078dd5000c4cc014014cc080004c08800e294101c45282038301f002301f0014074603e00280e2603a603a00291111919912cc0066002604660406ea804e6eb0c08cc09000a6eacc08c00d012456600266e20dd6980818101baa013375a602260406ea804e2b300130013758601860406ea804e264b3001301a3020375400315980099b8748010c080dd5180698109baa00a8994c004c8cc004004008896600200314bd7044cc89660033001002981498131baa00f980918131baa00f403113302800233004004001899802002000a048302700130280014095375a604a60446ea800a6eb0c0940292225980099b89375a602c604a6ea806000a29462b3001337126644646600200200844b30010018a40011332259800cc004c068c0acdd5001401a00a808a266e0120020018800a052302c00133002002302d00140a86050604a6ea8038c044c094dd50071806001c4cc03c00c96600264b30013375e98103d87a80003017302737540051323300100132330010013756603060526ea8010896600200314bd7044c8cc88cc88cc00800800489660020031003899198191ba733032375200a66064605e00266064606000297ae0330030033034002303200140c06eacc0b400cdd718150009980180198178011816800a0562259800800c528c566002646644b30013371e911000028a5189919800800803912cc00400629422b3001325980099b8f375c6064605e6ea8004016266e3cdd7180f18179baa0010048a5040b4606200314a3133002002303200140b0817902a1bae302d001375c605a605c0026eb0c0b0006266004004605a00314a0813902a4528204a37586024604c6ea80662660206eb0c048c098dd500c919b89337026eb4c04cc09cdd5000cc004dd6980998139baa0019bad301730273754035375a6030604e6ea80692225980099b890070028a400115980099b890010078801c4cdc199b820033370200e00466e0400400902820504c004dd5980b18139baa0029bae302a30273754003375c602c604e6ea8006290002444466446600200200464646600200200c44b3001001801c4c8c96600266e440200062b30013371e01000313756606000500540b9133004004303400340b86eb8c0b8004c0c400502f0a5eb7bdb1808966002003003899192cc004cdc8803000c56600266e3c01800626eb4c0bc00a00a816a26600800860660068168dd718168009818000a05c452820488a50408c81186eb0c0900162c80fa2c80f8c08cc080dd5181198101baa30230028b203c8b203c8b203c30220013003003302130213021302100122c8088c8cc004004dd6180b18099baa00b2259800800c530103d87a80008992cc004cdd7980c180a9baa00100b899ba548000cc05c0052f5c11330030033019002404c602e00280aa2646644b300198009802180a9baa0089bac301830190029bab3018003401d15980099b88375a600a602a6ea8020dd69803180a9baa0088acc004cdc41bad3006301537540106eb4c004c054dd500444c8c8cc89660026024005132598009809980c9baa3009301a3754603a60346ea8016266e20008006266e240080050181bad301c30193754007159800980680145284528a02e405c602c6ea8004dd69801980b9baa00a3019301637546032602c6ea8004c06000a2c809a2c809a2c8098c05c0048c05cc060c060c060c060c060004c058c058c058c058c058c058c048dd5005202045900b18061baa00818049baa0038b200e180400098019baa0088a4d13656400401",
@@ -691,13 +691,13 @@
       "datum": {
         "title": "datum",
         "schema": {
-          "$ref": "#/definitions/settings~1types~1SettingsDatum"
+          "$ref": "#/definitions/contracts_library~1settings~1types~1SettingsDatum"
         }
       },
       "redeemer": {
         "title": "redeemer",
         "schema": {
-          "$ref": "#/definitions/settings~1types~1SpendRedeemer"
+          "$ref": "#/definitions/contracts_library~1settings~1types~1SpendRedeemer"
         }
       },
       "parameters": [
@@ -740,7 +740,7 @@
       "redeemer": {
         "title": "redeemer",
         "schema": {
-          "$ref": "#/definitions/settings~1types~1MintRedeemer"
+          "$ref": "#/definitions/contracts_library~1settings~1types~1MintRedeemer"
         }
       },
       "parameters": [
@@ -823,13 +823,13 @@
       "datum": {
         "title": "datum",
         "schema": {
-          "$ref": "#/definitions/settings~1types~1SettingsDatum"
+          "$ref": "#/definitions/contracts_library~1settings~1types~1SettingsDatum"
         }
       },
       "redeemer": {
         "title": "redeemer",
         "schema": {
-          "$ref": "#/definitions/settings~1types~1SpendRedeemer"
+          "$ref": "#/definitions/contracts_library~1settings~1types~1SpendRedeemer"
         }
       },
       "parameters": [
@@ -872,7 +872,7 @@
       "redeemer": {
         "title": "redeemer",
         "schema": {
-          "$ref": "#/definitions/settings~1types~1MintRedeemer"
+          "$ref": "#/definitions/contracts_library~1settings~1types~1MintRedeemer"
         }
       },
       "parameters": [
@@ -955,13 +955,13 @@
       "datum": {
         "title": "datum",
         "schema": {
-          "$ref": "#/definitions/smart_wallet~1types~1WalletDatum"
+          "$ref": "#/definitions/contracts_library~1smart_wallet~1types~1WalletDatum"
         }
       },
       "redeemer": {
         "title": "redeemer",
         "schema": {
-          "$ref": "#/definitions/smart_wallet~1types~1SpendRedeemer"
+          "$ref": "#/definitions/contracts_library~1smart_wallet~1types~1SpendRedeemer"
         }
       },
       "parameters": [
@@ -1004,7 +1004,7 @@
       "redeemer": {
         "title": "redeemer",
         "schema": {
-          "$ref": "#/definitions/smart_wallet~1types~1MintRedeemer"
+          "$ref": "#/definitions/contracts_library~1smart_wallet~1types~1MintRedeemer"
         }
       },
       "parameters": [
@@ -2150,7 +2150,7 @@
         {
           "title": "rules",
           "schema": {
-            "$ref": "#/definitions/Pairs<cardano~1address~1Credential,smart_wallet~1withdrawal_scripts~1recipient_datum_logic~1DataCheck>"
+            "$ref": "#/definitions/Pairs<cardano~1address~1Credential,contracts_library~1smart_wallet~1withdrawal_scripts~1recipient_datum_logic~1DataCheck>"
           }
         }
       ],
@@ -2181,7 +2181,7 @@
         {
           "title": "rules",
           "schema": {
-            "$ref": "#/definitions/Pairs<cardano~1address~1Credential,smart_wallet~1withdrawal_scripts~1recipient_datum_logic~1DataCheck>"
+            "$ref": "#/definitions/Pairs<cardano~1address~1Credential,contracts_library~1smart_wallet~1withdrawal_scripts~1recipient_datum_logic~1DataCheck>"
           }
         }
       ],
@@ -2209,7 +2209,7 @@
         {
           "title": "rules",
           "schema": {
-            "$ref": "#/definitions/Pairs<cardano~1address~1Credential,smart_wallet~1withdrawal_scripts~1recipient_datum_logic~1DataCheck>"
+            "$ref": "#/definitions/Pairs<cardano~1address~1Credential,contracts_library~1smart_wallet~1withdrawal_scripts~1recipient_datum_logic~1DataCheck>"
           }
         }
       ],
@@ -2689,28 +2689,28 @@
         "$ref": "#/definitions/cardano~1assets~1AssetName"
       }
     },
-    "List<dao/locks/Lock>": {
+    "List<contracts_library/dao/locks/Lock>": {
       "dataType": "list",
       "items": {
-        "$ref": "#/definitions/dao~1locks~1Lock"
+        "$ref": "#/definitions/contracts_library~1dao~1locks~1Lock"
       }
     },
-    "List<event_triggered/types/Payout>": {
+    "List<contracts_library/event_triggered/types/Payout>": {
       "dataType": "list",
       "items": {
-        "$ref": "#/definitions/event_triggered~1types~1Payout"
+        "$ref": "#/definitions/contracts_library~1event_triggered~1types~1Payout"
       }
     },
-    "List<smart_wallet/withdrawal_scripts/recipient_datum_logic/DataCheck>": {
+    "List<contracts_library/smart_wallet/withdrawal_scripts/recipient_datum_logic/DataCheck>": {
       "dataType": "list",
       "items": {
-        "$ref": "#/definitions/smart_wallet~1withdrawal_scripts~1recipient_datum_logic~1DataCheck"
+        "$ref": "#/definitions/contracts_library~1smart_wallet~1withdrawal_scripts~1recipient_datum_logic~1DataCheck"
       }
     },
-    "List<vesting/types/VestedAsset>": {
+    "List<contracts_library/vesting/types/VestedAsset>": {
       "dataType": "list",
       "items": {
-        "$ref": "#/definitions/vesting~1types~1VestedAsset"
+        "$ref": "#/definitions/contracts_library~1vesting~1types~1VestedAsset"
       }
     },
     "Option<Data>": {
@@ -2861,14 +2861,14 @@
         "$ref": "#/definitions/Data"
       }
     },
-    "Pairs<cardano/address/Credential,smart_wallet/withdrawal_scripts/recipient_datum_logic/DataCheck>": {
+    "Pairs<cardano/address/Credential,contracts_library/smart_wallet/withdrawal_scripts/recipient_datum_logic/DataCheck>": {
       "title": "Pairs<Credential, DataCheck>",
       "dataType": "map",
       "keys": {
         "$ref": "#/definitions/cardano~1address~1Credential"
       },
       "values": {
-        "$ref": "#/definitions/smart_wallet~1withdrawal_scripts~1recipient_datum_logic~1DataCheck"
+        "$ref": "#/definitions/contracts_library~1smart_wallet~1withdrawal_scripts~1recipient_datum_logic~1DataCheck"
       }
     },
     "Pairs<cardano/assets/PolicyId,List<cardano/assets/AssetName>>": {
@@ -3030,7 +3030,7 @@
         }
       ]
     },
-    "dao/locks/Lock": {
+    "contracts_library/dao/locks/Lock": {
       "title": "Lock",
       "description": "A single lock: proposal id, unlock time (POSIX ms), and the stake committed.",
       "anyOf": [
@@ -3055,7 +3055,7 @@
         }
       ]
     },
-    "dao/types/ProposalDatum": {
+    "contracts_library/dao/types/ProposalDatum": {
       "title": "ProposalDatum",
       "description": "Immutable proposal state, written once at creation. `thresholds`,\n `timing_config`, `start_time` and `results` are locked on creation;\n only `status` evolves.",
       "anyOf": [
@@ -3066,11 +3066,11 @@
           "fields": [
             {
               "title": "thresholds",
-              "$ref": "#/definitions/dao~1types~1ProposalThresholds"
+              "$ref": "#/definitions/contracts_library~1dao~1types~1ProposalThresholds"
             },
             {
               "title": "timing_config",
-              "$ref": "#/definitions/dao~1types~1ProposalTimingConfig"
+              "$ref": "#/definitions/contracts_library~1dao~1types~1ProposalTimingConfig"
             },
             {
               "title": "start_time",
@@ -3078,7 +3078,7 @@
             },
             {
               "title": "status",
-              "$ref": "#/definitions/dao~1types~1ProposalStatus"
+              "$ref": "#/definitions/contracts_library~1dao~1types~1ProposalStatus"
             },
             {
               "title": "results",
@@ -3088,7 +3088,7 @@
         }
       ]
     },
-    "dao/types/ProposalRedeemer": {
+    "contracts_library/dao/types/ProposalRedeemer": {
       "title": "ProposalRedeemer",
       "description": "Spent proposal UTxO actions.",
       "anyOf": [
@@ -3136,7 +3136,7 @@
         }
       ]
     },
-    "dao/types/ProposalStatus": {
+    "contracts_library/dao/types/ProposalStatus": {
       "title": "ProposalStatus",
       "description": "Lifecycle status of a proposal.",
       "anyOf": [
@@ -3170,7 +3170,7 @@
         }
       ]
     },
-    "dao/types/ProposalThresholds": {
+    "contracts_library/dao/types/ProposalThresholds": {
       "title": "ProposalThresholds",
       "description": "Governance thresholds required at each stage of a proposal's lifecycle.\n All quantities are in staked-token units.",
       "anyOf": [
@@ -3203,7 +3203,7 @@
         }
       ]
     },
-    "dao/types/ProposalTimingConfig": {
+    "contracts_library/dao/types/ProposalTimingConfig": {
       "title": "ProposalTimingConfig",
       "description": "Phase durations (POSIX **milliseconds**) for a proposal's lifecycle.",
       "anyOf": [
@@ -3228,7 +3228,7 @@
         }
       ]
     },
-    "dao/types/ProposalTokenRedeemer": {
+    "contracts_library/dao/types/ProposalTokenRedeemer": {
       "title": "ProposalTokenRedeemer",
       "description": "Redeemer for the proposal token minting policy.",
       "anyOf": [
@@ -3255,7 +3255,7 @@
         }
       ]
     },
-    "dao/types/StakePositionDatum": {
+    "contracts_library/dao/types/StakePositionDatum": {
       "title": "StakePositionDatum",
       "description": "Stake position state.",
       "anyOf": [
@@ -3274,13 +3274,13 @@
             },
             {
               "title": "locks",
-              "$ref": "#/definitions/List<dao~1locks~1Lock>"
+              "$ref": "#/definitions/List<contracts_library~1dao~1locks~1Lock>"
             }
           ]
         }
       ]
     },
-    "dao/types/StakeRedeemer": {
+    "contracts_library/dao/types/StakeRedeemer": {
       "title": "StakeRedeemer",
       "description": "Actions on a stake position UTxO.",
       "anyOf": [
@@ -3352,7 +3352,7 @@
         }
       ]
     },
-    "dao/types/StakeTokenRedeemer": {
+    "contracts_library/dao/types/StakeTokenRedeemer": {
       "title": "StakeTokenRedeemer",
       "description": "Redeemer for the stake position NFT minting policy.",
       "anyOf": [
@@ -3379,7 +3379,7 @@
         }
       ]
     },
-    "dao/types/VoteDatum": {
+    "contracts_library/dao/types/VoteDatum": {
       "title": "VoteDatum",
       "description": "Vote artifact datum.",
       "anyOf": [
@@ -3408,7 +3408,7 @@
         }
       ]
     },
-    "dao/types/VoteRedeemer": {
+    "contracts_library/dao/types/VoteRedeemer": {
       "title": "VoteRedeemer",
       "description": "Actions on a vote artifact UTxO.",
       "anyOf": [
@@ -3432,7 +3432,7 @@
         }
       ]
     },
-    "dao/types/VoteTokenRedeemer": {
+    "contracts_library/dao/types/VoteTokenRedeemer": {
       "title": "VoteTokenRedeemer",
       "description": "Redeemer for the vote NFT minting policy.",
       "anyOf": [
@@ -3455,7 +3455,7 @@
         }
       ]
     },
-    "event_triggered/types/CouponParams": {
+    "contracts_library/event_triggered/types/CouponParams": {
       "title": "CouponParams",
       "description": "Compile-time parameters of one vault's coupon policy (§4.4, §4.5, §4.6,\n §4.7). The policy is a plain native mint policy outside the issuance\n dependency cone, so it bakes the governed `cip_policy` directly.",
       "anyOf": [
@@ -3488,7 +3488,7 @@
         }
       ]
     },
-    "event_triggered/types/MintingAction": {
+    "contracts_library/event_triggered/types/MintingAction": {
       "title": "MintingAction",
       "description": "Mode redeemer on the minting-logic withdraw-0. The minting credential is\n also the registration authority, so it runs in four contexts and must be\n told why (09-DEVELOPING-MODULES, \"Your issuance logic must know why it is\n running\"). Each mode is cross-checked against the transaction shape in\n `issuance.validate` (§4.1, §4.2, §4.5, §4.7).",
       "anyOf": [
@@ -3522,7 +3522,7 @@
         }
       ]
     },
-    "event_triggered/types/MintingParams": {
+    "contracts_library/event_triggered/types/MintingParams": {
       "title": "MintingParams",
       "description": "Compile-time parameters of the minting-logic validator (§4.1, §4.2, §4.5,\n §4.7). Deliberately NO policy id here: the governed policy id is a hash\n *of* this script's applied form, so parameterizing it with the id would be\n circular — the validator resolves it at runtime from the registry node\n instead. The module is schedule-agnostic: coupon terms live in each vault's\n coupon policy, and the certificate's `cnt_policy` selects them.",
       "anyOf": [
@@ -3570,7 +3570,7 @@
         }
       ]
     },
-    "event_triggered/types/Payout": {
+    "contracts_library/event_triggered/types/Payout": {
       "title": "Payout",
       "description": "One payout the redeemer names on a redemption (§4.6).",
       "anyOf": [
@@ -3591,7 +3591,7 @@
         }
       ]
     },
-    "event_triggered/types/ThirdPartyAction": {
+    "contracts_library/event_triggered/types/ThirdPartyAction": {
       "title": "ThirdPartyAction",
       "description": "Redeemer of the third-party-logic withdraw-0 — the opt-in issuer trigger\n (§4.5, §4.7). Typed for the builders' convenience; the logic is structural.",
       "anyOf": [
@@ -3603,7 +3603,7 @@
         }
       ]
     },
-    "event_triggered/types/ThirdPartyParams": {
+    "contracts_library/event_triggered/types/ThirdPartyParams": {
       "title": "ThirdPartyParams",
       "description": "Compile-time parameters of the issuer-triggered third-party-logic validator.",
       "anyOf": [
@@ -3624,7 +3624,7 @@
         }
       ]
     },
-    "event_triggered/types/TransferAction": {
+    "contracts_library/event_triggered/types/TransferAction": {
       "title": "TransferAction",
       "description": "Redeemer of the transfer-logic withdraw-0. The name-monotone rule is\n enforced structurally (§4.3); the redeemer is typed for the builders'\n convenience.",
       "anyOf": [
@@ -3636,7 +3636,7 @@
         }
       ]
     },
-    "event_triggered/types/TransferParams": {
+    "contracts_library/event_triggered/types/TransferParams": {
       "title": "TransferParams",
       "description": "Compile-time parameters of the transfer-logic validator. The governed\n policy id is resolved at runtime from the referenced registry node.",
       "anyOf": [
@@ -3653,7 +3653,7 @@
         }
       ]
     },
-    "event_triggered/types/VaultAction": {
+    "contracts_library/event_triggered/types/VaultAction": {
       "title": "VaultAction",
       "description": "Redeemer of the vault spend validator (§3.1, §4.2, §4.6).",
       "anyOf": [
@@ -3672,7 +3672,7 @@
           "fields": [
             {
               "title": "payouts",
-              "$ref": "#/definitions/List<event_triggered~1types~1Payout>"
+              "$ref": "#/definitions/List<contracts_library~1event_triggered~1types~1Payout>"
             }
           ]
         },
@@ -3685,7 +3685,7 @@
         }
       ]
     },
-    "event_triggered/types/VaultDatum": {
+    "contracts_library/event_triggered/types/VaultDatum": {
       "title": "VaultDatum",
       "description": "Inline datum of a vault (§3.1): binds the coupon policy whose negative\n mints the `Redeem` path honors. The vault owner lives off-chain — custody\n is the instrument's central assumption (§7), not a datum field.",
       "anyOf": [
@@ -3702,7 +3702,7 @@
         }
       ]
     },
-    "event_triggered/types/VaultNftParams": {
+    "contracts_library/event_triggered/types/VaultNftParams": {
       "title": "VaultNftParams",
       "description": "Compile-time parameters of the vault NFT policy (§3.1, I10). The vault is\n authenticated by exactly one NFT under this policy, minted by `authority`\n when the vault is created (creation is out of scope).",
       "anyOf": [
@@ -3719,7 +3719,7 @@
         }
       ]
     },
-    "event_triggered/types/VaultParams": {
+    "contracts_library/event_triggered/types/VaultParams": {
       "title": "VaultParams",
       "description": "Compile-time parameters of the vault validator (§3.1, §4.2, §4.6). The\n coupon policy is read from the vault datum, so it is not a constant here.",
       "anyOf": [
@@ -3742,7 +3742,7 @@
         }
       ]
     },
-    "settings/types/MintRedeemer": {
+    "contracts_library/settings/types/MintRedeemer": {
       "title": "MintRedeemer",
       "description": "Redeemer for the mint endpoint of the settings validator.",
       "anyOf": [
@@ -3765,7 +3765,7 @@
         }
       ]
     },
-    "settings/types/SettingsDatum": {
+    "contracts_library/settings/types/SettingsDatum": {
       "title": "SettingsDatum",
       "description": "A configurable governance setting with a delayed-apply pattern.\n\n `current` is the active value. `next` is a proposed new value\n that, if present alongside `next_apply`, can be committed after\n the specified time.",
       "anyOf": [
@@ -3790,7 +3790,7 @@
         }
       ]
     },
-    "settings/types/SpendRedeemer": {
+    "contracts_library/settings/types/SpendRedeemer": {
       "title": "SpendRedeemer",
       "description": "Redeemer for the spend endpoint of the settings validator.",
       "anyOf": [
@@ -3824,7 +3824,7 @@
         }
       ]
     },
-    "smart_wallet/types/MintRedeemer": {
+    "contracts_library/smart_wallet/types/MintRedeemer": {
       "title": "MintRedeemer",
       "description": "Actions on the mint endpoint: create or close a wallet, one-shot.",
       "anyOf": [
@@ -3849,7 +3849,7 @@
         }
       ]
     },
-    "smart_wallet/types/SpendRedeemer": {
+    "contracts_library/smart_wallet/types/SpendRedeemer": {
       "title": "SpendRedeemer",
       "description": "Actions on a wallet UTxO (spend endpoint).",
       "anyOf": [
@@ -3893,7 +3893,7 @@
         }
       ]
     },
-    "smart_wallet/types/WalletDatum": {
+    "contracts_library/smart_wallet/types/WalletDatum": {
       "title": "WalletDatum",
       "description": "Datum carried by each wallet UTxO: the delegated authorization scripts for\n spends and deposits. The credential allowed to update them is a parameter of\n the spending script.",
       "anyOf": [
@@ -3916,7 +3916,7 @@
         }
       ]
     },
-    "smart_wallet/withdrawal_scripts/recipient_datum_logic/DataCheck": {
+    "contracts_library/smart_wallet/withdrawal_scripts/recipient_datum_logic/DataCheck": {
       "title": "DataCheck",
       "description": "A check on a `Data` value. Every check that does not hold rejects; a value\n of the wrong kind (e.g. bytes where a constructor is expected) also\n rejects, because the underlying builtins halt. There is deliberately no\n disjunction over arbitrary checks, so halting and `False` mean the same\n thing; use `OneOf` for alternatives over exact values.",
       "anyOf": [
@@ -3961,7 +3961,7 @@
             },
             {
               "title": "fields",
-              "$ref": "#/definitions/List<smart_wallet~1withdrawal_scripts~1recipient_datum_logic~1DataCheck>"
+              "$ref": "#/definitions/List<contracts_library~1smart_wallet~1withdrawal_scripts~1recipient_datum_logic~1DataCheck>"
             }
           ]
         },
@@ -3991,6 +3991,92 @@
               "$ref": "#/definitions/Int"
             }
           ]
+        }
+      ]
+    },
+    "contracts_library/vesting/types/VestedAsset": {
+      "title": "VestedAsset",
+      "description": "One asset in a vesting bundle, paired with the **original** total quantity\n that the schedule releases over its lifetime.",
+      "anyOf": [
+        {
+          "title": "VestedAsset",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "title": "policy",
+              "$ref": "#/definitions/cardano~1assets~1PolicyId"
+            },
+            {
+              "title": "name",
+              "$ref": "#/definitions/cardano~1assets~1AssetName"
+            },
+            {
+              "title": "total",
+              "$ref": "#/definitions/Int"
+            }
+          ]
+        }
+      ]
+    },
+    "contracts_library/vesting/types/VestingDatum": {
+      "title": "VestingDatum",
+      "description": "Immutable vesting state. Written once at lock time; every continuing output\n must reproduce it verbatim. Times are POSIX **milliseconds**.",
+      "anyOf": [
+        {
+          "title": "VestingDatum",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "title": "beneficiary",
+              "description": "Who may claim. A key authorizes by signing; a script by being invoked.",
+              "$ref": "#/definitions/cardano~1address~1Credential"
+            },
+            {
+              "title": "locker",
+              "description": "Who may recover the remainder after `recovery_time`. Same pluggable\n credential mechanism as `beneficiary`.",
+              "$ref": "#/definitions/cardano~1address~1Credential"
+            },
+            {
+              "title": "vesting",
+              "description": "The original locked bundle and per-asset totals.",
+              "$ref": "#/definitions/List<contracts_library~1vesting~1types~1VestedAsset>"
+            },
+            {
+              "title": "start_time",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "end_time",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "recovery_time",
+              "description": "After this time the `locker` may recover whatever remains. Must be\n strictly after `end_time` (enforced on cancel).",
+              "$ref": "#/definitions/Int"
+            }
+          ]
+        }
+      ]
+    },
+    "contracts_library/vesting/types/VestingRedeemer": {
+      "title": "VestingRedeemer",
+      "description": "Actions on a vesting UTxO.",
+      "anyOf": [
+        {
+          "title": "Claim",
+          "description": "Beneficiary withdraws up to the currently-vested amount.",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": []
+        },
+        {
+          "title": "Cancel",
+          "description": "Locker recovers the remainder once `recovery_time` has passed.",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": []
         }
       ]
     },
@@ -4031,92 +4117,6 @@
         },
         {
           "title": "Upgrade",
-          "dataType": "constructor",
-          "index": 1,
-          "fields": []
-        }
-      ]
-    },
-    "vesting/types/VestedAsset": {
-      "title": "VestedAsset",
-      "description": "One asset in a vesting bundle, paired with the **original** total quantity\n that the schedule releases over its lifetime.",
-      "anyOf": [
-        {
-          "title": "VestedAsset",
-          "dataType": "constructor",
-          "index": 0,
-          "fields": [
-            {
-              "title": "policy",
-              "$ref": "#/definitions/cardano~1assets~1PolicyId"
-            },
-            {
-              "title": "name",
-              "$ref": "#/definitions/cardano~1assets~1AssetName"
-            },
-            {
-              "title": "total",
-              "$ref": "#/definitions/Int"
-            }
-          ]
-        }
-      ]
-    },
-    "vesting/types/VestingDatum": {
-      "title": "VestingDatum",
-      "description": "Immutable vesting state. Written once at lock time; every continuing output\n must reproduce it verbatim. Times are POSIX **milliseconds**.",
-      "anyOf": [
-        {
-          "title": "VestingDatum",
-          "dataType": "constructor",
-          "index": 0,
-          "fields": [
-            {
-              "title": "beneficiary",
-              "description": "Who may claim. A key authorizes by signing; a script by being invoked.",
-              "$ref": "#/definitions/cardano~1address~1Credential"
-            },
-            {
-              "title": "locker",
-              "description": "Who may recover the remainder after `recovery_time`. Same pluggable\n credential mechanism as `beneficiary`.",
-              "$ref": "#/definitions/cardano~1address~1Credential"
-            },
-            {
-              "title": "vesting",
-              "description": "The original locked bundle and per-asset totals.",
-              "$ref": "#/definitions/List<vesting~1types~1VestedAsset>"
-            },
-            {
-              "title": "start_time",
-              "$ref": "#/definitions/Int"
-            },
-            {
-              "title": "end_time",
-              "$ref": "#/definitions/Int"
-            },
-            {
-              "title": "recovery_time",
-              "description": "After this time the `locker` may recover whatever remains. Must be\n strictly after `end_time` (enforced on cancel).",
-              "$ref": "#/definitions/Int"
-            }
-          ]
-        }
-      ]
-    },
-    "vesting/types/VestingRedeemer": {
-      "title": "VestingRedeemer",
-      "description": "Actions on a vesting UTxO.",
-      "anyOf": [
-        {
-          "title": "Claim",
-          "description": "Beneficiary withdraws up to the currently-vested amount.",
-          "dataType": "constructor",
-          "index": 0,
-          "fields": []
-        },
-        {
-          "title": "Cancel",
-          "description": "Locker recovers the remainder once `recovery_time` has passed.",
           "dataType": "constructor",
           "index": 1,
           "fields": []

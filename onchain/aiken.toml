@@ -16,6 +16,11 @@ version = "v4.0.0"
 source = "github"
 
 [[dependencies]]
+name = "input-output-hk/contracts-library-aiken"
+version = "v0.1.0"
+source = "github"
+
+[[dependencies]]
 name = "aiken-lang/fuzz"
 version = "v3.0.0"
 source = "github"

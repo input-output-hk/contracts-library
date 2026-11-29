@@ -3,7 +3,7 @@ use cardano/address.{Script, from_script}
 use cardano/assets
 use cardano/certificate.{Certificate, RegisterCredential}
 use cardano/transaction.{InlineDatum, Output, Transaction, placeholder}
-use smart_wallet/types.{WalletDatum}
+use contracts_library/smart_wallet/types.{WalletDatum}
 use smart_wallet/withdrawal_scripts/lovelace_spending_limit
 
 const a = #"11111111111111111111111111111111111111111111111111111111"

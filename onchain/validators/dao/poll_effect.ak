@@ -21,7 +21,7 @@
 use cardano/address.{Credential, Script}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{Transaction}
-use dao/proposal/effect.{am_i_the_winner}
+use contracts_library/dao/proposal/effect.{am_i_the_winner}
 
 validator poll_effect(proposal_policy: PolicyId) {
   withdraw(_redeemer: Data, account: Credential, self: Transaction) {

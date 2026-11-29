@@ -7,8 +7,8 @@ use cardano/address.{Credential, Script}
 use cardano/assets.{AssetName, Lovelace}
 use cardano/certificate.{Certificate}
 use cardano/transaction.{Transaction}
-use smart_wallet/withdrawal
-use smart_wallet/withdrawal_scripts/lovelace_spending_limit_logic.{
+use contracts_library/smart_wallet/withdrawal
+use contracts_library/smart_wallet/withdrawal_scripts/lovelace_spending_limit_logic.{
   within_lovelace_spending_limit,
 }
 

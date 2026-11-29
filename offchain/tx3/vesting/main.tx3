@@ -2,7 +2,7 @@
 //
 // Reference Tx3 implementation of the linear vesting action set, mirroring the
 // on-chain validator in `onchain/validators/linear_vesting.ak` (reusable logic
-// in `onchain/lib/vesting/linear.ak`) and the MeshJS builders in
+// in `contracts_library/vesting/linear.ak`) and the MeshJS builders in
 // `offchain/meshjs/lib/src/vesting/`. The normative spec is
 // `docs/vesting/spec.md`; the templates follow its §4 action set.
 //

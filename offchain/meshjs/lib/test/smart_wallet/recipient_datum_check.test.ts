@@ -55,7 +55,7 @@ const structure = (cborHex: string) => deserializeDatum(cborHex);
 
 describe("recipient_datum_check: encoding", () => {
   // The same rule set is pinned, as CBOR, by `fixture_rules_cbor` in
-  // onchain/lib/smart_wallet/withdrawal_scripts/recipient_datum_logic.test.ak.
+  // contracts_library/smart_wallet/withdrawal_scripts/recipient_datum_logic.test.ak.
   const AIKEN_FIXTURE =
     "a2d87a9f581c33333333333333333333333333333333333333333333333333333333ffd87c9f009fd87e9f181cffd87d9f201903e8ffd87b9f9f0141abffffd87a9fd87b80ffd87980ffffd8799f581c55555555555555555555555555555555555555555555555555555555ffd87c9f0780ff";
 

@@ -5,14 +5,14 @@
 //// Stateless (`Data = 0`). Consumers may use it as-is, or embed
 //// `payout_datums_valid` with their own predicate (e.g. a typed `expect`) in
 //// their own validators. See
-//// `lib/smart_wallet/withdrawal_scripts/recipient_datum_logic.ak`.
+//// `contracts_library/smart_wallet/withdrawal_scripts/recipient_datum_logic.ak`.
 
 use cardano/address.{Credential, Script}
 use cardano/assets.{AssetName}
 use cardano/certificate.{Certificate}
 use cardano/transaction.{Transaction}
-use smart_wallet/withdrawal
-use smart_wallet/withdrawal_scripts/recipient_datum_logic.{
+use contracts_library/smart_wallet/withdrawal
+use contracts_library/smart_wallet/withdrawal_scripts/recipient_datum_logic.{
   DataCheck, params_valid, payouts_match_rules,
 }
 

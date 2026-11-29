@@ -80,10 +80,10 @@ both parameterized by the constants of §3.b and sharing the same dispatch logic
   (§6.a).
 - **`settings_typed`** (`settings_typed.ak`) — typed variant. Admissible values are
   exactly `Constr(0, [_])`: a single-field constructor whose field may be any
-  `Data` (`onchain/lib/settings/typed.ak`; §6.d R7).
+  `Data` (`contracts_library/settings/typed.ak`; §6.d R7).
 
 Both validators delegate their handlers to the shared `reference_spend` /
-`reference_mint` dispatchers in `onchain/lib/settings/reference.ak`, which pass
+`reference_mint` dispatchers in `contracts_library/settings/reference.ak`, which pass
 the selected `validate_datum` predicate through to the mint, propose and apply
 rules. Each validator exposes the same two endpoints.
 

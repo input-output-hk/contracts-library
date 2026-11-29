@@ -1,5 +1,5 @@
 /**
- * Off-chain mirror of `onchain/lib/event_triggered/types.ak` — the tokenized
+ * Off-chain mirror of `contracts_library/event_triggered/types.ak` — the tokenized
  * bond (docs/event-triggered-assets/spec.md).
  *
  * Hashes and asset names are hex strings (28-byte hashes = 56 hex chars);

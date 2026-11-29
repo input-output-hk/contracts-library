@@ -9,8 +9,10 @@ use cardano/address.{Credential, Script}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/certificate.{Certificate}
 use cardano/transaction.{Transaction}
-use smart_wallet/withdrawal
-use smart_wallet/withdrawal_scripts/asset_list_logic.{no_denied_assets_moved}
+use contracts_library/smart_wallet/withdrawal
+use contracts_library/smart_wallet/withdrawal_scripts/asset_list_logic.{
+  no_denied_assets_moved,
+}
 
 /// Delegated asset deny-list script (withdraw-0). Requires no asset class that
 /// moves in the transaction to be listed in `denied`.

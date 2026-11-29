@@ -27,7 +27,7 @@ spend or mint endpoint of our own.
 
 | Part | Where |
 | --- | --- |
-| On-chain validators | [`onchain/validators/event_triggered_assets.ak`](../../onchain/validators/event_triggered_assets.ak) (+ predicates in [`onchain/lib/event_triggered/`](../../onchain/lib/event_triggered/)) |
+| On-chain validators | [`onchain/validators/event_triggered_assets.ak`](../../onchain/validators/event_triggered_assets.ak) (+ predicates in [`contracts_library/event_triggered/`](https://github.com/input-output-hk/contracts-library-aiken/tree/v0.1.0/lib/contracts_library/event_triggered)) |
 | MeshJS builders | [`offchain/meshjs/lib/src/event_triggered/`](../../offchain/meshjs/lib/src/event_triggered/) |
 | Tx3 protocol + client | [`offchain/tx3/event-triggered-assets/`](../../offchain/tx3/event-triggered-assets/) |
 | Compiled blueprint | [`onchain/plutus.json`](../../onchain/plutus.json) |
@@ -616,7 +616,7 @@ Notes:
 - [On-chain code](../../onchain/validators/event_triggered_assets.ak) — the
   three withdraw-zero validators, the vault spend validator and the two mint
   policies; composable predicates and tests in
-  [`onchain/lib/event_triggered/`](../../onchain/lib/event_triggered/).
+  [`contracts_library/event_triggered/`](https://github.com/input-output-hk/contracts-library-aiken/tree/v0.1.0/lib/contracts_library/event_triggered).
 - [MeshJS e2e test](../../offchain/meshjs/e2e/test/event_triggered.e2e.test.ts) —
   the owner happy path over the real CIP-113 core against a Yaci devnet.
 - [Tx3 devnet test](../../offchain/tx3/event-triggered-assets/tests/devnet.test.ts) —

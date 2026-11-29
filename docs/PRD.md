@@ -185,7 +185,7 @@ v1 website scope:
 Monorepo, source of truth for all layers:
 
 ```
-/onchain          Aiken workspace (lib/<contract>/, validators/)
+/onchain          Aiken workspace (validators/; reusable logic in the contracts-library-aiken package)
 /offchain
   /meshjs          MeshJS implementations
   /tx3             Tx3 implementations

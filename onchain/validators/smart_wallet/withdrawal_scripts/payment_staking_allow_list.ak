@@ -9,8 +9,8 @@ use cardano/address.{Credential, Script}
 use cardano/assets.{AssetName}
 use cardano/certificate.{Certificate}
 use cardano/transaction.{Transaction}
-use smart_wallet/withdrawal
-use smart_wallet/withdrawal_scripts/payment_staking_list_logic.{
+use contracts_library/smart_wallet/withdrawal
+use contracts_library/smart_wallet/withdrawal_scripts/payment_staking_list_logic.{
   only_allowed_recipients,
 }
 

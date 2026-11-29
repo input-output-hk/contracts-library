@@ -9,7 +9,7 @@ time, with a locker recovery window after vesting completes.
 
 | Part | Where |
 |---|---|
-| On-chain validator | [`onchain/validators/linear_vesting.ak`](../../onchain/validators/linear_vesting.ak) (+ composable predicates in [`onchain/lib/vesting/`](../../onchain/lib/vesting/)) |
+| On-chain validator | [`onchain/validators/linear_vesting.ak`](../../onchain/validators/linear_vesting.ak) (+ composable predicates in [`contracts_library/vesting/`](https://github.com/input-output-hk/contracts-library-aiken/tree/v0.1.0/lib/contracts_library/vesting)) |
 | MeshJS builders | [`offchain/meshjs/lib/src/vesting/`](../../offchain/meshjs/lib/src/vesting/) ([README](../../offchain/meshjs/lib/src/vesting/README.md)) |
 | Tx3 protocol + client | [`offchain/tx3/vesting/`](../../offchain/tx3/vesting/) |
 | Compiled blueprint | [`onchain/plutus.json`](../../onchain/plutus.json) |

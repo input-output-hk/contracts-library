@@ -2,15 +2,17 @@
 //// fee of every wallet spend at `max_fee` lovelace, so the wallet's ADA cannot
 //// be burned through the fee. Stateless (`Data = 0`). Consumers may use it
 //// as-is or embed `fee_within_cap` in their own validators. See
-//// `lib/smart_wallet/withdrawal_scripts/fee_cap_logic.ak` for why the cap is a
+//// `contracts_library/smart_wallet/withdrawal_scripts/fee_cap_logic.ak` for why the cap is a
 //// parameter and how to raise it.
 
 use cardano/address.{Credential, Script}
 use cardano/assets.{AssetName, Lovelace}
 use cardano/certificate.{Certificate}
 use cardano/transaction.{Transaction}
-use smart_wallet/withdrawal
-use smart_wallet/withdrawal_scripts/fee_cap_logic.{fee_within_cap, params_valid}
+use contracts_library/smart_wallet/withdrawal
+use contracts_library/smart_wallet/withdrawal_scripts/fee_cap_logic.{
+  fee_within_cap, params_valid,
+}
 
 /// Delegated fee-cap script (withdraw-0). Registration requires a positive
 /// cap and the canonical `Data`; every spend must pay a fee of at most

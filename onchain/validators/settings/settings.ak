@@ -5,8 +5,10 @@
 use cardano/address.{Credential}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
-use settings/reference
-use settings/types.{MintRedeemer, SettingsDatum, SpendRedeemer}
+use contracts_library/settings/reference
+use contracts_library/settings/types.{
+  MintRedeemer, SettingsDatum, SpendRedeemer,
+}
 
 /// Reference settings validator: any well-formed value is admissible
 /// (`True`), per spec §3.d (see `docs/settings/spec.md`). Everything else is

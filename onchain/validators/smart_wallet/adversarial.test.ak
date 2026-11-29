@@ -20,28 +20,30 @@ use cardano/transaction.{
   Datum, DatumHash, InlineDatum, Input, NoDatum, Output, OutputReference,
   Publish, Transaction, placeholder,
 }
-use settings/types as settings_types
-use smart_wallet/checks
-use smart_wallet/smart_wallet
-use smart_wallet/types.{
+use contracts_library/settings/types as settings_types
+use contracts_library/smart_wallet/checks
+use contracts_library/smart_wallet/types.{
   Deposit, Mint, Spend, SpendRedeemer, UpdatePermissions, WalletConfig,
   WalletDatum,
 }
+use contracts_library/smart_wallet/withdrawal_scripts/lovelace_spending_period_limit_logic.{
+  SpendingPeriodState,
+}
+use contracts_library/smart_wallet/withdrawal_scripts/recipient_datum_logic.{
+  BytesOfLength, Constr, DataCheck, IntBetween,
+}
+use contracts_library/smart_wallet/withdrawal_scripts/spending_window_logic.{
+  SpendingWindowState,
+}
+use smart_wallet/smart_wallet
 use smart_wallet/withdrawal_scripts/asset_allow_list
 use smart_wallet/withdrawal_scripts/asset_deposit_allow_list
 use smart_wallet/withdrawal_scripts/fee_cap
 use smart_wallet/withdrawal_scripts/full_recipient_allow_list
 use smart_wallet/withdrawal_scripts/lovelace_spending_limit
 use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit
-use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit_logic.{
-  SpendingPeriodState,
-}
 use smart_wallet/withdrawal_scripts/recipient_datum_check
-use smart_wallet/withdrawal_scripts/recipient_datum_logic.{
-  BytesOfLength, Constr, DataCheck, IntBetween,
-}
 use smart_wallet/withdrawal_scripts/spending_window
-use smart_wallet/withdrawal_scripts/spending_window_logic.{SpendingWindowState}
 
 // ---------------------------------------------------------------- fixtures
 

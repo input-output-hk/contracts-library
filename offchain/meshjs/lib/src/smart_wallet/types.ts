@@ -1,5 +1,5 @@
 /**
- * Off-chain mirror of the on-chain types in `onchain/lib/smart_wallet/*.ak`.
+ * Off-chain mirror of the on-chain types in `contracts_library/smart_wallet/*.ak`.
  */
 
 import type { Data, TxInput } from "@meshsdk/core";
@@ -138,7 +138,7 @@ export interface FeeCapParams extends WalletScriptParams {
 
 /**
  * A check on a datum value, mirroring `DataCheck` in
- * `onchain/lib/smart_wallet/withdrawal_scripts/recipient_datum_logic.ak`. A
+ * `contracts_library/smart_wallet/withdrawal_scripts/recipient_datum_logic.ak`. A
  * value of the wrong kind (e.g. bytes where a constructor is expected) is
  * rejected.
  */
