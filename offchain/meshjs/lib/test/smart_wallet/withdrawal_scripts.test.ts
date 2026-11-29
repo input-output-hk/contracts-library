@@ -14,6 +14,7 @@ import {
   fullRecipientAllowListParamsToData,
   fullRecipientDenyListParamsToData,
   lovelaceSpendingPeriodLimitParamsToData,
+  outflowGuardToData,
   paymentStakingAllowListParamsToData,
   paymentStakingDenyListParamsToData,
   spendingPeriodStateToData,
@@ -109,56 +110,75 @@ describe("recipient / asset param encoders", () => {
   const paymentKey: Credential = { kind: "key", hash: "11".repeat(28) };
   const stakeKey: Credential = { kind: "key", hash: "22".repeat(28) };
 
-  it("full_recipient_allow_list: [wallet, token, [address]]", () => {
+  it("full_recipient_allow_list: [wallet, token, [address], guard]", () => {
     const data = fullRecipientAllowListParamsToData({
       wallet,
       walletTokenName,
       allowed: [BASE_ADDRESS],
     });
-    expect(data).toHaveLength(3);
+    expect(data).toHaveLength(4);
     expect(asConstr(data[0])).toEqual({
       alternative: 1,
       fields: [wallet.hash],
     });
     expect(data[1]).toBe(walletTokenName);
     expect(data[2]).toEqual([addressToData(BASE_ADDRESS)]);
+    expect(data[3]).toEqual(outflowGuardToData("noHiddenOutflows"));
   });
 
-  it("full_recipient_deny_list: [wallet, token, [address]]", () => {
+  it("full_recipient_deny_list: [wallet, token, [address], guard]", () => {
     const data = fullRecipientDenyListParamsToData({
       wallet,
       walletTokenName,
       denied: [BASE_ADDRESS],
+      outflowGuard: "coveredOutflows",
     });
-    expect(data).toHaveLength(3);
+    expect(data).toHaveLength(4);
     expect(data[1]).toBe(walletTokenName);
     expect(data[2]).toEqual([addressToData(BASE_ADDRESS)]);
+    expect(data[3]).toEqual(outflowGuardToData("coveredOutflows"));
   });
 
-  it("payment_staking_allow_list: [wallet, token, payments, stakings]", () => {
+  it("payment_staking_allow_list: [wallet, token, payments, stakings, guard]", () => {
     const data = paymentStakingAllowListParamsToData({
       wallet,
       walletTokenName,
       allowedPayments: [paymentKey],
       allowedStakings: [stakeKey],
     });
-    expect(data).toHaveLength(4);
+    expect(data).toHaveLength(5);
     expect(data[1]).toBe(walletTokenName);
     expect(data[2]).toEqual([{ alternative: 0, fields: [paymentKey.hash] }]);
     expect(data[3]).toEqual([{ alternative: 0, fields: [stakeKey.hash] }]);
+    expect(data[4]).toEqual(outflowGuardToData());
   });
 
-  it("payment_staking_deny_list: [wallet, token, payments, stakings]", () => {
+  it("payment_staking_deny_list: [wallet, token, payments, stakings, guard]", () => {
     const data = paymentStakingDenyListParamsToData({
       wallet,
       walletTokenName,
       deniedPayments: [paymentKey],
       deniedStakings: [stakeKey],
     });
-    expect(data).toHaveLength(4);
+    expect(data).toHaveLength(5);
     expect(data[1]).toBe(walletTokenName);
     expect(data[2]).toEqual([{ alternative: 0, fields: [paymentKey.hash] }]);
     expect(data[3]).toEqual([{ alternative: 0, fields: [stakeKey.hash] }]);
+    expect(data[4]).toEqual(outflowGuardToData());
+  });
+
+  it("outflow guard: NoHiddenOutflows = Constr 0, CoveredOutflows = Constr 1", () => {
+    expect(outflowGuardToData("noHiddenOutflows")).toEqual({
+      alternative: 0,
+      fields: [],
+    });
+    expect(outflowGuardToData("coveredOutflows")).toEqual({
+      alternative: 1,
+      fields: [],
+    });
+    expect(outflowGuardToData()).toEqual(
+      outflowGuardToData("noHiddenOutflows"),
+    );
   });
 
   it("asset_allow_list / asset_deny_list: [wallet, token, map]", () => {
@@ -192,6 +212,30 @@ describe("withdrawal script constructors", () => {
     expect(script.version).toBe("V3");
     expect(typeof script.code).toBe("string");
     expect(script.code.length).toBeGreaterThan(0);
+  });
+
+  it("each outflow guard yields a distinct recipient-list script", () => {
+    const params = {
+      wallet: { kind: "script" as const, hash: "cc".repeat(28) },
+      walletTokenName: "57414c4c4554",
+      allowed: [BASE_ADDRESS],
+    };
+    const hash = (code: string) => resolveScriptHash(code, "V3");
+    const byDefault = hash(fullRecipientAllowListScript(params).code);
+    const strict = hash(
+      fullRecipientAllowListScript({
+        ...params,
+        outflowGuard: "noHiddenOutflows",
+      }).code,
+    );
+    const covered = hash(
+      fullRecipientAllowListScript({
+        ...params,
+        outflowGuard: "coveredOutflows",
+      }).code,
+    );
+    expect(byDefault).toBe(strict);
+    expect(covered).not.toBe(strict);
   });
 
   it("depositor asset scripts reuse the asset param encoding", () => {

@@ -11,6 +11,7 @@ use smart_wallet/withdrawal
 use smart_wallet/withdrawal_scripts/full_recipient_list_logic.{
   only_allowed_recipients,
 }
+use smart_wallet/withdrawal_scripts/hidden_outflow_logic.{OutflowGuard}
 
 /// Delegated full-recipient allow-list script (withdraw-0). Only the listed
 /// full addresses may receive the wallet's funds.
@@ -18,6 +19,7 @@ validator full_recipient_allow_list(
   wallet: Credential,
   wallet_token_name: AssetName,
   allowed: List<Address>,
+  outflow_guard: OutflowGuard,
 ) {
   publish(_redeemer: Data, certificate: Certificate, self: Transaction) {
     withdrawal.reference_publish(
@@ -38,7 +40,7 @@ validator full_recipient_allow_list(
       wallet_token_name,
       own_hash,
       withdrawal.Spender,
-      fn(t) { only_allowed_recipients(t, wallet, allowed) },
+      fn(t) { only_allowed_recipients(t, wallet, allowed, outflow_guard) },
     )
   }
 

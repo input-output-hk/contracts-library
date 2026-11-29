@@ -31,6 +31,7 @@ use smart_wallet/withdrawal_scripts/asset_allow_list
 use smart_wallet/withdrawal_scripts/asset_deposit_allow_list
 use smart_wallet/withdrawal_scripts/fee_cap
 use smart_wallet/withdrawal_scripts/full_recipient_allow_list
+use smart_wallet/withdrawal_scripts/hidden_outflow_logic.{NoHiddenOutflows}
 use smart_wallet/withdrawal_scripts/lovelace_spending_limit
 use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit
 use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit_logic.{
@@ -1078,6 +1079,7 @@ fn fral_withdraw(tx: Transaction) -> Bool {
     Script(wallet_hash),
     wallet_token,
     [from_script(vault)],
+    NoHiddenOutflows,
     0,
     Script(fral),
     tx,

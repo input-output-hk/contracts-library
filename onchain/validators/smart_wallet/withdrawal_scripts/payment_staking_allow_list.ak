@@ -10,6 +10,7 @@ use cardano/assets.{AssetName}
 use cardano/certificate.{Certificate}
 use cardano/transaction.{Transaction}
 use smart_wallet/withdrawal
+use smart_wallet/withdrawal_scripts/hidden_outflow_logic.{OutflowGuard}
 use smart_wallet/withdrawal_scripts/payment_staking_list_logic.{
   only_allowed_recipients,
 }
@@ -21,6 +22,7 @@ validator payment_staking_allow_list(
   wallet_token_name: AssetName,
   allowed_payments: List<Credential>,
   allowed_stakings: List<Credential>,
+  outflow_guard: OutflowGuard,
 ) {
   publish(_redeemer: Data, certificate: Certificate, self: Transaction) {
     withdrawal.reference_publish(
@@ -42,7 +44,13 @@ validator payment_staking_allow_list(
       own_hash,
       withdrawal.Spender,
       fn(t) {
-        only_allowed_recipients(t, wallet, allowed_payments, allowed_stakings)
+        only_allowed_recipients(
+          t,
+          wallet,
+          allowed_payments,
+          allowed_stakings,
+          outflow_guard,
+        )
       },
     )
   }

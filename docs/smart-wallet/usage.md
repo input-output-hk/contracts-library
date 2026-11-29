@@ -613,13 +613,24 @@ rejects any other output at the wallet address, so a stray output cannot bypass
 the filter. Parameterized by the wallet credential and a list of bech32
 addresses. Both are stateless (`data: 0`).
 
-Both scripts also reject value that leaves **outside the outputs**: a
-transaction carrying a governance proposal, a treasury donation, or a
-deposit-taking certificate (stake credential, register-and-delegate, DRep, or
-stake pool registration) fails, because those deposits are refunded to a
-credential the list never sees. Deposit-free certificates (delegation,
-unregistration, DRep update, pool retirement) are still accepted. See
-[`spec.md`](spec.md) §8.
+Both scripts also guard against value that leaves **outside the outputs**: a
+governance proposal, a treasury donation, or a deposit-taking certificate (stake
+credential, register-and-delegate, DRep, or stake pool registration) moves
+lovelace to a deposit that is refunded to a credential the list never sees. The
+`outflowGuard` parameter picks how (each mode is a distinct script hash):
+
+- `"noHiddenOutflows"` (the default) rejects any transaction carrying them.
+  Deposit-free certificates (delegation, unregistration, DRep update, pool
+  retirement) are still accepted.
+- `"coveredOutflows"` accepts them as long as the outputs plus the fee hold at
+  least all script-held lovelace entering the transaction: the wallet's inputs,
+  any other script-locked inputs, and script reward withdrawals and DRep
+  refunds. The deposit or donation must therefore be paid from a **key-held**
+  input (e.g. a member's own UTxO). Other scripts, including another wallet,
+  may still be in the transaction, but cannot be the ones paying. Use it to
+  batch a wallet spend with proposals, registrations, or donations.
+
+See [`spec.md`](spec.md) §8.
 
 ```ts
 import { fullRecipientAllowListScript } from "@contracts-library/meshjs";
@@ -632,6 +643,15 @@ const allow = fullRecipientAllowListScript({
 // A spend under this script must not carry proposals, a treasury donation, or
 // registration certificates: they move funds outside the outputs and are
 // rejected, even when another input pays for them.
+
+const batchable = fullRecipientAllowListScript({
+  wallet: { kind: "script", hash: walletHash },
+  walletTokenName: WALLET_TOKEN_NAME,
+  allowed: [memberBech32],
+  outflowGuard: "coveredOutflows",
+});
+// Same list, but a spend may carry those actions when a key-held input pays
+// for them: outputs + fee must cover all script-held lovelace coming in.
 const allowHash = resolveScriptHash(allow.code, allow.version);
 // datum: { spenders: [{ scriptHash: allowHash, data: 0 }], depositors: [] }
 ```
@@ -649,7 +669,8 @@ list leaves its dimension unrestricted; with a non-empty `allowedStakings`, an
 output without an inline staking credential is rejected. Credentials use the
 library's `Credential` shape. Like the full-address lists, both reject
 transactions that move value outside the outputs (proposals, treasury
-donations, deposit-taking certificates).
+donations, deposit-taking certificates), or with
+`outflowGuard: "coveredOutflows"` accept them when key-held inputs fund them.
 
 ```ts
 import {
@@ -1004,14 +1025,20 @@ tests use a 1-of-1 wallet.
   `input - output < bound`; a payout exactly equal to `bound` is rejected. Sums cover only the NFT-bearing
   UTxOs at the wallet's payment credential; the core rejects any other output
   there, so a spend that recreates value at the wallet address nets it out.
-- **Recipient lists forbid off-output outflows.** The four recipient-list
-  scripts reject any transaction with governance proposals, a treasury donation,
-  or a deposit-taking certificate (`RegisterCredential`,
+- **Recipient lists guard off-output outflows.** By default
+  (`outflowGuard: "noHiddenOutflows"`) the four recipient-list scripts reject
+  any transaction with governance proposals, a treasury donation, or a
+  deposit-taking certificate (`RegisterCredential`,
   `RegisterAndDelegateCredential`, `RegisterDelegateRepresentative`,
   `RegisterStakePool`), since those deposits are refunded to a credential the
-  list cannot check. Don't batch such actions into a wallet spend, even when
-  they are funded by other inputs. They don't cap the fee: delegate `fee_cap`
-  for that.
+  list cannot check, even when other inputs fund them. To batch such actions
+  into a wallet spend, deploy the list with `outflowGuard: "coveredOutflows"`
+  and fund them from a key-held input: the outputs plus the fee must hold at
+  least all script-held lovelace coming in (script inputs, the wallet's
+  included, script reward withdrawals and DRep refunds), and a script stake
+  unregistration is rejected. Either way, every output (including other
+  parties' change) must still pass the list. They don't cap the fee: delegate
+  `fee_cap` for that.
 - **Stateful scripts need both validity bounds.** `spending_window` reads the
   lower bound as the current time and requires the output state to record the
   finite upper bound, so always set `invalidBeforeSlot` and

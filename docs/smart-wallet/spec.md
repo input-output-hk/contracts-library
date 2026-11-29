@@ -392,17 +392,39 @@ therefore cannot be used to bloat the datum.
   transaction without appearing in any output: as a governance proposal deposit
   (refunded to the proposal's arbitrary `return_address`), as a registration
   deposit (stake credential, DRep, or stake pool — refunded to whoever later
-  unregisters or retires that credential), or as a treasury donation. 
-  The reference recipient lists (`full_recipient_allow_list` /
+  unregisters or retires that credential), or as a treasury donation. The
+  reference recipient lists (`full_recipient_allow_list` /
   `full_recipient_deny_list`, `payment_staking_allow_list` /
-  `payment_staking_deny_list`) therefore reject any transaction carrying
-  proposal procedures, a treasury donation, or a deposit-taking certificate
-  (`RegisterCredential`, `RegisterAndDelegateCredential`,
-  `RegisterDelegateRepresentative`, `RegisterStakePool`). Certificates that take
-  no deposit (delegation, unregistration, DRep update, pool retirement,
-  committee actions) remain allowed, since a refund only adds value to the
-  transaction. The deny lists apply the same guard, because a denied party could
-  otherwise collect the funds as a refund.
+  `payment_staking_deny_list`) close this gap in one of two ways, chosen by
+  their `outflow_guard` parameter (each mode is a distinct script hash):
+  - `NoHiddenOutflows` rejects any transaction carrying proposal procedures, a
+    treasury donation, or a deposit-taking certificate (`RegisterCredential`,
+    `RegisterAndDelegateCredential`, `RegisterDelegateRepresentative`,
+    `RegisterStakePool`). Certificates that take no deposit (delegation,
+    unregistration, DRep update, pool retirement, committee actions) remain
+    allowed, since a refund only adds value to the transaction.
+  - `CoveredOutflows` allows those channels but requires the lovelace on all
+    outputs plus the fee to be at least the lovelace that **script
+    credentials** bring in: every script-locked input (the wallet's and any
+    other script's), every reward withdrawal from a script credential, and
+    every DRep refund to one. A transaction unregistering a script stake
+    credential is rejected, since that refund's amount is not visible on-chain.
+    Hidden outflows can therefore only be paid from key-held funds, which no
+    script constrains. Every output already passes every recipient list in the
+    transaction, so all script-held lovelace can be attributed to outputs and
+    the fee without breaking any list. Lovelace is fungible, so whichever input
+    nominally paid for what, the resulting balances equal those of a
+    transaction in which the key holders paid the hidden outflows.
+
+    Counting only the wallet's own inputs would be unsound (double
+    satisfaction): with two wallets in one transaction, each allowed to pay the
+    other, the second wallet's continuation would cover both, and the first
+    wallet's lovelace could pay a proposal deposit refunded to anyone. The same
+    holds for any script input whose validator counts outputs toward its own
+    requirement.
+
+  The deny lists apply the same guard, because a denied party could otherwise
+  collect the funds as a refund.
 - **Fee burning.** The fee cannot be redirected: it goes to the epoch's shared
   reward pot, so it is not a theft channel. It can still destroy wallet
   lovelace, and the ledger sets no upper bound on it, so a quorum confined by
@@ -439,11 +461,13 @@ therefore cannot be used to bloat the datum.
   scripts are wallet-parameterized; both are slated to change.
 - **Settings config is trusted.** The M-of-N `members`/`threshold` are read from an
   external settings UTxO; the wallet does not validate that contract.
-- **Recipient lists restrict batching.** The balance-outflow guard is
-  conservative: it rejects proposals, treasury donations, and deposit-taking
-  certificates even when another input funds them, so a wallet `Spend` under a
-  recipient list cannot be batched with such actions. The recipient lists do
-  not cap the fee; that is `fee_cap`'s job (see *Fee burning* above).
+- **Recipient lists restrict batching.** Under `NoHiddenOutflows`, a recipient
+  list rejects proposals, treasury donations, and deposit-taking certificates
+  even when another input funds them, so a wallet `Spend` cannot be batched with
+  such actions; use `CoveredOutflows` to allow it. Under either mode, every
+  output of the transaction (including other parties' change) must still pass
+  the list. The recipient lists do not cap the fee; that is `fee_cap`'s job (see
+  *Fee burning* above).
 - **Datum rules check form, not intent.** `recipient_datum_check` constrains
   only credentials it lists (pair it with a recipient allow-list to forbid
   unknown scripts), checks every output paying them (including outputs funded by

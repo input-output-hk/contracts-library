@@ -34,6 +34,7 @@ import type {
   FullRecipientDenyListParams,
   LovelaceSpendingLimitParams,
   LovelaceSpendingPeriodLimitParams,
+  OutflowGuard,
   PaymentStakingAllowListParams,
   PaymentStakingDenyListParams,
   RecipientDatumCheckParams,
@@ -133,6 +134,13 @@ export function assetListToData(list: AssetList): Data {
   return new Map(list);
 }
 
+/** Encode an `OutflowGuard` (`NoHiddenOutflows` = 0, `CoveredOutflows` = 1). */
+export function outflowGuardToData(
+  guard: OutflowGuard = "noHiddenOutflows",
+): Data {
+  return guard === "coveredOutflows" ? mConStr1([]) : mConStr0([]);
+}
+
 export function fullRecipientAllowListParamsToData(
   p: FullRecipientAllowListParams,
 ): Data[] {
@@ -140,6 +148,7 @@ export function fullRecipientAllowListParamsToData(
     credentialToData(p.wallet),
     p.walletTokenName,
     p.allowed.map(addressToData),
+    outflowGuardToData(p.outflowGuard),
   ];
 }
 
@@ -150,6 +159,7 @@ export function fullRecipientDenyListParamsToData(
     credentialToData(p.wallet),
     p.walletTokenName,
     p.denied.map(addressToData),
+    outflowGuardToData(p.outflowGuard),
   ];
 }
 
@@ -161,6 +171,7 @@ export function paymentStakingAllowListParamsToData(
     p.walletTokenName,
     p.allowedPayments.map(credentialToData),
     p.allowedStakings.map(credentialToData),
+    outflowGuardToData(p.outflowGuard),
   ];
 }
 
@@ -172,6 +183,7 @@ export function paymentStakingDenyListParamsToData(
     p.walletTokenName,
     p.deniedPayments.map(credentialToData),
     p.deniedStakings.map(credentialToData),
+    outflowGuardToData(p.outflowGuard),
   ];
 }
 

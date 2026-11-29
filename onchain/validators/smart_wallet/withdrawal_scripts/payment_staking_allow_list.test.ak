@@ -9,6 +9,7 @@ use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Transaction, placeholder,
 }
 use smart_wallet/types.{WalletDatum}
+use smart_wallet/withdrawal_scripts/hidden_outflow_logic.{NoHiddenOutflows}
 use smart_wallet/withdrawal_scripts/payment_staking_allow_list
 
 const a = #"11111111111111111111111111111111111111111111111111111111"
@@ -48,6 +49,7 @@ fn publish(certificate: Certificate, tx: Transaction) -> Bool {
     wallet_token,
     allowed_payments(),
     allowed_stakings(),
+    NoHiddenOutflows,
     redeemer,
     certificate,
     tx,
@@ -64,6 +66,7 @@ fn withdraw(
     wallet_token,
     allowed_payments,
     allowed_stakings,
+    NoHiddenOutflows,
     0,
     Script(a),
     tx,

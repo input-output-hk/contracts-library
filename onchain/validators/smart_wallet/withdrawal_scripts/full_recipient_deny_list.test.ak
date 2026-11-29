@@ -7,6 +7,7 @@ use cardano/transaction.{
 }
 use smart_wallet/types.{WalletDatum}
 use smart_wallet/withdrawal_scripts/full_recipient_deny_list
+use smart_wallet/withdrawal_scripts/hidden_outflow_logic.{NoHiddenOutflows}
 
 const a = #"11111111111111111111111111111111111111111111111111111111"
 
@@ -35,6 +36,7 @@ fn publish(certificate: Certificate, tx: Transaction) -> Bool {
     Script(b),
     wallet_token,
     denied(),
+    NoHiddenOutflows,
     redeemer,
     certificate,
     tx,
@@ -46,6 +48,7 @@ fn withdraw(denied: List<Address>, tx: Transaction) -> Bool {
     Script(b),
     wallet_token,
     denied,
+    NoHiddenOutflows,
     0,
     Script(a),
     tx,
