@@ -29,10 +29,10 @@ import type {
   DelegatedScript,
   FullRecipientAllowListParams,
   FullRecipientDenyListParams,
+  LovelaceSpendingLimitParams,
+  LovelaceSpendingPeriodLimitParams,
   PaymentStakingAllowListParams,
   PaymentStakingDenyListParams,
-  SpendingLimitParams,
-  SpendingPeriodLimitParams,
   SpendingPeriodState,
   SpendingWindowParams,
   SpendingWindowState,
@@ -99,7 +99,9 @@ export function walletParamsToData(p: WalletParams): Data[] {
   ];
 }
 
-export function spendingLimitParamsToData(p: SpendingLimitParams): Data[] {
+export function lovelaceSpendingLimitParamsToData(
+  p: LovelaceSpendingLimitParams,
+): Data[] {
   return [credentialToData(p.wallet), p.walletTokenName, p.bound];
 }
 
@@ -107,8 +109,8 @@ export function spendingWindowParamsToData(p: SpendingWindowParams): Data[] {
   return [credentialToData(p.wallet), p.walletTokenName, p.window];
 }
 
-export function spendingPeriodLimitParamsToData(
-  p: SpendingPeriodLimitParams,
+export function lovelaceSpendingPeriodLimitParamsToData(
+  p: LovelaceSpendingPeriodLimitParams,
 ): Data[] {
   return [
     credentialToData(p.wallet),

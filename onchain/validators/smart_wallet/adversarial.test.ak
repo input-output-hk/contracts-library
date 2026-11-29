@@ -27,9 +27,9 @@ use smart_wallet/types.{
 }
 use smart_wallet/withdrawal_scripts/asset_allow_list
 use smart_wallet/withdrawal_scripts/asset_deposit_allow_list
-use smart_wallet/withdrawal_scripts/spending_limit
-use smart_wallet/withdrawal_scripts/spending_period_limit
-use smart_wallet/withdrawal_scripts/spending_period_limit_logic.{
+use smart_wallet/withdrawal_scripts/lovelace_spending_limit
+use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit
+use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit_logic.{
   SpendingPeriodState,
 }
 use smart_wallet/withdrawal_scripts/spending_window
@@ -72,7 +72,7 @@ const hour = 3_600_000
 
 const day = 86_400_000
 
-/// `spending_limit` bound and `spending_period_limit` budget.
+/// `lovelace_spending_limit` bound and `lovelace_spending_period_limit` budget.
 const bound = 1_000_000
 
 const max_spend = 10_000_000
@@ -221,7 +221,7 @@ fn sw_withdraw(tx: Transaction) -> Bool {
 }
 
 fn spl_withdraw(tx: Transaction) -> Bool {
-  spending_period_limit.spending_period_limit.withdraw(
+  lovelace_spending_period_limit.lovelace_spending_period_limit.withdraw(
     Script(wallet_hash),
     wallet_token,
     day,
@@ -233,7 +233,7 @@ fn spl_withdraw(tx: Transaction) -> Bool {
 }
 
 fn sl_withdraw(tx: Transaction) -> Bool {
-  spending_limit.spending_limit.withdraw(
+  lovelace_spending_limit.lovelace_spending_limit.withdraw(
     Script(wallet_hash),
     wallet_token,
     bound,
@@ -244,7 +244,7 @@ fn sl_withdraw(tx: Transaction) -> Bool {
 }
 
 fn sl_publish(certificate: Certificate, tx: Transaction) -> Bool {
-  spending_limit.spending_limit.publish(
+  lovelace_spending_limit.lovelace_spending_limit.publish(
     Script(wallet_hash),
     wallet_token,
     bound,
@@ -364,7 +364,7 @@ test decoy_output_cannot_spoof_spending_window_state() fail {
   core_spend(datum, Spend, tx) && sw_withdraw(tx)
 }
 
-// Fixed: the decoy is not the wallet UTxO, so `spending_period_limit` reads the
+// Fixed: the decoy is not the wallet UTxO, so `lovelace_spending_period_limit` reads the
 // real continuation's old accumulator and rejects the repeated budget.
 test decoy_output_cannot_freeze_spending_period_state() fail {
   let datum = WalletDatum {
@@ -446,11 +446,11 @@ test spending_window_rejects_far_future_upper() fail {
   sw_withdraw(tx)
 }
 
-// ------------------------------------ 3. spending_period_limit: time bounds
+// ------------------------------------ 3. lovelace_spending_period_limit: time bounds
 
 // Fixed: both validity intervals span multiple periods, so neither can be
 // charged to a single period and both spends are rejected.
-test spending_period_limit_rejects_historical_budgets() fail {
+test lovelace_spending_period_limit_rejects_historical_budgets() fail {
   let s0 = [Pair(spl, period_state(0, 0))]
   let s1 = [Pair(spl, period_state(51 * day, 10 * ada))]
   let s2 = [Pair(spl, period_state(61 * day, 10 * ada))]
@@ -473,10 +473,10 @@ test spending_period_limit_rejects_historical_budgets() fail {
 
 // ------------------------------ 4. value accounting: stray wallet outputs
 
-// Fixed: `spending_limit` sums only the NFT-bearing continuation, so the 98 ADA
+// Fixed: `lovelace_spending_limit` sums only the NFT-bearing continuation, so the 98 ADA
 // moved to the NFT-less output are counted as outflow; the core also rejects the
 // stray output outright.
-test spending_limit_counts_only_authenticated_continuation() fail {
+test lovelace_spending_limit_counts_only_authenticated_continuation() fail {
   let datum = WalletDatum { spenders: [Pair(sl, unit())], depositors: [] }
   let tx = Transaction {
     ..member_tx(),

@@ -49,8 +49,8 @@ export interface WalletScriptParams {
   walletTokenName: string;
 }
 
-/** `spending_limit` withdrawal script parameters. */
-export interface SpendingLimitParams extends WalletScriptParams {
+/** `lovelace_spending_limit` withdrawal script parameters. */
+export interface LovelaceSpendingLimitParams extends WalletScriptParams {
   bound: number;
 }
 
@@ -65,15 +65,15 @@ export interface SpendingWindowState {
   lastUpper: number;
 }
 
-/** `spending_period_limit` withdrawal script parameters. */
-export interface SpendingPeriodLimitParams extends WalletScriptParams {
+/** `lovelace_spending_period_limit` withdrawal script parameters. */
+export interface LovelaceSpendingPeriodLimitParams extends WalletScriptParams {
   /** Fixed period length in POSIX ms (e.g. 604_800_000 = one week). */
   interval: number;
   /** Lovelace cap per period. */
   maxSpend: number;
 }
 
-/** `spending_period_limit` mutable state (stored in the wallet datum). */
+/** `lovelace_spending_period_limit` mutable state (stored in the wallet datum). */
 export interface SpendingPeriodState {
   /** End of the charged `[start, end)` period (POSIX ms, multiple of `interval`); 0 = none. */
   period: number;

@@ -1,5 +1,5 @@
 /**
- * The two reference delegation withdrawal scripts (`spending_limit`,
+ * The two reference delegation withdrawal scripts (`lovelace_spending_limit`,
  * `spending_window`).
  *
  * These are withdraw-0 staking scripts delegated by a smart wallet (spender
@@ -28,10 +28,10 @@ import {
   assetDepositDenyListCode,
   fullRecipientAllowListCode,
   fullRecipientDenyListCode,
+  lovelaceSpendingLimitCode,
+  lovelaceSpendingPeriodLimitCode,
   paymentStakingAllowListCode,
   paymentStakingDenyListCode,
-  spendingLimitCode,
-  spendingPeriodLimitCode,
   spendingWindowCode,
 } from "./blueprint";
 import {
@@ -41,10 +41,10 @@ import {
   assetDepositDenyListParamsToData,
   fullRecipientAllowListParamsToData,
   fullRecipientDenyListParamsToData,
+  lovelaceSpendingLimitParamsToData,
+  lovelaceSpendingPeriodLimitParamsToData,
   paymentStakingAllowListParamsToData,
   paymentStakingDenyListParamsToData,
-  spendingLimitParamsToData,
-  spendingPeriodLimitParamsToData,
   spendingWindowParamsToData,
 } from "./datum";
 import type {
@@ -54,10 +54,10 @@ import type {
   AssetDepositDenyListParams,
   FullRecipientAllowListParams,
   FullRecipientDenyListParams,
+  LovelaceSpendingLimitParams,
+  LovelaceSpendingPeriodLimitParams,
   PaymentStakingAllowListParams,
   PaymentStakingDenyListParams,
-  SpendingLimitParams,
-  SpendingPeriodLimitParams,
   SpendingWindowParams,
 } from "./types";
 
@@ -67,9 +67,14 @@ export {
   registerWithdrawalScript,
 } from "../withdraw_zero";
 
-/** Parameterized `spending_limit` script: net outflow stays below `bound`. */
-export function spendingLimitScript(params: SpendingLimitParams): PlutusScript {
-  return applyScript(spendingLimitCode, spendingLimitParamsToData(params));
+/** Parameterized `lovelace_spending_limit` script: net outflow stays below `bound`. */
+export function lovelaceSpendingLimitScript(
+  params: LovelaceSpendingLimitParams,
+): PlutusScript {
+  return applyScript(
+    lovelaceSpendingLimitCode,
+    lovelaceSpendingLimitParamsToData(params),
+  );
 }
 
 /** Parameterized `spending_window` script: at most one spend per `window`. */
@@ -79,13 +84,13 @@ export function spendingWindowScript(
   return applyScript(spendingWindowCode, spendingWindowParamsToData(params));
 }
 
-/** Parameterized `spending_period_limit` script: `max_spend` per `interval`. */
-export function spendingPeriodLimitScript(
-  params: SpendingPeriodLimitParams,
+/** Parameterized `lovelace_spending_period_limit` script: `max_spend` per `interval`. */
+export function lovelaceSpendingPeriodLimitScript(
+  params: LovelaceSpendingPeriodLimitParams,
 ): PlutusScript {
   return applyScript(
-    spendingPeriodLimitCode,
-    spendingPeriodLimitParamsToData(params),
+    lovelaceSpendingPeriodLimitCode,
+    lovelaceSpendingPeriodLimitParamsToData(params),
   );
 }
 

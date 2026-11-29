@@ -6,7 +6,7 @@ use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Transaction, placeholder,
 }
 use smart_wallet/types.{WalletDatum}
-use smart_wallet/withdrawal_scripts/spending_period_limit_logic.{
+use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit_logic.{
   SpendingPeriodState, initial_state_valid, params_valid, validate_withdraw,
 }
 

@@ -4,7 +4,7 @@ use cardano/assets
 use cardano/certificate.{Certificate, RegisterCredential}
 use cardano/transaction.{InlineDatum, Output, Transaction, placeholder}
 use smart_wallet/types.{WalletDatum}
-use smart_wallet/withdrawal_scripts/spending_limit
+use smart_wallet/withdrawal_scripts/lovelace_spending_limit
 
 const a = #"11111111111111111111111111111111111111111111111111111111"
 
@@ -18,7 +18,7 @@ fn nft() -> assets.Assets {
 
 fn publish(certificate: Certificate, tx: Transaction) -> Bool {
   let redeemer: Data = 0
-  spending_limit.spending_limit.publish(
+  lovelace_spending_limit.lovelace_spending_limit.publish(
     Script(b),
     wallet_token,
     100,

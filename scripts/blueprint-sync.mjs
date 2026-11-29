@@ -95,9 +95,9 @@ const PINS = [
         hashExport: "smartWalletHash",
       },
       ...[
-        "spending_limit",
+        "lovelace_spending_limit",
         "spending_window",
-        "spending_period_limit",
+        "lovelace_spending_period_limit",
         "full_recipient_allow_list",
         "full_recipient_deny_list",
         "payment_staking_allow_list",

@@ -6,7 +6,7 @@
  *     M-of-N config from a settings UTxO (reference input), carries empty
  *     `spenders` / `depositors` maps (deposits are open), and exercises adding
  *     and invoking a depositor script through `UpdatePermissions`;
- *   - the delegated spender scripts (`spending_limit`, `spending_window`),
+ *   - the delegated spender scripts (`lovelace_spending_limit`, `spending_window`),
  *     which exercise the CIP-69 `publish` lifecycle: register on mint, invoke
  *     (withdraw-0) on spend, deregister on close.
  */
@@ -25,6 +25,8 @@ import {
   type Credential,
   fullRecipientAllowListScript,
   fullRecipientDenyListScript,
+  lovelaceSpendingLimitScript,
+  lovelaceSpendingPeriodLimitScript,
   paymentStakingAllowListScript,
   paymentStakingDenyListScript,
   SETTINGS_TOKEN_NAME,
@@ -35,8 +37,6 @@ import {
   settingsScriptAddress,
   smartWalletScript,
   smartWalletScriptAddress,
-  spendingLimitScript,
-  spendingPeriodLimitScript,
   spendingPeriodStateToData,
   spendingWindowScript,
   spendingWindowStateToData,
@@ -382,10 +382,10 @@ describe.skipIf(!REACHABLE)("smart wallet spender scripts e2e", () => {
     slotConfig = await devnetSlotConfig();
   });
 
-  it("spending_limit: register on mint, spend under bound, reject over bound, close", async () => {
+  it("lovelace_spending_limit: register on mint, spend under bound, reject over bound, close", async () => {
     const ctx = await setup(provider);
 
-    const limit = spendingLimitScript({
+    const limit = lovelaceSpendingLimitScript({
       wallet: { kind: "script", hash: ctx.walletHash },
       walletTokenName: WALLET_TOKEN_NAME,
       bound: 5_000_000,
@@ -619,12 +619,12 @@ describe.skipIf(!REACHABLE)("smart wallet spender scripts e2e", () => {
     ).rejects.toThrow();
   });
 
-  it("spending_period_limit: under the cap ok, over the cap rejected in-period", async () => {
+  it("lovelace_spending_period_limit: under the cap ok, over the cap rejected in-period", async () => {
     const ctx = await setup(provider);
 
     const interval = Math.round(1_000_000 * slotConfig.slotLength); // fixed grid
     const maxSpend = 1_500_000n; // 1.5 ADA per period
-    const script = spendingPeriodLimitScript({
+    const script = lovelaceSpendingPeriodLimitScript({
       wallet: { kind: "script", hash: ctx.walletHash },
       walletTokenName: WALLET_TOKEN_NAME,
       interval,

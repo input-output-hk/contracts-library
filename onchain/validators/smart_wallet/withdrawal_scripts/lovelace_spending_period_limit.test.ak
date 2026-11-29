@@ -7,8 +7,8 @@ use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Transaction, placeholder,
 }
 use smart_wallet/types.{WalletDatum}
-use smart_wallet/withdrawal_scripts/spending_period_limit
-use smart_wallet/withdrawal_scripts/spending_period_limit_logic.{
+use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit
+use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit_logic.{
   SpendingPeriodState,
 }
 
@@ -71,7 +71,7 @@ fn wallet_input(value: Assets, period_state: SpendingPeriodState) -> Input {
 }
 
 fn publish(redeemer: Data, certificate: Certificate, tx: Transaction) -> Bool {
-  spending_period_limit.spending_period_limit.publish(
+  lovelace_spending_period_limit.lovelace_spending_period_limit.publish(
     Script(wallet_policy),
     wallet_token,
     interval_ms,
@@ -83,7 +83,7 @@ fn publish(redeemer: Data, certificate: Certificate, tx: Transaction) -> Bool {
 }
 
 fn withdraw(account: Credential, tx: Transaction) -> Bool {
-  spending_period_limit.spending_period_limit.withdraw(
+  lovelace_spending_period_limit.lovelace_spending_period_limit.withdraw(
     Script(wallet_policy),
     wallet_token,
     interval_ms,

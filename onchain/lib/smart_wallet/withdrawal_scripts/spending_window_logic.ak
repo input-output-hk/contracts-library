@@ -1,7 +1,7 @@
 //// Smart wallet — stateful `spending_window` withdrawal script.
 ////
 //// A delegated withdraw-0 script that limits how often the wallet can spend: at
-//// most one spend per `window` milliseconds. Unlike `spending_limit`, whose
+//// most one spend per `window` milliseconds. Unlike `lovelace_spending_limit`, whose
 //// `bound` is a fixed compile-time parameter, this script carries mutable state
 //// (the upper bound of the previous spend's validity range) in the wallet
 //// datum's `spenders` map.

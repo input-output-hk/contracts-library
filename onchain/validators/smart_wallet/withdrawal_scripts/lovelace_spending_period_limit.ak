@@ -1,7 +1,7 @@
-//// Reference validator for a stateful `spending_period_limit` withdrawal
+//// Reference validator for a stateful `lovelace_spending_period_limit` withdrawal
 //// script: caps the wallet's cumulative lovelace outflow to `max_spend` per
 //// fixed `interval`-millisecond period. See
-//// `lib/smart_wallet/withdrawal_scripts/spending_period_limit_logic.ak` for the
+//// `lib/smart_wallet/withdrawal_scripts/lovelace_spending_period_limit_logic.ak` for the
 //// state type and logic.
 
 use cardano/address.{Credential, Script}
@@ -9,11 +9,11 @@ use cardano/assets.{AssetName, Lovelace}
 use cardano/certificate.{Certificate}
 use cardano/transaction.{Transaction}
 use smart_wallet/withdrawal
-use smart_wallet/withdrawal_scripts/spending_period_limit_logic.{
+use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit_logic.{
   initial_state_valid, params_valid, validate_withdraw,
 }
 
-validator spending_period_limit(
+validator lovelace_spending_period_limit(
   wallet: Credential,
   wallet_token_name: AssetName,
   interval: Int,

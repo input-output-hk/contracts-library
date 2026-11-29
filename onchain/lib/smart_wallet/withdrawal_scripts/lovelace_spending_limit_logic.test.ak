@@ -4,8 +4,8 @@ use cardano/assets
 use cardano/transaction.{
   Input, NoDatum, Output, OutputReference, Transaction, placeholder,
 }
-use smart_wallet/withdrawal_scripts/spending_limit_logic.{
-  value_delta_below_bound, within_spending_limit,
+use smart_wallet/withdrawal_scripts/lovelace_spending_limit_logic.{
+  lovelace_delta_below_bound, within_lovelace_spending_limit,
 }
 
 const wallet_policy =
@@ -50,18 +50,18 @@ fn stray_output(value: assets.Assets) -> Output {
   }
 }
 
-// ------------------------------------------------------- value_delta_below_bound
+// ------------------------------------------------------- lovelace_delta_below_bound
 
 test delta_at_bound_rejected() fail {
   // 150 in - 100 out = 50, not strictly < 50.
-  value_delta_below_bound(
+  lovelace_delta_below_bound(
     assets.from_lovelace(150),
     assets.from_lovelace(100),
     50,
   )
 }
 
-// ---------------------------------------------------- within_spending_limit
+// ---------------------------------------------------- within_lovelace_spending_limit
 
 test within_limit_counts_authenticated_continuation_only() fail {
   // 98 ADA leave the authenticated wallet for an NFT-less stray output.
@@ -73,7 +73,11 @@ test within_limit_counts_authenticated_continuation_only() fail {
       stray_output(assets.from_lovelace(98_000_000)),
     ],
   }
-    |> within_spending_limit(Script(wallet_policy), wallet_token, 1_000_000)
+    |> within_lovelace_spending_limit(
+        Script(wallet_policy),
+        wallet_token,
+        1_000_000,
+      )
 }
 
 test within_limit_under_bound() {
@@ -82,7 +86,11 @@ test within_limit_under_bound() {
     inputs: [wallet_input(assets.from_lovelace(100_000_000))],
     outputs: [wallet_output(assets.from_lovelace(99_000_000))],
   }
-    |> within_spending_limit(Script(wallet_policy), wallet_token, 2_000_000)
+    |> within_lovelace_spending_limit(
+        Script(wallet_policy),
+        wallet_token,
+        2_000_000,
+      )
 }
 
 // --------------------------------------------------------------- properties
@@ -99,20 +107,22 @@ test prop_delta_below_bound((input, output, bound) via lovelace_scenario()) {
   let expected = input - output < bound
   fuzz.label_if(@"below", expected)
   fuzz.label_if(@"not-below", !expected)
-  value_delta_below_bound(
+  lovelace_delta_below_bound(
     assets.from_lovelace(input),
     assets.from_lovelace(output),
     bound,
   ) == expected
 }
 
-test prop_within_spending_limit((input, output, bound) via lovelace_scenario()) {
+test prop_within_lovelace_spending_limit(
+  (input, output, bound) via lovelace_scenario(),
+) {
   let tx = Transaction {
     ..placeholder,
     inputs: [wallet_input(assets.from_lovelace(input))],
     outputs: [wallet_output(assets.from_lovelace(output))],
   }
-  within_spending_limit(tx, Script(wallet_policy), wallet_token, bound) == (
+  within_lovelace_spending_limit(tx, Script(wallet_policy), wallet_token, bound) == (
     input - output < bound
   )
 }

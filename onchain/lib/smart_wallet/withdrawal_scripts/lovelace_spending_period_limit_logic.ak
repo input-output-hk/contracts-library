@@ -1,4 +1,4 @@
-//// Smart wallet — stateful `spending_period_limit` withdrawal script.
+//// Smart wallet — stateful `lovelace_spending_period_limit` withdrawal script.
 ////
 //// A delegated withdraw-0 script that caps the wallet's cumulative lovelace
 //// outflow per fixed time period: at most `max_spend` lovelace per `interval`

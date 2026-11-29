@@ -245,7 +245,7 @@ treated as the wallet, so a decoy cannot supply another state or permission
 map.
 
 The `Data` value in `spenders[script_hash]` is that script's mutable state:
-stateless scripts store the canonical marker `0` (e.g. `spending_limit`, whose
+stateless scripts store the canonical marker `0` (e.g. `lovelace_spending_limit`, whose
 `bound` is a compile-time parameter) and the reference validators reject any
 other value on registration and require it to remain `0` on every spend;
 stateful scripts store and advance real state (e.g. `spending_window`, which
@@ -357,7 +357,7 @@ therefore cannot be used to bloat the datum.
   `window` past the lower bound. A quorum therefore cannot push the next allowed
   spend arbitrarily far into the future; the Spend path is blocked at most
   `2 × window` past the current time.
-- **Backdated period budgets.** `spending_period_limit` requires the whole
+- **Backdated period budgets.** `lovelace_spending_period_limit` requires the whole
   validity interval to lie inside one `[start, end)` period, so a transaction
   valid now cannot be charged to a historical period. The charged period only
   rolls forward, never back.
@@ -398,8 +398,12 @@ therefore cannot be used to bloat the datum.
   certificates even when another input funds them, so a wallet `Spend` under a
   recipient list cannot be batched with such actions. The fee is not capped: an
   overpaid fee is lost to the reward pot rather than redirected to a recipient,
-  and the lovelace-counting scripts (`spending_limit`, `spending_period_limit`)
-  include it in the net outflow.
+  and the lovelace-counting scripts (`lovelace_spending_limit`,
+  `lovelace_spending_period_limit`) include it in the net outflow.
+- **Spending limits cap lovelace only.** `lovelace_spending_limit` and
+  `lovelace_spending_period_limit` bound the wallet's net lovelace outflow;
+  native tokens are not counted and can leave in any amount. Pair them with
+  `asset_allow_list` / `asset_deny_list` to restrict which tokens may move.
 - **Min-ada / surplus value.** A wallet UTxO may hold ADA beyond what restrictions
   reference; only the delegated scripts' own checks (if any) constrain it.
 - **UpdatePermissions ADA top-up.** The `admin` may add ADA in a config update;
@@ -434,6 +438,6 @@ therefore cannot be used to bloat the datum.
   lower bound to be at least the recorded upper bound plus `window` guarantees
   that consecutive spends are at least `window` apart — a backdated lower bound
   cannot compress the window. The validity range may span at most `window`
-  milliseconds, which bounds the recorded upper bound to `lower + window`. `spending_period_limit` similarly requires both
+  milliseconds, which bounds the recorded upper bound to `lower + window`. `lovelace_spending_period_limit` similarly requires both
   bounds to be finite and to fall inside the same fixed period, so the charged
   period is the one containing the actual execution time.

@@ -1,18 +1,20 @@
-//// Reference validator for the delegated `spending_limit` withdrawal script
+//// Reference validator for the delegated `lovelace_spending_limit` withdrawal script
 //// (see `docs/smart-wallet/design.typ`): bounds the wallet's net outflow to
 //// `bound` lovelace. Consumers may use it as-is or embed
-//// `within_spending_limit` in their own validators.
+//// `within_lovelace_spending_limit` in their own validators.
 
 use cardano/address.{Credential, Script}
 use cardano/assets.{AssetName, Lovelace}
 use cardano/certificate.{Certificate}
 use cardano/transaction.{Transaction}
 use smart_wallet/withdrawal
-use smart_wallet/withdrawal_scripts/spending_limit_logic.{within_spending_limit}
+use smart_wallet/withdrawal_scripts/lovelace_spending_limit_logic.{
+  within_lovelace_spending_limit,
+}
 
 /// Delegated spending-limit script (withdraw-0): net outflow stays below
 /// `bound` for each deposit.
-validator spending_limit(
+validator lovelace_spending_limit(
   wallet: Credential,
   wallet_token_name: AssetName,
   bound: Lovelace,
@@ -36,7 +38,9 @@ validator spending_limit(
       wallet_token_name,
       own_hash,
       withdrawal.Spender,
-      fn(t) { within_spending_limit(t, wallet, wallet_token_name, bound) },
+      fn(t) {
+        within_lovelace_spending_limit(t, wallet, wallet_token_name, bound)
+      },
     )
   }
 

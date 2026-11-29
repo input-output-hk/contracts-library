@@ -417,9 +417,9 @@ and deposit side. It participates through two handlers:
   transition, and requires the **NFT-bearing** wallet **output** datum to record
   the new state; a stateful deposit script does the same on a `Deposit`.
 
-The reference validators are `spending_limit`, `spending_window`,
-`spending_period_limit`, the recipient lists (`full_recipient_allow_list` /
-`full_recipient_deny_list`, `payment_staking_allow_list` /
+The reference validators are `lovelace_spending_limit`, `spending_window`,
+`lovelace_spending_period_limit`, the recipient lists
+(`full_recipient_allow_list` / `full_recipient_deny_list`, `payment_staking_allow_list` /
 `payment_staking_deny_list`) and the asset lists (`asset_allow_list` /
 `asset_deny_list`, `asset_deposit_allow_list` / `asset_deposit_deny_list`). All
 are parameterized by the **wallet's payment credential** and the **asset name of
@@ -428,7 +428,7 @@ Stateless scripts use the canonical marker `data: 0`: the reference validators
 reject any other value at registration and require it to remain `0` on every
 spend/deposit, so it cannot be rewritten or used to bloat the datum.
 
-### `spending_limit`
+### `lovelace_spending_limit`
 
 Bounds the wallet's net ADA outflow: sums the lovelace held by the
 **NFT-bearing** wallet UTxOs across inputs and outputs and requires
@@ -438,12 +438,12 @@ on a `Spend`. Its state is a trivial marker (`0`):
 
 ```ts
 import {
-  spendingLimitScript,
+  lovelaceSpendingLimitScript,
   type WalletDatum,
 } from "@contracts-library/meshjs";
 import { resolveScriptHash } from "@meshsdk/core";
 
-const limit = spendingLimitScript({
+const limit = lovelaceSpendingLimitScript({
   wallet: { kind: "script", hash: walletHash },
   walletTokenName: WALLET_TOKEN_NAME,         // the wallet's identifying NFT
   bound: 5_000_000,                           // net outflow must stay below 5 ADA
@@ -514,7 +514,7 @@ stored safely, so the spend is rejected. The range may be at most `window` wide
 above, the example's 100-slot range fits only while `slotLength` keeps it under
 one hour.
 
-### `spending_period_limit`
+### `lovelace_spending_period_limit`
 
 Stateful: caps the wallet's cumulative lovelace outflow to `max_spend` per fixed
 `interval`-millisecond period (e.g. a day or a week). Periods are `[start, end)`
@@ -538,14 +538,14 @@ a member cannot claim a historical budget with a backdated lower bound.
 
 ```ts
 import {
-  spendingPeriodLimitScript,
+  lovelaceSpendingPeriodLimitScript,
   spendingPeriodStateToData,
 } from "@contracts-library/meshjs";
 import { unixTimeToEnclosingSlot } from "@meshsdk/core";
 
 const interval = 604_800_000; // one week, in ms
 const maxSpend = 100_000_000; // 100 ADA per period
-const script = spendingPeriodLimitScript({
+const script = lovelaceSpendingPeriodLimitScript({
   wallet: { kind: "script", hash: walletHash },
   walletTokenName: WALLET_TOKEN_NAME,
   interval,
@@ -871,8 +871,12 @@ tests use a 1-of-1 wallet.
   hash in one transaction still counts as “kept”, so its `Data` must remain
   identical. Reset or re-initialize a script by removing it in one transaction
   and re-adding it in a later transaction.
-- **`spending_limit` is strict.** The boundary is `input - output < bound`; a
-  payout exactly equal to `bound` is rejected. Sums cover only the NFT-bearing
+- **Spending limits cap lovelace only.** `lovelace_spending_limit` and
+  `lovelace_spending_period_limit` count only the wallet's lovelace; native
+  tokens can leave in any amount. If the wallet holds tokens, pair them with
+  `asset_allow_list` (or `asset_deny_list`) to control which tokens may move.
+- **`lovelace_spending_limit` is strict.** The boundary is
+  `input - output < bound`; a payout exactly equal to `bound` is rejected. Sums cover only the NFT-bearing
   UTxOs at the wallet's payment credential; the core rejects any other output
   there, so a spend that recreates value at the wallet address nets it out.
 - **Recipient lists forbid off-output outflows.** The four recipient-list
@@ -911,7 +915,7 @@ tests use a 1-of-1 wallet.
   validators; composable predicates and the withdrawal-script framework in
   [`onchain/lib/smart_wallet/`](../../onchain/lib/smart_wallet/).
 - [MeshJS e2e tests](../../offchain/meshjs/e2e/test/smart_wallet.e2e.test.ts) —
-  the core lifecycle plus `spending_limit` / `spending_window` against a Yaci
+  the core lifecycle plus `lovelace_spending_limit` / `spending_window` against a Yaci
   devnet, including must-reject cases.
 - [Tx3 devnet test](../../offchain/tx3/smart_wallet/tests/devnet.test.ts) and
   [Tx3 README](../../offchain/tx3/smart_wallet/README.md) — the key-authorized
