@@ -1,14 +1,18 @@
 use aiken/crypto.{ScriptHash}
-use cardano/address.{Script, from_script}
-use cardano/assets.{Value}
-use cardano/certificate.{RegisterCredential, UnregisterCredential}
+use cardano/address.{Address, Inline, Script, VerificationKey, from_script}
+use cardano/assets.{Assets}
+use cardano/certificate.{
+  Certificate, DelegateBlockProduction, DelegateCredential,
+  RegisterAndDelegateCredential, RegisterCredential, UnregisterCredential,
+}
 use cardano/transaction.{
   DatumHash, InlineDatum, NoDatum, Output, Publish, Transaction, placeholder,
 }
 use smart_wallet/checks.{
-  keys_unique, members_signed, validate_spend_continuation,
+  keys_unique, members_signed, script_reregistered, validate_spend_continuation,
   withdrawals_added_published, withdrawals_invoked, withdrawals_kept_unchanged,
   withdrawals_published, withdrawals_removed_unregistered,
+  withdrawals_stay_registered,
 }
 use smart_wallet/types.{WalletDatum}
 
@@ -228,7 +232,7 @@ fn wallet_datum(
   WalletDatum { spenders, depositors }
 }
 
-fn wallet_value() -> Value {
+fn wallet_value() -> Assets {
   assets.from_lovelace(1_000_000) |> assets.add(wallet_policy, wallet_token, 1)
 }
 
@@ -240,7 +244,7 @@ fn wallet_output(
 }
 
 fn wallet_output_with(
-  value: Value,
+  value: Assets,
   spenders: Pairs<ScriptHash, Data>,
   depositors: Pairs<ScriptHash, Data>,
 ) -> Output {
@@ -254,12 +258,13 @@ fn wallet_output_with(
 
 fn spend_continuation(
   old_datum: WalletDatum,
-  old_value: Value,
+  old_value: Assets,
   outputs: List<Output>,
 ) -> Bool {
   validate_spend_continuation(
     old_datum,
     old_value,
+    from_script(wallet_policy),
     wallet_policy,
     wallet_token,
     Transaction { ..placeholder, outputs },
@@ -338,6 +343,35 @@ test spend_rejects_non_nft_outputs_at_wallet_address() fail {
   )
 }
 
+test spend_rejects_stake_credential_change() fail {
+  let data: Data = 0
+  let changed = Output {
+    ..wallet_output([], [Pair(a, data)]),
+    address: Address {
+      payment_credential: Script(wallet_policy),
+      stake_credential: Some(Inline(VerificationKey(a))),
+    },
+  }
+  spend_continuation(
+    wallet_datum([], [Pair(a, data)]),
+    wallet_value(),
+    [changed],
+  )
+}
+
+test spend_rejects_continuation_reference_script() fail {
+  let data: Data = 0
+  let with_script = Output {
+    ..wallet_output([], [Pair(a, data)]),
+    reference_script: Some(other_policy),
+  }
+  spend_continuation(
+    wallet_datum([], [Pair(a, data)]),
+    wallet_value(),
+    [with_script],
+  )
+}
+
 test spend_rejects_rewritten_depositors() fail {
   let old_data: Data = 0
   let new_data: Data = 1
@@ -407,5 +441,132 @@ test spend_rejects_continuation_increasing_asset_quantity() fail {
     wallet_datum([], []),
     in_value,
     [wallet_output_with(cont_value, [], [])],
+  )
+}
+
+// ------------------------------------------- withdrawals_stay_registered
+
+fn certs_tx(certificates: List<Certificate>) -> Transaction {
+  Transaction { ..placeholder, certificates }
+}
+
+fn one_script(hash: ScriptHash) -> Pairs<ScriptHash, Data> {
+  let data: Data = 0
+  [Pair(hash, data)]
+}
+
+test stay_registered_without_certificates() {
+  withdrawals_stay_registered(one_script(a), certs_tx([]))
+}
+
+test stay_registered_rejects_unregistration() {
+  !withdrawals_stay_registered(
+    one_script(a),
+    certs_tx([UnregisterCredential { credential: Script(a), refund: Never }]),
+  )
+}
+
+test stay_registered_allows_unregister_then_register() {
+  withdrawals_stay_registered(
+    one_script(a),
+    certs_tx(
+      [
+        UnregisterCredential { credential: Script(a), refund: Never },
+        RegisterCredential { credential: Script(a), deposit: Never },
+      ],
+    ),
+  )
+}
+
+test stay_registered_rejects_register_then_unregister() {
+  !withdrawals_stay_registered(
+    one_script(a),
+    certs_tx(
+      [
+        RegisterCredential { credential: Script(a), deposit: Never },
+        UnregisterCredential { credential: Script(a), refund: Never },
+      ],
+    ),
+  )
+}
+
+test stay_registered_counts_register_and_delegate() {
+  withdrawals_stay_registered(
+    one_script(a),
+    certs_tx(
+      [
+        UnregisterCredential { credential: Script(a), refund: Never },
+        RegisterAndDelegateCredential {
+          credential: Script(a),
+          delegate: DelegateBlockProduction { stake_pool: c },
+          deposit: 2_000_000,
+        },
+      ],
+    ),
+  )
+}
+
+test stay_registered_ignores_other_credentials() {
+  withdrawals_stay_registered(
+    one_script(a),
+    certs_tx(
+      [
+        UnregisterCredential { credential: Script(b), refund: Never },
+        UnregisterCredential { credential: VerificationKey(a), refund: Never },
+        DelegateCredential {
+          credential: Script(a),
+          delegate: DelegateBlockProduction { stake_pool: c },
+        },
+      ],
+    ),
+  )
+}
+
+// ------------------------------------------------------ script_reregistered
+
+test reregistered_rejects_no_certificates() {
+  !script_reregistered(a, certs_tx([]))
+}
+
+test reregistered_accepts_unregister_then_register() {
+  script_reregistered(
+    a,
+    certs_tx(
+      [
+        UnregisterCredential { credential: Script(a), refund: Never },
+        RegisterCredential { credential: Script(a), deposit: Never },
+      ],
+    ),
+  )
+}
+
+test reregistered_rejects_register_then_unregister() {
+  !script_reregistered(
+    a,
+    certs_tx(
+      [
+        RegisterCredential { credential: Script(a), deposit: Never },
+        UnregisterCredential { credential: Script(a), refund: Never },
+      ],
+    ),
+  )
+}
+
+test reregistered_rejects_unregister_only() {
+  !script_reregistered(
+    a,
+    certs_tx([UnregisterCredential { credential: Script(a), refund: Never }]),
+  )
+}
+
+test reregistered_ignores_other_credentials() {
+  !script_reregistered(
+    a,
+    certs_tx(
+      [
+        UnregisterCredential { credential: Script(a), refund: Never },
+        RegisterCredential { credential: Script(b), deposit: Never },
+      ],
+    ),
   )
 }

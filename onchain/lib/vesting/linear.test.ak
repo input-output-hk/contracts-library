@@ -1,9 +1,10 @@
+use aiken/collection/list
 use aiken/fuzz
 use aiken/interval
 use cardano/address.{
-  Address, Script, VerificationKey, from_script, with_delegation_key,
+  Address, Credential, Script, VerificationKey, from_script, with_delegation_key,
 }
-use cardano/assets.{Value}
+use cardano/assets.{Assets}
 use cardano/transaction.{
   DatumHash, InlineDatum, Input, Output, OutputReference, Transaction,
   placeholder,
@@ -41,7 +42,7 @@ fn datum() -> VestingDatum {
   }
 }
 
-fn input_with(d: VestingDatum, value: Value, index: Int) -> Input {
+fn input_with(d: VestingDatum, value: Assets, index: Int) -> Input {
   Input {
     output_reference: OutputReference {
       transaction_id: tx_id,
@@ -56,7 +57,7 @@ fn input_with(d: VestingDatum, value: Value, index: Int) -> Input {
   }
 }
 
-fn output_with(d: VestingDatum, value: Value) -> Output {
+fn output_with(d: VestingDatum, value: Assets) -> Output {
   Output {
     address: from_script(own_script),
     value,
@@ -164,19 +165,8 @@ test claim_at_start_must_keep_all() {
   validate_claim(datum(), input.output, tx)
 }
 
-test script_beneficiary_claim_ok() {
-  let d = VestingDatum { ..datum(), beneficiary: Script(auth_script) }
-  let input = input_with(d, assets.from_lovelace(100), 0)
-  let tx = Transaction {
-    ..placeholder,
-    inputs: [input],
-    outputs: [output_with(d, assets.from_lovelace(50))],
-    validity_range: interval.after(1500),
-    withdrawals: [Pair(Script(auth_script), 0)],
-  }
-  validate_claim(d, input.output, tx)
-}
-
+// Boundary anchor for the per-asset remainder: at 1500 half of each total has
+// vested, so keeping exactly 50 ada and 5 TOKEN is the least a claim may keep.
 test multi_asset_partial_ok() {
   let d = VestingDatum {
     ..datum(),
@@ -226,17 +216,6 @@ test rejects_overclaim() fail {
   validate_claim(datum(), input.output, tx)
 }
 
-test rejects_without_authorization() fail {
-  let input = input_with(datum(), assets.from_lovelace(100), 0)
-  let tx = claim_tx(
-    1500,
-    [input],
-    [output_with(datum(), assets.from_lovelace(50))],
-    [],
-  )
-  validate_claim(datum(), input.output, tx)
-}
-
 test rejects_schedule_tampering() fail {
   let mutated = VestingDatum { ..datum(), end_time: 1100 }
   let input = input_with(datum(), assets.from_lovelace(100), 0)
@@ -279,6 +258,8 @@ test rejects_datum_hash_input() fail {
   validate_claim(datum(), input.output, tx)
 }
 
+// One TOKEN short of the remainder while ada is intact: the check is per asset,
+// not on ada or on the total.
 test rejects_multi_asset_token_shortfall() fail {
   let d = VestingDatum {
     ..datum(),
@@ -326,28 +307,6 @@ test rejects_instance_merge() fail {
     [beneficiary_key],
   )
   validate_claim(datum(), input0.output, tx)
-}
-
-test identical_instances_keep_separate_continuations_ok() {
-  // The honest shape: two identical instances stay as two continuations, each
-  // holding its own remainder (50). Batching identical instances still works;
-  // only collapsing them into fewer UTxOs is forbidden.
-  let input0 = input_with(datum(), assets.from_lovelace(100), 0)
-  let input1 = input_with(datum(), assets.from_lovelace(100), 1)
-  let tx = claim_tx(
-    1500,
-    [input0, input1],
-    [
-      output_with(datum(), assets.from_lovelace(50)),
-      output_with(datum(), assets.from_lovelace(50)),
-    ],
-    [beneficiary_key],
-  )
-  validate_claim(datum(), input0.output, tx) && validate_claim(
-    datum(),
-    input1.output,
-    tx,
-  )
 }
 
 // ------------------------------------------------ end_time continuation boundary
@@ -544,14 +503,14 @@ fn staked(stake: ByteArray) -> Address {
 fn input_at(
   address: Address,
   d: VestingDatum,
-  value: Value,
+  value: Assets,
   index: Int,
 ) -> Input {
   let input = input_with(d, value, index)
   Input { ..input, output: Output { ..input.output, address } }
 }
 
-fn output_at(address: Address, d: VestingDatum, value: Value) -> Output {
+fn output_at(address: Address, d: VestingDatum, value: Assets) -> Output {
   Output { ..output_with(d, value), address }
 }
 
@@ -702,4 +661,359 @@ test unlisted_token_in_input_can_be_swept_ok() {
     [beneficiary_key],
   )
   validate_claim(datum(), input.output, tx)
+}
+
+// ------------------------------------------------ claim and cancel properties
+//
+// `validate_claim` and `validate_cancel` fail by crashing rather than returning
+// False, so each rule is an accept/reject pair sharing one transaction builder:
+// the accept property generates only valid spends, and the `fail` property only
+// spends that break exactly one rule. A `fail` property passes only if *every*
+// sample is rejected. Labels name the sub-cases each generator targets; CI fails
+// if any of them stops being reached (`just pbt-coverage`).
+
+type Authorization {
+  credential: Credential,
+  signatories: List<ByteArray>,
+  withdrawals: Pairs<Credential, Int>,
+}
+
+/// A credential together with the signatures and withdrawals that satisfy it,
+/// either a key (signs) or a script (is invoked via a withdrawal).
+fn authorized(key: ByteArray) -> Fuzzer<Authorization> {
+  fuzz.either(
+    fuzz.constant(
+      Authorization {
+        credential: VerificationKey(key),
+        signatories: [locker_key, key],
+        withdrawals: [],
+      },
+    ),
+    fuzz.constant(
+      Authorization {
+        credential: Script(auth_script),
+        signatories: [],
+        withdrawals: [Pair(Script(auth_script), 0)],
+      },
+    ),
+  )
+}
+
+/// A credential with near-miss evidence that must not satisfy it: other keys,
+/// or a withdrawal for a key; a signature by the script's hash, or no withdrawal,
+/// for a script.
+fn unauthorized(key: ByteArray) -> Fuzzer<Authorization> {
+  fuzz.either(
+    fuzz.constant(
+      Authorization {
+        credential: VerificationKey(key),
+        signatories: [locker_key, beneficiary_key, own_script]
+          |> list.filter(fn(k) { k != key }),
+        withdrawals: [Pair(VerificationKey(key), 0)],
+      },
+    ),
+    fuzz.constant(
+      Authorization {
+        credential: Script(auth_script),
+        signatories: [auth_script, key],
+        withdrawals: [Pair(Script(own_script), 0)],
+      },
+    ),
+  )
+}
+
+fn label_authorization(auth: Authorization) -> Void {
+  fuzz.label_if(
+    @"key",
+    when auth.credential is {
+      VerificationKey(_) -> True
+      Script(_) -> False
+    },
+  )
+  fuzz.label_if(
+    @"script",
+    when auth.credential is {
+      VerificationKey(_) -> False
+      Script(_) -> True
+    },
+  )
+}
+
+/// A non-empty, well-formed bundle drawn from ada and two names under one
+/// policy, keys already in ascending order, every total at least 1.
+fn bundle() -> Fuzzer<List<VestedAsset>> {
+  fuzz.map3(
+    fuzz.int_between(1, 1_000_000),
+    fuzz.int_between(1, 1_000_000),
+    fuzz.int_between(1, 1_000_000),
+    fn(ada, a, b) {
+      [
+        VestedAsset { policy: "", name: "", total: ada },
+        VestedAsset { policy: token_policy, name: "A", total: a },
+        VestedAsset { policy: token_policy, name: "B", total: b },
+      ]
+    },
+  )
+    |> fuzz.and_then(
+        fn(all) { fuzz.such_that(fuzz.sublist(all), fn(xs) { xs != [] }) },
+      )
+}
+
+/// A claim time strictly before `end_time`, so a continuation is required and
+/// every asset with `total >= 1` has a remainder of at least 1. Includes times
+/// at or before `start_time`, where nothing has vested.
+fn before_end() -> Fuzzer<Int> {
+  fuzz.int_between(900, 1999)
+}
+
+fn required(asset: VestedAsset, now: Int) -> Int {
+  asset.total - vested_quantity(asset.total, 1000, 2000, now)
+}
+
+fn value_of(entries: List<(VestedAsset, Int)>) -> Assets {
+  list.foldl(
+    entries,
+    assets.zero,
+    fn(entry, acc) {
+      let (asset, qty) = entry
+      assets.add(acc, asset.policy, asset.name, qty)
+    },
+  )
+}
+
+fn locked(vesting: List<VestedAsset>) -> Assets {
+  value_of(list.map(vesting, fn(asset) { (asset, asset.total) }))
+}
+
+fn authorized_tx(
+  now: Int,
+  inputs: List<Input>,
+  outputs: List<Output>,
+  auth: Authorization,
+) -> Transaction {
+  Transaction {
+    ..claim_tx(now, inputs, outputs, auth.signatories),
+    withdrawals: auth.withdrawals,
+  }
+}
+
+/// One instance with a well-formed bundle, a claim time before `end_time`, a
+/// per-asset surplus kept on top of the remainder (0 half the time), and a
+/// beneficiary authorization drawn from `auth`.
+fn claim_scenario(
+  auth: Fuzzer<Authorization>,
+) -> Fuzzer<(List<VestedAsset>, Int, List<Int>, Authorization)> {
+  fuzz.and_then(
+    bundle(),
+    fn(vesting) {
+      let n = list.length(vesting)
+      fuzz.map3(
+        before_end(),
+        fuzz.list_between(
+          fuzz.either(fuzz.constant(0), fuzz.int_between(1, 1_000)),
+          n,
+          n,
+        ),
+        auth,
+        fn(now, surplus, a) { (vesting, now, surplus, a) },
+      )
+    },
+  )
+}
+
+fn claim_keeping(
+  vesting: List<VestedAsset>,
+  now: Int,
+  surplus: List<Int>,
+  auth: Authorization,
+) -> (Output, Transaction) {
+  let d = VestingDatum { ..datum(), beneficiary: auth.credential, vesting }
+  let kept = value_of(
+    list.map(
+      list.zip(vesting, surplus),
+      fn(pair) {
+        let (asset, extra) = pair
+        (asset, required(asset, now) + extra)
+      },
+    ),
+  )
+  let input = input_with(d, locked(vesting), 0)
+  (input.output, authorized_tx(now, [input], [output_with(d, kept)], auth))
+}
+
+// Any authorized claim that leaves at least the remainder of every listed asset
+// in the continuation is accepted, for key and script beneficiaries alike.
+test prop_claim_accepts_full_remainder(
+  (vesting, now, surplus, auth) via claim_scenario(authorized(beneficiary_key)),
+) {
+  label_authorization(auth)
+  fuzz.label_if(@"exact-remainder", list.all(surplus, fn(e) { e == 0 }))
+  fuzz.label_if(@"surplus", list.any(surplus, fn(e) { e > 0 }))
+  fuzz.label_if(@"multi-asset", list.length(vesting) > 1)
+  let (own, tx) = claim_keeping(vesting, now, surplus, auth)
+  let d = VestingDatum { ..datum(), beneficiary: auth.credential, vesting }
+  validate_claim(d, own, tx)
+}
+
+// The same claims are rejected when the beneficiary credential is not
+// satisfied: a signature never stands in for a script, nor a withdrawal for a
+// key.
+test prop_claim_rejects_unauthorized(
+  (vesting, now, surplus, auth) via claim_scenario(
+    unauthorized(beneficiary_key),
+  ),
+) fail {
+  label_authorization(auth)
+  let (own, tx) = claim_keeping(vesting, now, surplus, auth)
+  let d = VestingDatum { ..datum(), beneficiary: auth.credential, vesting }
+  validate_claim(d, own, tx)
+}
+
+/// A bundle, a claim time before `end_time`, the index of one asset to leave
+/// short, and by how much: exactly 1 half the time, otherwise up to the whole
+/// remainder.
+fn shortfall_scenario() -> Fuzzer<(List<VestedAsset>, Int, Int, Int)> {
+  fuzz.and_then(
+    bundle(),
+    fn(vesting) {
+      fuzz.and_then(
+        before_end(),
+        fn(now) {
+          fuzz.and_then(
+            fuzz.int_between(0, list.length(vesting) - 1),
+            fn(ix) {
+              expect Some(asset) = list.at(vesting, ix)
+              fuzz.map(
+                fuzz.either(
+                  fuzz.constant(1),
+                  fuzz.int_between(1, required(asset, now)),
+                ),
+                fn(short) { (vesting, now, ix, short) },
+              )
+            },
+          )
+        },
+      )
+    },
+  )
+}
+
+// Leaving any single listed asset short of its remainder is rejected, even by
+// one unit and even when every other asset is kept in full.
+test prop_claim_rejects_any_shortfall(
+  (vesting, now, ix, short) via shortfall_scenario(),
+) fail {
+  expect Some(asset) = list.at(vesting, ix)
+  fuzz.label_if(@"short-by-one", short == 1)
+  fuzz.label_if(@"short-more", short > 1)
+  fuzz.label_if(@"ada-short", asset.policy == "")
+  fuzz.label_if(@"token-short", asset.policy != "")
+  let d = VestingDatum { ..datum(), vesting }
+  let kept = value_of(
+    list.indexed_map(
+      vesting,
+      fn(i, a) {
+        if i == ix {
+          (a, required(a, now) - short)
+        } else {
+          (a, required(a, now))
+        }
+      },
+    ),
+  )
+  let input = input_with(d, locked(vesting), 0)
+  let tx = claim_tx(now, [input], [output_with(d, kept)], [beneficiary_key])
+  validate_claim(d, input.output, tx)
+}
+
+/// `k` byte-identical instances claimed together at `now`, with `c`
+/// continuations each holding the single-instance remainder.
+fn identical_instances(k: Int, c: Int, now: Int) -> (List<Input>, Transaction) {
+  let inputs = list.map(
+    list.range(0, k - 1),
+    fn(i) { input_with(datum(), assets.from_lovelace(100), i) },
+  )
+  let remainder = 100 - vested_quantity(100, 1000, 2000, now)
+  let outputs = list.repeat(
+    output_with(datum(), assets.from_lovelace(remainder)),
+    c,
+  )
+  (inputs, claim_tx(now, inputs, outputs, [beneficiary_key]))
+}
+
+// k identical instances may be claimed together as long as they keep k
+// separate continuations (or more).
+test prop_identical_instances_keep_k_continuations(
+  (k, extra, now) via fuzz.tuple3(
+    fuzz.int_between(1, 4),
+    fuzz.int_between(0, 1),
+    before_end(),
+  ),
+) {
+  fuzz.label_if(@"single", k == 1)
+  fuzz.label_if(@"batched", k > 1)
+  let (inputs, tx) = identical_instances(k, k + extra, now)
+  list.all(inputs, fn(input) { validate_claim(datum(), input.output, tx) })
+}
+
+// Fewer than k continuations for k identical instances is rejected: dropping
+// the continuation entirely, or merging several instances into fewer UTxOs.
+/// `k` instances in 1..4 and fewer continuations than that, `c` in 0..k-1.
+fn fewer_continuations() -> Fuzzer<(Int, Int, Int)> {
+  fuzz.and_then(
+    fuzz.int_between(1, 4),
+    fn(k) {
+      fuzz.map2(
+        fuzz.int_between(0, k - 1),
+        before_end(),
+        fn(c, now) { (k, c, now) },
+      )
+    },
+  )
+}
+
+test prop_identical_instances_reject_fewer_continuations(
+  (k, c, now) via fewer_continuations(),
+) fail {
+  fuzz.label_if(@"dropped", c == 0)
+  fuzz.label_if(@"merged", c > 0)
+  let (inputs, tx) = identical_instances(k, c, now)
+  expect Some(first) = list.head(inputs)
+  validate_claim(datum(), first.output, tx)
+}
+
+fn cancel_with(auth: Authorization, lower: Int) -> (VestingDatum, Transaction) {
+  let d = VestingDatum { ..datum(), locker: auth.credential }
+  let input = input_with(d, assets.from_lovelace(100), 0)
+  (d, authorized_tx(lower, [input], [], auth))
+}
+
+// The authorized locker may cancel at any time strictly after recovery_time
+// (3000): the first admissible lower bound half the time, any later one
+// otherwise.
+test prop_cancel_after_recovery(
+  (auth, lower) via fuzz.tuple(
+    authorized(locker_key),
+    fuzz.either(fuzz.constant(3001), fuzz.int_between(3001, 1_000_000)),
+  ),
+) {
+  label_authorization(auth)
+  let (d, tx) = cancel_with(auth, lower)
+  validate_cancel(d, tx)
+}
+
+// Cancel is rejected at or before recovery_time even for the authorized locker,
+// and at any time for an unauthorized one.
+test prop_cancel_rejects(
+  (auth, lower) via fuzz.either3(
+    fuzz.tuple(authorized(locker_key), fuzz.constant(3000)),
+    fuzz.tuple(authorized(locker_key), fuzz.int_between(0, 2999)),
+    fuzz.tuple(unauthorized(locker_key), fuzz.int_between(3001, 1_000_000)),
+  ),
+) fail {
+  fuzz.label_if(@"at-recovery", lower == 3000)
+  fuzz.label_if(@"before-recovery", lower < 3000)
+  fuzz.label_if(@"unauthorized", lower > 3000)
+  let (d, tx) = cancel_with(auth, lower)
+  validate_cancel(d, tx)
 }

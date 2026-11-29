@@ -1,6 +1,7 @@
 // Tests for the vault validator (spec §3.1, §4.2 VaultDeposit, §4.6 Redeem,
 // I10 vault identity).
 
+use aiken/fuzz
 use cardano/address.{from_script, from_verification_key}
 use cardano/assets
 use cardano/transaction.{
@@ -37,7 +38,7 @@ fn datum() -> VaultDatum {
   VaultDatum { cnt_policy }
 }
 
-fn vault_value(ada: Int, with_nft: Bool) -> assets.Value {
+fn vault_value(ada: Int, with_nft: Bool) -> assets.Assets {
   if with_nft {
     assets.from_lovelace(ada)
       |> assets.merge(assets.from_asset(vault_nft_cs, vault_nft_name, 1))
@@ -89,6 +90,8 @@ fn check(action: VaultAction, self: Transaction) -> Bool {
 
 // ------------------------------------------------------------------ deposit
 
+// Anchor for the accepted side: the other deposit tests all reject, so without
+// this a validator refusing every deposit would still pass them.
 test deposit_ok() {
   check(
     VaultDeposit,
@@ -96,17 +99,6 @@ test deposit_ok() {
       ..placeholder,
       inputs: [vault_input(0, 5_000_000, True)],
       outputs: [vault_output(5_000_000 + principal, True)],
-    },
-  )
-}
-
-test deposit_rejects_wrong_gain() {
-  !check(
-    VaultDeposit,
-    Transaction {
-      ..placeholder,
-      inputs: [vault_input(0, 5_000_000, True)],
-      outputs: [vault_output(5_000_000 + principal - 1, True)],
     },
   )
 }
@@ -143,18 +135,9 @@ test deposit_rejects_without_nft() {
 
 // ------------------------------------------------------------------- top-up
 
-test top_up_ok() {
-  check(
-    VaultTopUp,
-    Transaction {
-      ..placeholder,
-      inputs: [vault_input(0, 5_000_000, True)],
-      outputs: [vault_output(8_000_000, True)],
-    },
-  )
-}
-
-test top_up_rejects_no_gain() {
+// `VaultTopUp` needs no signature, so the strict `> 0` gain is the only thing
+// stopping anyone from withdrawing through it. Pin the zero-gain edge.
+test top_up_rejects_zero_gain() {
   !check(
     VaultTopUp,
     Transaction {
@@ -192,54 +175,44 @@ test top_up_rejects_removing_native_asset() {
   )
 }
 
-// ------------------------------------------------------------------- redeem
-
-fn redeem_tx(payout_amount: Int, include_payout: Bool) -> Transaction {
-  let outs = if include_payout {
-    [vault_output(10_000_000 - 1000, True), wallet_output(payout_amount)]
-  } else {
-    [vault_output(10_000_000 - 1000, True)]
-  }
-  Transaction {
-    ..placeholder,
-    inputs: [vault_input(0, 10_000_000, True)],
-    outputs: outs,
-    mint: assets.from_asset(cnt_policy, schedule.encode_amount(1000), -1),
-  }
+test top_up_rejects_continuation_reference_script() {
+  !check(
+    VaultTopUp,
+    Transaction {
+      ..placeholder,
+      inputs: [vault_input(0, 5_000_000, True)],
+      outputs: [
+        Output {
+          ..vault_output(8_000_000, True),
+          reference_script: Some(vault_script),
+        },
+      ],
+    },
+  )
 }
 
-test redeem_ok() {
+// A continuation may drop a reference script previously attached to the
+// vault: the pin is on the output, not on the input.
+test top_up_ok_drops_reference_script() {
   check(
-    Redeem {
-      payouts: [
-        Payout { address: from_verification_key(holder_key), amount: 1000 },
+    VaultTopUp,
+    Transaction {
+      ..placeholder,
+      inputs: [
+        Input {
+          ..vault_input(0, 5_000_000, True),
+          output: Output {
+            ..vault_input(0, 5_000_000, True).output,
+            reference_script: Some(vault_script),
+          },
+        },
       ],
+      outputs: [vault_output(8_000_000, True)],
     },
-    redeem_tx(1000, True),
   )
 }
 
-test redeem_rejects_wrong_total() {
-  !check(
-    Redeem {
-      payouts: [
-        Payout { address: from_verification_key(holder_key), amount: 999 },
-      ],
-    },
-    redeem_tx(999, True),
-  )
-}
-
-test redeem_rejects_missing_payout() {
-  !check(
-    Redeem {
-      payouts: [
-        Payout { address: from_verification_key(holder_key), amount: 1000 },
-      ],
-    },
-    redeem_tx(1000, False),
-  )
-}
+// ------------------------------------------------------------------- redeem
 
 test redeem_rejects_without_nft() {
   !check(
@@ -301,7 +274,7 @@ fn paid_to(key: ByteArray, ada: Int) -> Output {
   }
 }
 
-fn burn(amount: Int) -> assets.Value {
+fn burn(amount: Int) -> assets.Assets {
   assets.from_asset(cnt_policy, schedule.encode_amount(amount), -1)
 }
 
@@ -448,4 +421,80 @@ test deposit_rejects_removing_native_asset() {
       outputs: [vault_output(5_000_000 + principal, True)],
     },
   )
+}
+
+// --------------------------------------------------------------- properties
+
+// An offset from an exact target: zero (the target itself), the ±1 boundary,
+// or an arbitrary non-zero distance. Each branch is drawn a third of the time,
+// so both the accepted and the rejected side of an exact-equality rule run.
+fn offset() -> Fuzzer<Int> {
+  fuzz.either3(
+    fuzz.constant(0),
+    fuzz.one_of([-1, 1]),
+    fuzz.such_that(fuzz.int_between(-1_000_000, 1_000_000), fn(d) { d != 0 }),
+  )
+}
+
+test prop_deposit_exact_principal(
+  (input_ada, off) via fuzz.tuple(
+    fuzz.int_between(2_000_000, 10_000_000),
+    offset(),
+  ),
+) {
+  let gain = principal + off
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [vault_input(0, input_ada, True)],
+    outputs: [vault_output(input_ada + gain, True)],
+  }
+  let expected = gain == principal
+  fuzz.label_if(@"exact", expected)
+  fuzz.label_if(@"wrong-gain", !expected)
+  check(VaultDeposit, tx) == expected
+}
+
+test prop_top_up_positive_gain(
+  (input_ada, gain) via fuzz.tuple(
+    fuzz.int_between(2_000_000, 10_000_000),
+    fuzz.either3(
+      fuzz.int_between(1, 1_000_000),
+      fuzz.constant(0),
+      fuzz.int_between(-1_000_000, -1),
+    ),
+  ),
+) {
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [vault_input(0, input_ada, True)],
+    outputs: [vault_output(input_ada + gain, True)],
+  }
+  let expected = gain > 0
+  fuzz.label_if(@"gain", gain > 0)
+  fuzz.label_if(@"no-gain", gain == 0)
+  fuzz.label_if(@"loss", gain < 0)
+  check(VaultTopUp, tx) == expected
+}
+
+test prop_redeem_conservation(
+  (burned, off) via fuzz.tuple(fuzz.int_between(2, 1_000_000), offset()),
+) {
+  let payout = burned + off
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [vault_input(0, 10_000_000, True)],
+    outputs: [vault_output(10_000_000 - burned, True), wallet_output(payout)],
+    mint: burn(burned),
+  }
+  let expected = payout == burned
+  fuzz.label_if(@"exact", expected)
+  fuzz.label_if(@"mismatch", !expected)
+  check(
+    Redeem {
+      payouts: [
+        Payout { address: from_verification_key(holder_key), amount: payout },
+      ],
+    },
+    tx,
+  ) == expected
 }

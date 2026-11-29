@@ -1,16 +1,18 @@
 //// Smart wallet — reusable check functions.
 
-use aiken/cbor
 use aiken/collection/dict
 use aiken/collection/list
 use aiken/collection/pairs
 use aiken/crypto.{ScriptHash, VerificationKeyHash}
 use authorization
-use cardano/address.{Credential, Script}
-use cardano/assets.{AssetName, Lovelace, PolicyId, Value}
-use cardano/certificate.{RegisterCredential, UnregisterCredential}
+use cardano/address.{Address, Credential, Script}
+use cardano/assets.{AssetName, Assets, Lovelace, PolicyId}
+use cardano/certificate.{
+  Certificate, RegisterAndDelegateCredential, RegisterCredential,
+  UnregisterCredential,
+}
 use cardano/transaction.{
-  InlineDatum, OutputReference, Publish, Transaction, find_input,
+  InlineDatum, Output, OutputReference, Publish, Transaction, find_input,
 }
 use smart_wallet/types.{WalletDatum}
 use smart_wallet/utils
@@ -138,6 +140,74 @@ pub fn withdrawals_removed_unregistered(
   )
 }
 
+/// Registration check: every script in `scripts` is still registered once the
+/// transaction's certificates are applied, i.e. the last certificate touching
+/// its stake credential (if any) is a registration, not an
+/// `UnregisterCredential`. Scripts left registered can still be invoked as
+/// withdrawals; an unregistered one would make every `Spend` or `Deposit` that
+/// requires it fail at the ledger. An unregister followed by a re-register ends
+/// registered and is allowed.
+///
+/// Optional safeguard. It guards against mistakes, not a malicious admin (who
+/// can already `Close` the wallet). You may leave it out when your off-chain
+/// tooling guarantees the certificate set, saving roughly 270 bytes of script
+/// size on every transaction that uses the wallet script.
+pub fn withdrawals_stay_registered(
+  scripts: Pairs<ScriptHash, Data>,
+  self: Transaction,
+) -> Bool {
+  no_dangling_unregistration(
+    self.certificates,
+    fn(hash) { pairs.has_key(scripts, hash) },
+  )
+}
+
+/// Whether this transaction re-registers `hash`: it registers its stake
+/// credential and leaves it registered once all certificates are applied (the
+/// single-script form of
+/// [`withdrawals_stay_registered`](#withdrawals_stay_registered), plus an
+/// explicit registration). Used by the reference `publish` handlers to accept
+/// an unregistration that the same transaction undoes — re-adding a hash that
+/// is still listed in the other map.
+pub fn script_reregistered(hash: ScriptHash, self: Transaction) -> Bool {
+  list.any(self.certificates, fn(c) { registers(c, hash) }) && no_dangling_unregistration(
+    self.certificates,
+    fn(h) { h == hash },
+  )
+}
+
+/// A single pass over the certificates: every `UnregisterCredential` of a
+/// script for which `listed` holds must be followed by a re-registration of
+/// it. A later
+/// unregistration is checked in turn when the pass reaches it, so the last
+/// certificate touching each listed script is a registration. Certificates for
+/// unlisted credentials, or other kinds, only cost the walk itself.
+fn no_dangling_unregistration(
+  certificates: List<Certificate>,
+  listed: fn(ScriptHash) -> Bool,
+) -> Bool {
+  when certificates is {
+    [] -> True
+    [certificate, ..rest] -> {
+      let ok = when certificate is {
+        UnregisterCredential { credential: Script(hash), .. } ->
+          !listed(hash) || list.any(rest, fn(later) { registers(later, hash) })
+        _ -> True
+      }
+      ok && no_dangling_unregistration(rest, listed)
+    }
+  }
+}
+
+/// Whether `certificate` registers the stake credential of `hash`.
+fn registers(certificate: Certificate, hash: ScriptHash) -> Bool {
+  when certificate is {
+    RegisterCredential { credential: Script(h), .. } -> h == hash
+    RegisterAndDelegateCredential { credential: Script(h), .. } -> h == hash
+    _ -> False
+  }
+}
+
 /// Update check: every script *kept* across the update (a hash in both `old`
 /// and `new`) carries identical `Data`. Changing a script's data therefore
 /// requires removing (unregistering) and re-adding (re-publishing) it.
@@ -149,7 +219,7 @@ pub fn withdrawals_kept_unchanged(
     new,
     fn(pair) {
       when pairs.get_first(old, pair.1st) is {
-        Some(old_data) -> cbor.serialise(old_data) == cbor.serialise(pair.2nd)
+        Some(old_data) -> old_data == pair.2nd
         None -> True
       }
     },
@@ -183,20 +253,22 @@ fn published_in_tx(hash: ScriptHash, self: Transaction) -> Bool {
   )
 }
 
-/// Spend check: the wallet survives the spend with its permission set intact
-/// and without gaining value. `depositors` is immutable across a spend (only
-/// `UpdatePermissions` may change the map), the `spenders` key set is fixed
-/// (only `UpdatePermissions` may add or remove delegated scripts), and the
+/// Spend check: the wallet survives the spend at the same address with its
+/// permission set intact, without gaining value and with no attached reference
+/// script. `depositors` is immutable across a spend (only `UpdatePermissions`
+/// may change the map), the `spenders` key set is fixed (only
+/// `UpdatePermissions` may add or remove delegated scripts), and the
 /// continuation's value is a subset of the input's — a spend only removes value;
 /// additions belong to `Deposit`. The transaction must recreate the wallet: an
-/// NFT-bearing output at the wallet's payment credential carrying an inline
-/// `WalletDatum` meeting those conditions. Any other output at the wallet's
-/// payment credential is rejected: without the NFT it could never be spent and
-/// would permanently lock funds. Spender `Data` may change: each spender script
-/// enforces its own transition.
+/// NFT-bearing output at the wallet's address carrying an inline `WalletDatum`
+/// meeting those conditions. Any other output at the wallet's payment credential
+/// is rejected: without the NFT it could never be spent and would permanently
+/// lock funds. Spender `Data` may change: each spender script enforces its own
+/// transition.
 pub fn validate_spend_continuation(
   old_datum: WalletDatum,
-  old_value: Value,
+  old_value: Assets,
+  old_address: Address,
   wallet_policy: PolicyId,
   wallet_token_name: AssetName,
   self: Transaction,
@@ -219,6 +291,8 @@ pub fn validate_spend_continuation(
       expect InlineDatum(raw) = output.datum
       expect new_datum: WalletDatum = raw
       and {
+        output.address == old_address,
+        output.reference_script == None,
         keys_unique(new_datum.spenders),
         keys_unique(new_datum.depositors),
         withdrawals_equal(old_datum.depositors, new_datum.depositors),
@@ -301,6 +375,7 @@ pub fn validate_deposit(
   and {
     withdrawals_invoked(datum.depositors, self.withdrawals),
     continuation.address == own_input.output.address,
+    continuation.reference_script == None,
     !list.is_empty(continuations) && list.length(wallet_outputs) == list.length(
       continuations,
     ),
@@ -325,8 +400,7 @@ fn withdrawals_equal(
       when pairs.get_first(old, hash) is {
         Some(old_data) ->
           when pairs.get_first(new, hash) is {
-            Some(new_data) ->
-              cbor.serialise(old_data) == cbor.serialise(new_data)
+            Some(new_data) -> old_data == new_data
             None -> False
           }
         None -> False
@@ -350,12 +424,37 @@ fn same_keys(old: Pairs<ScriptHash, Data>, new: Pairs<ScriptHash, Data>) -> Bool
 /// Used both ways: a deposit's continuation must contain the input (`superset` =
 /// continuation), and a spend's continuation must be contained by the input
 /// (`subset` = continuation).
-fn value_contains(superset: Value, subset: Value) -> Bool {
+fn value_contains(superset: Assets, subset: Assets) -> Bool {
   list.all(
     assets.flatten(subset),
     fn(triple) {
       let (policy, asset, qty) = triple
       assets.quantity_of(superset, policy, asset) >= qty
+    },
+  )
+}
+
+/// Aggregate value across `outputs` that sit at `credential` and carry the
+/// wallet's NFT. NFT-less outputs at the wallet address are not wallet funds.
+pub fn sum_at_credential(
+  outputs: List<Output>,
+  credential: Credential,
+  wallet_token_name: AssetName,
+) -> Assets {
+  expect Script(wallet_hash) = credential
+  list.foldl(
+    outputs,
+    assets.zero,
+    fn(output, acc) {
+      if output.address.payment_credential == credential && assets.has_nft(
+        output.value,
+        wallet_hash,
+        wallet_token_name,
+      ) {
+        assets.merge(acc, output.value)
+      } else {
+        acc
+      }
     },
   )
 }

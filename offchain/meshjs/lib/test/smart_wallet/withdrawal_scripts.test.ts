@@ -1,23 +1,29 @@
-import { deserializeAddress, serializePlutusScript } from "@meshsdk/core";
+import {
+  deserializeAddress,
+  resolveScriptHash,
+  serializePlutusScript,
+} from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
-import { spendingLimitCode } from "../../src/smart_wallet/blueprint";
+import { lovelaceSpendingLimitCode } from "../../src/smart_wallet/blueprint";
 import {
   addressToData,
   assetAllowListParamsToData,
   assetDenyListParamsToData,
   assetListToData,
+  feeCapParamsToData,
   fullRecipientAllowListParamsToData,
   fullRecipientDenyListParamsToData,
+  lovelaceSpendingPeriodLimitParamsToData,
   paymentStakingAllowListParamsToData,
   paymentStakingDenyListParamsToData,
-  spendingPeriodLimitParamsToData,
   spendingPeriodStateToData,
 } from "../../src/smart_wallet/datum";
 import type { AssetList, Credential } from "../../src/smart_wallet/types";
 import {
   assetDepositDenyListScript,
+  feeCapScript,
   fullRecipientAllowListScript,
-  spendingPeriodLimitScript,
+  lovelaceSpendingPeriodLimitScript,
   withdrawalScriptAddress,
 } from "../../src/smart_wallet/withdrawal_scripts";
 
@@ -38,7 +44,7 @@ const BASE_ADDRESS =
 /** An enterprise (script payment, no stake) address. */
 function scriptAddress(): string {
   return serializePlutusScript(
-    { code: spendingLimitCode, version: "V3" },
+    { code: lovelaceSpendingLimitCode, version: "V3" },
     undefined,
     0,
   ).address;
@@ -200,7 +206,7 @@ describe("withdrawal script constructors", () => {
 });
 
 describe("withdrawalScriptAddress", () => {
-  const script = { code: spendingLimitCode, version: "V3" as const };
+  const script = { code: lovelaceSpendingLimitCode, version: "V3" as const };
 
   it("returns the script's reward (stake) address", () => {
     expect(withdrawalScriptAddress(script, 0)).toMatch(/^stake_test1/);
@@ -208,7 +214,7 @@ describe("withdrawalScriptAddress", () => {
   });
 });
 
-describe("spending_period_limit encoders", () => {
+describe("lovelace_spending_period_limit encoders", () => {
   const wallet: Credential = { kind: "script", hash: "cc".repeat(28) };
   const walletTokenName = "57414c4c4554";
   const interval = 604_800_000; // one week
@@ -222,9 +228,9 @@ describe("spending_period_limit encoders", () => {
     ).toEqual({ alternative: 0, fields: [interval, 5_000_000] });
   });
 
-  it("spendingPeriodLimitParamsToData: [wallet, token, interval, maxSpend]", () => {
+  it("lovelaceSpendingPeriodLimitParamsToData: [wallet, token, interval, maxSpend]", () => {
     expect(
-      spendingPeriodLimitParamsToData({
+      lovelaceSpendingPeriodLimitParamsToData({
         wallet,
         walletTokenName,
         interval,
@@ -238,8 +244,8 @@ describe("spending_period_limit encoders", () => {
     ]);
   });
 
-  it("spendingPeriodLimitScript parameterizes the raw script", () => {
-    const script = spendingPeriodLimitScript({
+  it("lovelaceSpendingPeriodLimitScript parameterizes the raw script", () => {
+    const script = lovelaceSpendingPeriodLimitScript({
       wallet,
       walletTokenName,
       interval,
@@ -247,5 +253,30 @@ describe("spending_period_limit encoders", () => {
     });
     expect(script.version).toBe("V3");
     expect(script.code.length).toBeGreaterThan(0);
+  });
+});
+
+describe("fee_cap", () => {
+  const wallet: Credential = { kind: "script", hash: "cc".repeat(28) };
+  const walletTokenName = "57414c4c4554";
+
+  it("encodes params as [wallet, token, maxFee]", () => {
+    const data = feeCapParamsToData({
+      wallet,
+      walletTokenName,
+      maxFee: 2_000_000,
+    });
+    expect(data).toHaveLength(3);
+    expect(data[1]).toBe(walletTokenName);
+    expect(data[2]).toBe(2_000_000);
+  });
+
+  it("gives each cap a distinct script hash", () => {
+    const hashOf = (maxFee: number) => {
+      const script = feeCapScript({ wallet, walletTokenName, maxFee });
+      expect(script.version).toBe("V3");
+      return resolveScriptHash(script.code, script.version);
+    };
+    expect(hashOf(2_000_000)).not.toBe(hashOf(3_000_000));
   });
 });

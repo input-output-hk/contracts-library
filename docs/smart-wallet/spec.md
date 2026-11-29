@@ -97,7 +97,10 @@ the core does not enforce disjointness, and the two entries are independent and
 may carry different `Data`. Reference validators are single-role and their
 `publish` handler validates only the map it reads, so sharing one instance
 across both maps leaves one side's initial `Data` unvalidated; use separate
-instances when both sides need the restriction. Both maps are per-UTxO:
+instances when both sides need the restriction. A shared hash is backed by a
+single stake credential, so registration is tracked per hash across both maps
+(§5.3): dropping it from one map does not unregister it while the other map
+still lists it. Both maps are per-UTxO:
 different wallet UTxOs may carry different restriction sets.
 
 ### 4.2 Identity & one-shot mint
@@ -108,7 +111,11 @@ once, so the policy mints a single token ever. The NFT is unforgeable and
 identifies the wallet; only an NFT-bearing UTxO at the wallet address is a valid
 wallet. The NFT never leaves the wallet UTxO except on `Close`, where it is
 burned: `Spend` requires the wallet to survive, carrying the NFT (and its
-`depositors`) forward (§5.2).
+`depositors`) forward (§5.2). The wallet's staking credential is chosen when the
+wallet is minted and preserved by every transition (`Spend`, `Deposit`,
+`UpdatePermissions`); it is outside the authorization model — no transition may
+rewrite it, so staking rewards and delegation stay with the credential the
+deployer chose.
 
 ### 4.3 Redeemers
 
@@ -152,7 +159,7 @@ via a **reward withdrawal** in the same transaction (withdraw-0 pattern).
 | | |
 |---|---|
 | **Inputs** | One wallet UTxO carrying the NFT. |
-| **Outputs** | Must include a **wallet continuation**: an NFT-bearing output at the wallet's payment credential carrying an inline `WalletDatum` with the same `depositors` map and `spenders` keys as the input, and a value that is a **subset** of the input's (every asset, including lovelace, in at most the same quantity). No other output may sit at the wallet's payment credential: an NFT-less output there would be unspendable forever. Payout outputs elsewhere are otherwise unconstrained. |
+| **Outputs** | Must include a **wallet continuation**: an NFT-bearing output at the wallet's address (same payment **and** staking credential) carrying an inline `WalletDatum` with the same `depositors` map and `spenders` keys as the input, no reference script, and a value that is a **subset** of the input's (every asset, including lovelace, in at most the same quantity). No other output may sit at the wallet's payment credential: an NFT-less output there would be unspendable forever. Payout outputs elsewhere are otherwise unconstrained. |
 | **Redeemer** | `Spend`. |
 | **Authorization** | At least `threshold` of `members` sign (read from the settings UTxO), **and** every script in `spenders` is invoked as a reward withdrawal and approves. |
 | **Constraints** | The wallet UTxO carries its NFT; the delegated spender scripts' `withdraw` handlers run and each enforces its own restriction; the wallet survives with `depositors` unchanged, the `spenders` key set fixed (adding or removing delegated scripts is reserved for `UpdatePermissions`, while spender `Data` may change — each script enforces its own transition), and a continuation value no greater than the input's (a spend only removes value: additions belong to `Deposit`). |
@@ -167,10 +174,10 @@ unchanged, its `spenders` key set fixed, and a value no greater than the input's
 | | |
 |---|---|
 | **Inputs** | The wallet UTxO. |
-| **Outputs** | One continuation at `out_ix`: same address, every **non-ADA asset exactly preserved** (including the NFT), inline datum with the new config. Lovelace may only increase — an explicit top-up exception (see below). No other output may sit at the wallet's payment credential: an NFT-less output there would be unspendable forever. |
+| **Outputs** | One continuation at `out_ix`: same address, every **non-ADA asset exactly preserved** (including the NFT), inline datum with the new config, no reference script. Lovelace may only increase — an explicit top-up exception (see below). No other output may sit at the wallet's payment credential: an NFT-less output there would be unspendable forever. |
 | **Redeemer** | `UpdatePermissions { out_ix }`. |
 | **Authorization** | `admin`. |
-| **Constraints** | The new `spenders` and `depositors` maps must have unique keys. The old and new maps are diffed: every script *added* must be **published** here (`RegisterCredential` **and its matching `Publish` redeemer**); every script *removed* must be **unregistered** (`UnregisterCredential`); every script *kept* must carry unchanged `Data`. |
+| **Constraints** | The new `spenders` and `depositors` maps must have unique keys. The old and new maps are diffed: every script *added* must be **published** here (`RegisterCredential` **and its matching `Publish` redeemer**); every script *removed* from **both** maps must be **unregistered** (`UnregisterCredential`); a script dropped from one map but still listed in the other is not unregistered; every script *kept* must carry unchanged `Data`; and every script left in either map must still be **registered** once the transaction's certificates are applied (the last certificate touching its credential, if any, is a registration). |
 
 Funds cannot move except for the explicit ADA top-up: the continuation sits at
 the same address with every non-ADA asset unchanged and lovelace at least the
@@ -178,16 +185,29 @@ input's. The admin may add only ADA (for example to cover a larger datum); that
 top-up bypasses `depositors`, unlike an ordinary `Deposit`.
 
 A hash present in both the old and new maps is **kept** even if the transaction
-also unregisters and registers it; its `Data` must remain byte-identical. To
-re-initialize a script, remove it in one transaction and add it back in a later
-transaction; its own `withdraw` transition is the only way its state advances.
+also unregisters and registers it; its `Data` must remain byte-identical.
+Unregistering a kept hash without re-registering it is rejected, since every
+later `Spend` or `Deposit` that requires it would fail at the ledger.
+
+The "still registered" constraint (on `Mint` too) is a safeguard against
+mistakes, not against a malicious admin, who can already `Close` the wallet.
+It stops a wrong certificate set from leaving a listed script unregistered,
+which would lock the wallet: it could no longer spend, deposit, or close.
+The reference validator enforces it. A custom validator built from the library
+checks may omit `withdrawals_stay_registered` when its off-chain tooling
+guarantees the certificate set, saving roughly 270 bytes of script size on
+every transaction that uses the wallet script. The removal rule above (only
+unregister a script gone from both maps) is required either way.
+
+To re-initialize a script, remove it in one transaction and add it back in a
+later transaction; its own `withdraw` transition is the only way its state advances.
 
 ### 5.4 Deposit
 
 | | |
 |---|---|
 | **Inputs** | The wallet UTxO (plus the depositing party's own funding UTxOs). |
-| **Outputs** | One continuation at `out_ix`: same address, `spenders` unchanged, `depositors` keys unchanged with `Data` possibly advanced, value a **superset** of the input's (every asset, including lovelace and the NFT, present in `>=` quantity). No other output may sit at the wallet's payment credential: an NFT-less output there would be unspendable forever, and depositing funds into it locks them. |
+| **Outputs** | One continuation at `out_ix`: same address, `spenders` unchanged, `depositors` keys unchanged with `Data` possibly advanced, no reference script, value a **superset** of the input's (every asset, including lovelace and the NFT, present in `>=` quantity). No other output may sit at the wallet's payment credential: an NFT-less output there would be unspendable forever, and depositing funds into it locks them. |
 | **Redeemer** | `Deposit { out_ix }`. |
 | **Authorization** | Every script in `depositors` is invoked as a reward withdrawal and approves; with an empty map, no approval is needed. |
 | **Constraints** | The `spenders` map is preserved and the `depositors` key set is fixed; depositor `Data` may advance, with each deposit script enforcing its own transition. The `spenders` scripts do **not** run (there is no outflow to restrict). |
@@ -222,8 +242,11 @@ map; it participates through two script purposes:
   `UnregisterCredential`, the handler accepts the removal only if the script is
   actually **leaving** the wallet (listed in the NFT-bearing wallet *input* datum,
   absent from the NFT-bearing *output* datum, or no NFT-bearing output at all on
-  `Close`); this prevents unregistering a script out of band, which would brick
-  any wallet still delegating to it. For additions, the wallet requires the
+  `Close`), or if the same transaction registers it again and leaves it
+  registered (re-adding a hash still listed in the other map, whose credential
+  is still registered, so the ledger needs it unregistered first). Both cases
+  require the wallet input, so a script cannot be unregistered out of band,
+  which would brick any wallet still delegating to it. For additions, the wallet requires the
   matching `Publish` redeemer (the CIP-69 script witness), so a bare
   registration certificate — including a legacy registration that needs no
   witness — does not satisfy publication.
@@ -241,7 +264,7 @@ treated as the wallet, so a decoy cannot supply another state or permission
 map.
 
 The `Data` value in `spenders[script_hash]` is that script's mutable state:
-stateless scripts store the canonical marker `0` (e.g. `spending_limit`, whose
+stateless scripts store the canonical marker `0` (e.g. `lovelace_spending_limit`, whose
 `bound` is a compile-time parameter) and the reference validators reject any
 other value on registration and require it to remain `0` on every spend;
 stateful scripts store and advance real state (e.g. `spending_window`, which
@@ -289,9 +312,11 @@ therefore cannot be used to bloat the datum.
   (so its `publish` handler validated its initial `Data`) in the same
   transaction — at `Mint` or on `UpdatePermissions`. A `Spend` may not add one:
   it keeps the `spenders` key set fixed.
-- **I5 — Unregistered removals.** A script leaving `spenders` or `depositors` (on
-  `UpdatePermissions` or `Close`) must be unregistered in the same transaction. A
-  `Spend` may not remove one.
+- **I5 — Unregistered removals.** A script leaving the wallet — gone from both
+  `spenders` and `depositors` (on `UpdatePermissions` or `Close`) — must be
+  unregistered in the same transaction, and every script still listed in either
+  map (after `Mint` or `UpdatePermissions`) must remain registered. A `Spend`
+  may not remove one.
 - **I6 — Deposit adds, never removes.** `Deposit` preserves `spenders` and the
   `depositors` key set and only increases value, and every `depositors` script
   must run and approve (with an empty map, deposits are open); depositor `Data`
@@ -348,7 +373,12 @@ therefore cannot be used to bloat the datum.
   upper bound, not its lower bound, so a member cannot backdate a spend's lower
   bound to squeeze multiple spends into one elapsed window (see the time
   assumption above).
-- **Backdated period budgets.** `spending_period_limit` requires the whole
+- **Far-future spending windows.** `spending_window` caps a spend's validity
+  range at `window` milliseconds, so the recorded upper bound is at most
+  `window` past the lower bound. A quorum therefore cannot push the next allowed
+  spend arbitrarily far into the future; the Spend path is blocked at most
+  `2 × window` past the current time.
+- **Backdated period budgets.** `lovelace_spending_period_limit` requires the whole
   validity interval to lie inside one `[start, end)` period, so a transaction
   valid now cannot be charged to a historical period. The charged period only
   rolls forward, never back.
@@ -358,6 +388,46 @@ therefore cannot be used to bloat the datum.
   period, or recipient restrictions (or to lock a deposit by routing it to an
   NFT-less output at the wallet address). The reference value-accounting
   scripts also count only NFT-bearing wallet UTxOs.
+- **Recipient bypass via the transaction balance.** Wallet lovelace can leave a
+  transaction without appearing in any output: as a governance proposal deposit
+  (refunded to the proposal's arbitrary `return_address`), as a registration
+  deposit (stake credential, DRep, or stake pool — refunded to whoever later
+  unregisters or retires that credential), or as a treasury donation. 
+  The reference recipient lists (`full_recipient_allow_list` /
+  `full_recipient_deny_list`, `payment_staking_allow_list` /
+  `payment_staking_deny_list`) therefore reject any transaction carrying
+  proposal procedures, a treasury donation, or a deposit-taking certificate
+  (`RegisterCredential`, `RegisterAndDelegateCredential`,
+  `RegisterDelegateRepresentative`, `RegisterStakePool`). Certificates that take
+  no deposit (delegation, unregistration, DRep update, pool retirement,
+  committee actions) remain allowed, since a refund only adds value to the
+  transaction. The deny lists apply the same guard, because a denied party could
+  otherwise collect the funds as a refund.
+- **Fee burning.** The fee cannot be redirected: it goes to the epoch's shared
+  reward pot, so it is not a theft channel. It can still destroy wallet
+  lovelace, and the ledger sets no upper bound on it, so a quorum confined by
+  other restrictions (a recipient or asset list) could otherwise burn the
+  wallet's ADA. The `fee_cap` delegated script rejects any spend whose fee
+  exceeds its `max_fee` parameter, independently of which other restrictions
+  the wallet uses. The cap is part of the script hash, so raising it is a single
+  `UpdatePermissions` that swaps the old instance for a new one, with no
+  uncapped window; `max_fee` must be positive, and a cap below the wallet's
+  real spend fees blocks every spend until the admin swaps it. The
+  lovelace-counting scripts (`lovelace_spending_limit`,
+  `lovelace_spending_period_limit`) also count the fee in the net outflow.
+- **Payouts stranded under a bad datum.** A payout to a third-party script with
+  a missing datum, a datum hash whose preimage nobody holds, or a datum the
+  script never accepts is locked for good, while its address passes every
+  recipient check. The `recipient_datum_check` delegated script takes rules
+  keyed by recipient payment credential and requires every output paying a
+  listed credential to carry an **inline** datum satisfying that credential's
+  `DataCheck` (exact value, one of several values, constructor shape with
+  per-field checks, integer range, bytes length; `NoDatum` and datum hashes are
+  rejected). Registration refuses rule sets it could never apply: a credential
+  listed twice, a rule on the wallet itself, or an unsatisfiable check. For
+  checks beyond the rule set, `payout_datums_valid` takes the check as an Aiken
+  function, so a custom delegated script can decode the recipient's datum type
+  directly.
 - **Unvalidated script state.** A script enters `spenders` or `depositors` only
   after its own `publish` handler validates its initial `Data` (I4), proven by
   the matching `Publish` redeemer rather than a bare certificate; stateful
@@ -369,6 +439,21 @@ therefore cannot be used to bloat the datum.
   scripts are wallet-parameterized; both are slated to change.
 - **Settings config is trusted.** The M-of-N `members`/`threshold` are read from an
   external settings UTxO; the wallet does not validate that contract.
+- **Recipient lists restrict batching.** The balance-outflow guard is
+  conservative: it rejects proposals, treasury donations, and deposit-taking
+  certificates even when another input funds them, so a wallet `Spend` under a
+  recipient list cannot be batched with such actions. The recipient lists do
+  not cap the fee; that is `fee_cap`'s job (see *Fee burning* above).
+- **Datum rules check form, not intent.** `recipient_datum_check` constrains
+  only credentials it lists (pair it with a recipient allow-list to forbid
+  unknown scripts), checks every output paying them (including outputs funded by
+  other inputs), and cannot tell a well-formed but wrong value (e.g. another
+  party's key hash of the right length) from the intended one unless the rule
+  pins it with an exact value.
+- **Spending limits cap lovelace only.** `lovelace_spending_limit` and
+  `lovelace_spending_period_limit` bound the wallet's net lovelace outflow;
+  native tokens are not counted and can leave in any amount. Pair them with
+  `asset_allow_list` / `asset_deny_list` to restrict which tokens may move.
 - **Min-ada / surplus value.** A wallet UTxO may hold ADA beyond what restrictions
   reference; only the delegated scripts' own checks (if any) constrain it.
 - **UpdatePermissions ADA top-up.** The `admin` may add ADA in a config update;
@@ -402,6 +487,7 @@ therefore cannot be used to bloat the datum.
   `lower_bound <= real_time <= upper_bound`, requiring the next transaction's
   lower bound to be at least the recorded upper bound plus `window` guarantees
   that consecutive spends are at least `window` apart — a backdated lower bound
-  cannot compress the window. `spending_period_limit` similarly requires both
+  cannot compress the window. The validity range may span at most `window`
+  milliseconds, which bounds the recorded upper bound to `lower + window`. `lovelace_spending_period_limit` similarly requires both
   bounds to be finite and to fall inside the same fixed period, so the charged
   period is the one containing the actual execution time.

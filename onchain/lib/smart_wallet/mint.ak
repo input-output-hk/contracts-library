@@ -1,3 +1,6 @@
+//// Smart-wallet NFT mint/burn rules: one-shot launch and close.
+//// See `docs/smart-wallet/spec.md` §4.2, §5.1 and §5.5.
+
 use aiken/collection/dict
 use aiken/collection/list
 use authorization.{is_authorized}
@@ -16,7 +19,8 @@ use smart_wallet/types.{WalletDatum}
 /// name is minted, and the continuation output at `out_ix` must sit at this
 /// script's own address carrying that NFT with a fresh `WalletDatum` whose
 /// delegated scripts (`spenders` and `depositors`) are all published in this
-/// transaction. The wallet's `admin` must authorize the mint.
+/// transaction and still registered once its certificates are applied. The
+/// wallet's `admin` must authorize the mint.
 pub fn validate_mint(
   seed_utxo: OutputReference,
   out_ix: Int,
@@ -59,6 +63,8 @@ pub fn validate_mint(
       checks.keys_unique(depositors),
       checks.withdrawals_published(spenders, self),
       checks.withdrawals_published(depositors, self),
+      checks.withdrawals_stay_registered(spenders, self),
+      checks.withdrawals_stay_registered(depositors, self),
     }
   }
 

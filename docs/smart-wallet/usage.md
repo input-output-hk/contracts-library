@@ -22,7 +22,7 @@ they can change without redeploying the wallet.
 > This guide only covers day-to-day usage.
 
 | Part | Where |
-|---|---|
+| --- | --- |
 | On-chain validator | [`onchain/validators/smart_wallet/`](../../onchain/validators/smart_wallet/) (+ composable predicates in [`onchain/lib/smart_wallet/`](../../onchain/lib/smart_wallet/)) |
 | MeshJS builders | [`offchain/meshjs/lib/src/smart_wallet/`](../../offchain/meshjs/lib/src/smart_wallet/) |
 | Tx3 protocol + client | [`offchain/tx3/smart_wallet/`](../../offchain/tx3/smart_wallet/) |
@@ -84,7 +84,7 @@ stateDiagram-v2
 ## Roles
 
 | Role | Credential | Powers |
-|---|---|---|
+| --- | --- | --- |
 | **Admin** | `admin` (script parameter) | Mint, `UpdatePermissions`, `Close` |
 | **Deposit scripts** | keys of `depositors` (datum field) | Validate and approve every `Deposit` |
 | **Members** | `members`/`threshold` (settings UTxO) | Sign a `Spend` |
@@ -157,7 +157,7 @@ the script hash, which is both the wallet NFT's policy id and the payment
 credential of the wallet address (the address has **no staking credential**):
 
 | Parameter | Meaning |
-|---|---|
+| --- | --- |
 | `seedUtxo` | One-shot mint nonce: the mint transaction must spend it |
 | `settingsPolicy` | Settings script hash (= settings NFT policy id) |
 | `settingsTokenName` | Settings NFT asset name (hex) |
@@ -264,6 +264,12 @@ await buildWalletDepositTx({
 });
 ```
 
+With an empty `depositors` map, anyone can submit a deposit, including a no-op
+one or one that adds junk assets. A deposit consumes the wallet UTxO, so it can
+invalidate concurrent `Spend`, `UpdatePermissions` or `Close` transactions, and
+owners can remove unwanted assets in a later `Spend`. This is an accepted
+denial-of-service surface.
+
 ### 3. Spend
 
 Pays out from the wallet. The builder adds each member in `signers` as a
@@ -322,20 +328,32 @@ await buildWalletUpdatePermissionsTx({
   collateralUtxo,
   admin: { kind: "key", hash: adminKeyHash },
   registerScripts: [],                        // scripts added by this update (either map)
-  deregisterScripts: [],                      // scripts removed by this update (either map)
+  deregisterScripts: [],                      // scripts removed from both maps by this update
   topUpLovelace: 0n,                          // optional: add ADA; other assets stay identical
   network: "preprod",
 });
 ```
 
 Every script *added* must be registered here with its matching `Publish`
-redeemer (`registerWithdrawalScript` supplies both); every script *removed* must
-be unregistered; every script *kept* (in either map) must carry
+redeemer (`registerWithdrawalScript` supplies both); every script *removed*
+from both maps must be unregistered; every script *kept* (in either map) must carry
 **byte-identical** `Data`. A script's mutable state advances only through its
 own `withdraw` transition on `Spend`/`Deposit`; `UpdatePermissions` cannot reset
 it. To re-initialize a script, remove it in one transaction and re-add it in a
 later one — doing both in the same transaction keeps the hash “kept” and
 requires identical `Data`.
+
+A hash listed in both `spenders` and `depositors` shares one stake credential.
+Dropping it from only one map must **not** unregister it: leave it out of
+`deregisterScripts`, since the other map still needs it, and the wallet rejects
+an update that leaves any listed script unregistered.
+
+To add it back to the map it left while the other map still lists it, pass it
+in **both** `deregisterScripts` and `registerScripts`. The credential is still
+registered, so the ledger only accepts the registration after an
+unregistration earlier in the same transaction. The builder emits
+unregistrations first, and the re-registration's `publish` validates the new
+entry's `Data`.
 
 ### 5. Close
 
@@ -400,8 +418,9 @@ and deposit side. It participates through two handlers:
   delegate a script without the script self-validating its starting state. The
   wallet requires the matching `Publish` redeemer (the CIP-69 script witness),
   so a bare certificate — notably a legacy registration that needs no witness —
-  is not accepted. On unregistration it only accepts the removal when it is
-  actually leaving the wallet — an out-of-band unregister (which would brick the
+  is not accepted. On unregistration it accepts the removal when the script is
+  actually leaving the wallet, or when the same transaction registers it again
+  (see re-adding below). An out-of-band unregister (which would brick the
   wallet) is rejected. It identifies the wallet UTxO by both the wallet payment
   credential and the wallet NFT, so an NFT-less decoy output at the same address
   is ignored.
@@ -411,18 +430,19 @@ and deposit side. It participates through two handlers:
   transition, and requires the **NFT-bearing** wallet **output** datum to record
   the new state; a stateful deposit script does the same on a `Deposit`.
 
-The reference validators are `spending_limit`, `spending_window`,
-`spending_period_limit`, the recipient lists (`full_recipient_allow_list` /
-`full_recipient_deny_list`, `payment_staking_allow_list` /
-`payment_staking_deny_list`) and the asset lists (`asset_allow_list` /
-`asset_deny_list`, `asset_deposit_allow_list` / `asset_deposit_deny_list`). All
+The reference validators are `lovelace_spending_limit`, `spending_window`,
+`lovelace_spending_period_limit`, the recipient lists
+(`full_recipient_allow_list` / `full_recipient_deny_list`,
+`payment_staking_allow_list` / `payment_staking_deny_list`), the asset lists
+(`asset_allow_list` / `asset_deny_list`, `asset_deposit_allow_list` /
+`asset_deposit_deny_list`), `fee_cap` and `recipient_datum_check`. All
 are parameterized by the **wallet's payment credential** and the **asset name of
 its identifying NFT**, so one script instance works with exactly one wallet.
 Stateless scripts use the canonical marker `data: 0`: the reference validators
 reject any other value at registration and require it to remain `0` on every
 spend/deposit, so it cannot be rewritten or used to bloat the datum.
 
-### `spending_limit`
+### `lovelace_spending_limit`
 
 Bounds the wallet's net ADA outflow: sums the lovelace held by the
 **NFT-bearing** wallet UTxOs across inputs and outputs and requires
@@ -432,12 +452,12 @@ on a `Spend`. Its state is a trivial marker (`0`):
 
 ```ts
 import {
-  spendingLimitScript,
+  lovelaceSpendingLimitScript,
   type WalletDatum,
 } from "@contracts-library/meshjs";
 import { resolveScriptHash } from "@meshsdk/core";
 
-const limit = spendingLimitScript({
+const limit = lovelaceSpendingLimitScript({
   wallet: { kind: "script", hash: walletHash },
   walletTokenName: WALLET_TOKEN_NAME,         // the wallet's identifying NFT
   bound: 5_000_000,                           // net outflow must stay below 5 ADA
@@ -459,9 +479,10 @@ Stateful: allows at most one spend per `window` milliseconds. The state is
 `SpendingWindowState { last_upper }` (POSIX ms; `0` = never spent, validated on
 registration). It records the **upper bound** of the previous spend's validity
 range — the latest possible execution time of that spend. Its `withdraw` handler
-requires both validity bounds to be finite, the current **lower bound** to be at
-least `last_upper + window` (or it is the first spend), and the output state to
-record the current **upper bound**:
+requires both validity bounds to be finite, the validity range to span at most
+`window` milliseconds, the current **lower bound** to be at least
+`last_upper + window` (or it is the first spend), and the output state to record
+the current **upper bound**:
 
 ```ts
 import {
@@ -502,9 +523,12 @@ const nextDatum = {
 `startMs(slot)` is the slot's start in POSIX ms; the state stores the upper
 bound's slot start, which the validator reads from the validity range's upper
 bound. Both bounds are mandatory: a missing or infinite upper bound cannot be
-stored safely, so the spend is rejected.
+stored safely, so the spend is rejected. The range may be at most `window` wide
+(`(slotUpper - slot) * slotLength` ms, at most `window`), so with the `window`
+above, the example's 100-slot range fits only while `slotLength` keeps it under
+one hour.
 
-### `spending_period_limit`
+### `lovelace_spending_period_limit`
 
 Stateful: caps the wallet's cumulative lovelace outflow to `max_spend` per fixed
 `interval`-millisecond period (e.g. a day or a week). Periods are `[start, end)`
@@ -528,14 +552,14 @@ a member cannot claim a historical budget with a backdated lower bound.
 
 ```ts
 import {
-  spendingPeriodLimitScript,
+  lovelaceSpendingPeriodLimitScript,
   spendingPeriodStateToData,
 } from "@contracts-library/meshjs";
 import { unixTimeToEnclosingSlot } from "@meshsdk/core";
 
 const interval = 604_800_000; // one week, in ms
 const maxSpend = 100_000_000; // 100 ADA per period
-const script = spendingPeriodLimitScript({
+const script = lovelaceSpendingPeriodLimitScript({
   wallet: { kind: "script", hash: walletHash },
   walletTokenName: WALLET_TOKEN_NAME,
   interval,
@@ -589,6 +613,14 @@ rejects any other output at the wallet address, so a stray output cannot bypass
 the filter. Parameterized by the wallet credential and a list of bech32
 addresses. Both are stateless (`data: 0`).
 
+Both scripts also reject value that leaves **outside the outputs**: a
+transaction carrying a governance proposal, a treasury donation, or a
+deposit-taking certificate (stake credential, register-and-delegate, DRep, or
+stake pool registration) fails, because those deposits are refunded to a
+credential the list never sees. Deposit-free certificates (delegation,
+unregistration, DRep update, pool retirement) are still accepted. See
+[`spec.md`](spec.md) §8.
+
 ```ts
 import { fullRecipientAllowListScript } from "@contracts-library/meshjs";
 
@@ -597,6 +629,9 @@ const allow = fullRecipientAllowListScript({
   walletTokenName: WALLET_TOKEN_NAME,
   allowed: [memberBech32],                    // only these may receive funds
 });
+// A spend under this script must not carry proposals, a treasury donation, or
+// registration certificates: they move funds outside the outputs and are
+// rejected, even when another input pays for them.
 const allowHash = resolveScriptHash(allow.code, allow.version);
 // datum: { spenders: [{ scriptHash: allowHash, data: 0 }], depositors: [] }
 ```
@@ -612,7 +647,9 @@ listed payment credential *and* a listed inline staking credential; the deny
 list requires neither a listed payment nor a listed staking credential. An empty
 list leaves its dimension unrestricted; with a non-empty `allowedStakings`, an
 output without an inline staking credential is rejected. Credentials use the
-library's `Credential` shape.
+library's `Credential` shape. Like the full-address lists, both reject
+transactions that move value outside the outputs (proposals, treasury
+donations, deposit-taking certificates).
 
 ```ts
 import {
@@ -678,6 +715,113 @@ const allow = assetDepositAllowListScript({
 });
 // datum: { spenders: [], depositors: [{ scriptHash, data: 0 }] }
 ```
+
+### `fee_cap`
+
+Caps the **fee** of every spend at `maxFee` lovelace. The fee is the one
+outflow no output receives: it can't be redirected (it goes to the shared
+reward pot), but without a cap a quorum could burn the wallet's ADA through it,
+even when other restrictions (a recipient list, an asset list) stop it sending
+funds anywhere. Delegate it alongside any combination of restrictions. The
+lovelace-counting scripts (`lovelace_spending_limit`,
+`lovelace_spending_period_limit`) already include the fee in the net outflow,
+so a wallet using one of them may not need `fee_cap`.
+
+`maxFee` must be positive and is a compile-time parameter, so each cap is a
+distinct script hash. To raise it — for example after protocol-parameter
+changes make fees more expensive — swap instances in **one**
+`UpdatePermissions`: unregister the old hash and register the new one in the
+same transaction, so the wallet is never uncapped. Leave headroom over your
+real spend fees, which grow with the number of delegated scripts and their
+execution units: a cap below the real fee blocks every spend until the admin
+swaps it. Stateless (`data: 0`).
+
+```ts
+import { feeCapScript } from "@contracts-library/meshjs";
+
+const cap = feeCapScript({
+  wallet: { kind: "script", hash: walletHash },
+  walletTokenName: WALLET_TOKEN_NAME,
+  maxFee: 5_000_000,                          // spends may pay at most 5 ADA fee
+});
+const capHash = resolveScriptHash(cap.code, cap.version);
+// datum: { spenders: [{ scriptHash: capHash, data: 0 }], depositors: [] }
+```
+
+### `recipient_datum_check`
+
+Pins the **datum** of payouts to known scripts. A payout to a script under a
+datum that script never accepts — missing, a hash nobody has the preimage of,
+the wrong shape, or a value out of range — locks the funds for good, and no
+other check notices: the recipient address is fine. For each listed **payment
+credential** (any stake credential matches), every output paying it must carry
+an **inline** datum satisfying that credential's `DataCheck`; `NoDatum` and
+datum hashes are rejected, since neither can be inspected.
+
+A `DataCheck` describes the expected value:
+
+| `kind`          | Holds when the value is…                                          |
+| --------------- | ----------------------------------------------------------------- |
+| `anything`      | anything                                                          |
+| `equals`        | exactly `value`                                                   |
+| `oneOf`         | exactly one of `values` (non-empty)                               |
+| `constr`        | constructor `index` with exactly one check per field, in order    |
+| `intBetween`    | an integer in `[min, max]` (inclusive; `bigint` is fine)          |
+| `bytesOfLength` | a byte string of exactly `length` bytes (28 for a key/script hash) |
+
+`constr` nests, so a check can pin the shape of the recipient's datum type and
+constrain individual fields. A value of the wrong kind (bytes where a
+constructor is expected) rejects the spend.
+
+```ts
+import { recipientDatumCheckScript } from "@contracts-library/meshjs";
+
+// The vault expects `VaultDatum { owner: ByteArray, unlock: Int }`.
+const check = recipientDatumCheckScript({
+  wallet: { kind: "script", hash: walletHash },
+  walletTokenName: WALLET_TOKEN_NAME,
+  rules: [
+    {
+      credential: { kind: "script", hash: vaultHash },
+      check: {
+        kind: "constr",
+        index: 0,
+        fields: [
+          { kind: "equals", value: ownerKeyHash },       // our key, nobody else's
+          { kind: "intBetween", min: 0, max: 1_000 },    // a sane unlock time
+        ],
+      },
+    },
+  ],
+});
+const checkHash = resolveScriptHash(check.code, check.version);
+// datum: { spenders: [{ scriptHash: checkHash, data: 0 }], depositors: [] }
+```
+
+Things to know:
+
+- **Unlisted credentials are not checked.** A payout to a script without a rule
+  passes, whatever its datum. To also forbid unknown recipients, delegate a
+  recipient allow-list (`full_recipient_allow_list`) alongside it.
+- **Shape is not meaning.** A `constr` with `bytesOfLength(28)` accepts *any*
+  28-byte hash, including the wrong owner. Pin values that matter with
+  `equals` / `oneOf`. For checks the rule set cannot express (lists, maps,
+  cross-field conditions), write your own delegated script around
+  `payout_datums_valid` in `recipient_datum_logic.ak`, which takes the check
+  as an Aiken function — e.g. a typed `expect d: VaultDatum = raw`.
+- **The whole transaction is checked.** Like the recipient lists, every output
+  paying a listed credential must comply, including outputs funded by other
+  inputs.
+- **Rules are part of the script hash.** Changing them (including reordering)
+  is a new instance: swap it in **one** `UpdatePermissions`, unregistering the
+  old hash and registering the new one, so payouts are never unchecked.
+- **Invalid rule sets are refused.** Registration rejects a credential listed
+  twice, a rule on the wallet itself (its outputs are always exempt), and a
+  check no value can satisfy (`oneOf` with no values, `min > max`, a negative
+  index or length, at any depth). `recipientDatumCheckScript` throws on the same
+  mistakes, naming the offending rule.
+
+Stateless (`data: 0`).
 
 For custom scripts and hand-assembled transactions, the library exports
 `registerWithdrawalScript`, `deregisterWithdrawalScript`, and
@@ -811,6 +955,10 @@ tests use a 1-of-1 wallet.
   same script hash can never host another wallet.
 - **`Close` is an admin escape hatch.** The admin can drain the wallet to any
   address with `Close`, without member signatures or delegated-script approval.
+- **Payout datums are not checked by default.** A spend to a third-party
+  script under a datum it never accepts locks those funds permanently. Delegate
+  `recipient_datum_check` for the scripts the wallet pays, and validate datums
+  against the recipient's blueprint off-chain before signing.
 - **The wallet must survive a spend.** `Spend` requires an NFT-bearing
   continuation at the wallet address, with `depositors` unchanged, the
   `spenders` key set fixed, and a value no greater than the input's. Removing
@@ -848,10 +996,22 @@ tests use a 1-of-1 wallet.
   hash in one transaction still counts as “kept”, so its `Data` must remain
   identical. Reset or re-initialize a script by removing it in one transaction
   and re-adding it in a later transaction.
-- **`spending_limit` is strict.** The boundary is `input - output < bound`; a
-  payout exactly equal to `bound` is rejected. Sums cover only the NFT-bearing
+- **Spending limits cap lovelace only.** `lovelace_spending_limit` and
+  `lovelace_spending_period_limit` count only the wallet's lovelace; native
+  tokens can leave in any amount. If the wallet holds tokens, pair them with
+  `asset_allow_list` (or `asset_deny_list`) to control which tokens may move.
+- **`lovelace_spending_limit` is strict.** The boundary is
+  `input - output < bound`; a payout exactly equal to `bound` is rejected. Sums cover only the NFT-bearing
   UTxOs at the wallet's payment credential; the core rejects any other output
   there, so a spend that recreates value at the wallet address nets it out.
+- **Recipient lists forbid off-output outflows.** The four recipient-list
+  scripts reject any transaction with governance proposals, a treasury donation,
+  or a deposit-taking certificate (`RegisterCredential`,
+  `RegisterAndDelegateCredential`, `RegisterDelegateRepresentative`,
+  `RegisterStakePool`), since those deposits are refunded to a credential the
+  list cannot check. Don't batch such actions into a wallet spend, even when
+  they are funded by other inputs. They don't cap the fee: delegate `fee_cap`
+  for that.
 - **Stateful scripts need both validity bounds.** `spending_window` reads the
   lower bound as the current time and requires the output state to record the
   finite upper bound, so always set `invalidBeforeSlot` and
@@ -881,7 +1041,7 @@ tests use a 1-of-1 wallet.
   validators; composable predicates and the withdrawal-script framework in
   [`onchain/lib/smart_wallet/`](../../onchain/lib/smart_wallet/).
 - [MeshJS e2e tests](../../offchain/meshjs/e2e/test/smart_wallet.e2e.test.ts) —
-  the core lifecycle plus `spending_limit` / `spending_window` against a Yaci
+  the core lifecycle plus `lovelace_spending_limit` / `spending_window` against a Yaci
   devnet, including must-reject cases.
 - [Tx3 devnet test](../../offchain/tx3/smart_wallet/tests/devnet.test.ts) and
   [Tx3 README](../../offchain/tx3/smart_wallet/README.md) — the key-authorized

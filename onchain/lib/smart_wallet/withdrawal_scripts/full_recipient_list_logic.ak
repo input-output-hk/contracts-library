@@ -4,32 +4,40 @@
 ////
 //// Both checks match *full* addresses (payment and stake credential) and
 //// exempt outputs at the wallet's payment credential, which stay under the
-//// wallet's own control (e.g. the `Spend` continuation output).
+//// wallet's own control (e.g. the `Spend` continuation output). Both also
+//// reject value leaving outside `outputs` (proposal and registration deposits,
+//// treasury donations); see `hidden_outflow_logic`.
 
 use aiken/collection/list
 use cardano/address.{Address, Credential}
 use cardano/transaction.{Transaction}
+use smart_wallet/withdrawal_scripts/hidden_outflow_logic.{no_hidden_outflows}
 
 /// Allow-list check: every payout address must be listed in `allowed` (an
-/// empty list forbids any payout).
+/// empty list forbids any payout), and no value may leave outside `outputs`.
 pub fn only_allowed_recipients(
   self: Transaction,
   wallet: Credential,
   allowed: List<Address>,
 ) -> Bool {
-  payout_addresses(self, wallet)
-    |> list.all(fn(address) { list.has(allowed, address) })
+  no_hidden_outflows(self) && (
+    payout_addresses(self, wallet)
+      |> list.all(fn(address) { list.has(allowed, address) })
+  )
 }
 
 /// Deny-list check: no payout address may be listed in `denied` (an empty
-/// list allows any payout).
+/// list allows any payout), and no value may leave outside `outputs`, where a
+/// denied party could still collect it as a deposit refund.
 pub fn no_denied_recipients(
   self: Transaction,
   wallet: Credential,
   denied: List<Address>,
 ) -> Bool {
-  payout_addresses(self, wallet)
-    |> list.all(fn(address) { !list.has(denied, address) })
+  no_hidden_outflows(self) && (
+    payout_addresses(self, wallet)
+      |> list.all(fn(address) { !list.has(denied, address) })
+  )
 }
 
 /// The full addresses of outputs that receive the wallet's funds: every output
