@@ -93,7 +93,10 @@ jobs:
           just pack-smoke
       - name: Pack the release tarball
         working-directory: offchain/meshjs/lib
-        run: npm pack --pack-destination "$RUNNER_TEMP/npm"
+        # npm pack does not create the destination directory.
+        run: |
+          mkdir -p "$RUNNER_TEMP/npm"
+          npm pack --pack-destination "$RUNNER_TEMP/npm"
       - uses: actions/upload-artifact@v4
         with:
           name: npm-tarball
