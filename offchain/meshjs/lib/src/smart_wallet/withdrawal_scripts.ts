@@ -26,6 +26,7 @@ import {
   assetDenyListCode,
   assetDepositAllowListCode,
   assetDepositDenyListCode,
+  feeCapCode,
   fullRecipientAllowListCode,
   fullRecipientDenyListCode,
   lovelaceSpendingLimitCode,
@@ -39,6 +40,7 @@ import {
   assetDenyListParamsToData,
   assetDepositAllowListParamsToData,
   assetDepositDenyListParamsToData,
+  feeCapParamsToData,
   fullRecipientAllowListParamsToData,
   fullRecipientDenyListParamsToData,
   lovelaceSpendingLimitParamsToData,
@@ -52,6 +54,7 @@ import type {
   AssetDenyListParams,
   AssetDepositAllowListParams,
   AssetDepositDenyListParams,
+  FeeCapParams,
   FullRecipientAllowListParams,
   FullRecipientDenyListParams,
   LovelaceSpendingLimitParams,
@@ -164,6 +167,11 @@ export function assetDepositDenyListScript(
     assetDepositDenyListCode,
     assetDepositDenyListParamsToData(params),
   );
+}
+
+/** Parameterized `fee_cap` script (spender): every spend pays at most `maxFee`. */
+export function feeCapScript(params: FeeCapParams): PlutusScript {
+  return applyScript(feeCapCode, feeCapParamsToData(params));
 }
 
 /** Address of a withdrawal script's reward account (stake credential). */

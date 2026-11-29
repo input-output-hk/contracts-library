@@ -27,6 +27,7 @@ use smart_wallet/types.{
 }
 use smart_wallet/withdrawal_scripts/asset_allow_list
 use smart_wallet/withdrawal_scripts/asset_deposit_allow_list
+use smart_wallet/withdrawal_scripts/fee_cap
 use smart_wallet/withdrawal_scripts/lovelace_spending_limit
 use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit
 use smart_wallet/withdrawal_scripts/lovelace_spending_period_limit_logic.{
@@ -65,6 +66,14 @@ const sl = #"53535353535353535353535353535353535353535353535353535353"
 const adal = #"54545454545454545454545454545454545454545454545454545454"
 
 const aal = #"55555555555555555555555555555555555555555555555555555555"
+
+/// Two `fee_cap` instances (different caps, hence different hashes).
+const fc = #"56565656565656565656565656565656565656565656565656565656"
+
+const fc2 = #"57575757575757575757575757575757575757575757575757575757"
+
+/// `fee_cap` cap.
+const max_fee = 2_000_000
 
 const ada = 1_000_000
 
@@ -861,4 +870,58 @@ test control_mint_with_published_script() {
     redeemers: [Pair(Publish { at: 0, certificate: cert }, unit())],
   }
   core_mint(0, tx)
+}
+
+// ------------------------------------------------------- 8. fee_cap
+//
+// A quorum confined by other restrictions (e.g. a recipient list) could still
+// burn the wallet's ADA through an inflated fee: the fee is not an output, and
+// the ledger sets no upper bound on it. `fee_cap` caps it for every spend.
+
+fn fc_withdraw(tx: Transaction) -> Bool {
+  fee_cap.fee_cap.withdraw(
+    Script(wallet_hash),
+    wallet_token,
+    max_fee,
+    0,
+    Script(fc),
+    tx,
+  )
+}
+
+fn fee_capped_spend(fee: Int) -> Transaction {
+  let spenders = [Pair(fc, unit())]
+  Transaction {
+    ..member_tx(),
+    inputs: [wallet_in(wallet_out(nft_value(100 * ada), spenders, []))],
+    outputs: [wallet_out(nft_value(100 * ada - fee), spenders, [])],
+    withdrawals: [Pair(Script(fc), 0)],
+    fee,
+  }
+}
+
+test control_fee_capped_spend_at_cap() {
+  let tx = fee_capped_spend(max_fee)
+  let datum = WalletDatum { spenders: [Pair(fc, unit())], depositors: [] }
+  core_spend(datum, Spend, tx) && fc_withdraw(tx)
+}
+
+test fee_cap_rejects_burning_via_fee() fail {
+  let tx = fee_capped_spend(50 * ada)
+  let datum = WalletDatum { spenders: [Pair(fc, unit())], depositors: [] }
+  core_spend(datum, Spend, tx) && fc_withdraw(tx)
+}
+
+// Raising the cap swaps the instance in a single UpdatePermissions: the old
+// hash is removed (unregistered) and the new one added (published), so the
+// wallet is never left without a fee cap.
+test control_fee_cap_swapped_in_one_update() {
+  let old = WalletDatum { spenders: [Pair(fc, unit())], depositors: [] }
+  let new = WalletDatum { spenders: [Pair(fc2, unit())], depositors: [] }
+  let cert = register(fc2)
+  let tx = Transaction {
+    ..update_tx(old, new, [unregister(fc), cert]),
+    redeemers: [Pair(Publish { at: 1, certificate: cert }, unit())],
+  }
+  core_spend(old, UpdatePermissions { out_ix: 0 }, tx)
 }

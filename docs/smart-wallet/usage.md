@@ -424,9 +424,10 @@ and deposit side. It participates through two handlers:
 
 The reference validators are `lovelace_spending_limit`, `spending_window`,
 `lovelace_spending_period_limit`, the recipient lists
-(`full_recipient_allow_list` / `full_recipient_deny_list`, `payment_staking_allow_list` /
-`payment_staking_deny_list`) and the asset lists (`asset_allow_list` /
-`asset_deny_list`, `asset_deposit_allow_list` / `asset_deposit_deny_list`). All
+(`full_recipient_allow_list` / `full_recipient_deny_list`,
+`payment_staking_allow_list` / `payment_staking_deny_list`), the asset lists
+(`asset_allow_list` / `asset_deny_list`, `asset_deposit_allow_list` /
+`asset_deposit_deny_list`) and `fee_cap`. All
 are parameterized by the **wallet's payment credential** and the **asset name of
 its identifying NFT**, so one script instance works with exactly one wallet.
 Stateless scripts use the canonical marker `data: 0`: the reference validators
@@ -707,6 +708,38 @@ const allow = assetDepositAllowListScript({
 // datum: { spenders: [], depositors: [{ scriptHash, data: 0 }] }
 ```
 
+### `fee_cap`
+
+Caps the **fee** of every spend at `maxFee` lovelace. The fee is the one
+outflow no output receives: it can't be redirected (it goes to the shared
+reward pot), but without a cap a quorum could burn the wallet's ADA through it,
+even when other restrictions (a recipient list, an asset list) stop it sending
+funds anywhere. Delegate it alongside any combination of restrictions. The
+lovelace-counting scripts (`lovelace_spending_limit`,
+`lovelace_spending_period_limit`) already include the fee in the net outflow,
+so a wallet using one of them may not need `fee_cap`.
+
+`maxFee` must be positive and is a compile-time parameter, so each cap is a
+distinct script hash. To raise it — for example after protocol-parameter
+changes make fees more expensive — swap instances in **one**
+`UpdatePermissions`: unregister the old hash and register the new one in the
+same transaction, so the wallet is never uncapped. Leave headroom over your
+real spend fees, which grow with the number of delegated scripts and their
+execution units: a cap below the real fee blocks every spend until the admin
+swaps it. Stateless (`data: 0`).
+
+```ts
+import { feeCapScript } from "@contracts-library/meshjs";
+
+const cap = feeCapScript({
+  wallet: { kind: "script", hash: walletHash },
+  walletTokenName: WALLET_TOKEN_NAME,
+  maxFee: 5_000_000,                          // spends may pay at most 5 ADA fee
+});
+const capHash = resolveScriptHash(cap.code, cap.version);
+// datum: { spenders: [{ scriptHash: capHash, data: 0 }], depositors: [] }
+```
+
 For custom scripts and hand-assembled transactions, the library exports
 `registerWithdrawalScript`, `deregisterWithdrawalScript`, and
 `invokeWithdrawalScript` (the builders call them internally via
@@ -890,7 +923,8 @@ tests use a 1-of-1 wallet.
   `RegisterAndDelegateCredential`, `RegisterDelegateRepresentative`,
   `RegisterStakePool`), since those deposits are refunded to a credential the
   list cannot check. Don't batch such actions into a wallet spend, even when
-  they are funded by other inputs. The fee is not capped.
+  they are funded by other inputs. They don't cap the fee: delegate `fee_cap`
+  for that.
 - **Stateful scripts need both validity bounds.** `spending_window` reads the
   lower bound as the current time and requires the output state to record the
   finite upper bound, so always set `invalidBeforeSlot` and

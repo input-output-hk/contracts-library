@@ -57,7 +57,8 @@
     "upgradeability.counter_logic_stepped": "559c0cca052d0b629e344ad2a1e93dc718aac2c0b2618bf100cc5c30",
     "upgradeability.counter_migration": "b7ce0f3f018c8a3dbb951612070cff544e1f0d5a55dc6fc47ca8d792",
     "upgradeability.counter_v1": "c1de05978e7aeefb9260d07e722e8fb3483c3364e1c84e1d60a3f397",
-    "upgradeability.counter_v2": "fcd74c5dc5c510b1f93c46a53675e1d4e03cd7b0b8eb72c607130190"
+    "upgradeability.counter_v2": "fcd74c5dc5c510b1f93c46a53675e1d4e03cd7b0b8eb72c607130190",
+    "smart_wallet.fee_cap": "0902d910249256257f29f71ee7e2d03d8f9b1cb894660219bc2601de"
   },
   "exports": {
     ".": {

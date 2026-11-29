@@ -27,6 +27,7 @@ import type {
   AssetDenyListParams,
   AssetList,
   DelegatedScript,
+  FeeCapParams,
   FullRecipientAllowListParams,
   FullRecipientDenyListParams,
   LovelaceSpendingLimitParams,
@@ -190,3 +191,7 @@ export function assetDenyListParamsToData(p: AssetDenyListParams): Data[] {
 /** Depositor-side asset scripts share the same parameter encoding. */
 export const assetDepositAllowListParamsToData = assetAllowListParamsToData;
 export const assetDepositDenyListParamsToData = assetDenyListParamsToData;
+
+export function feeCapParamsToData(p: FeeCapParams): Data[] {
+  return [credentialToData(p.wallet), p.walletTokenName, p.maxFee];
+}

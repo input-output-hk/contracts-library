@@ -400,6 +400,18 @@ therefore cannot be used to bloat the datum.
   committee actions) remain allowed, since a refund only adds value to the
   transaction. The deny lists apply the same guard, because a denied party could
   otherwise collect the funds as a refund.
+- **Fee burning.** The fee cannot be redirected: it goes to the epoch's shared
+  reward pot, so it is not a theft channel. It can still destroy wallet
+  lovelace, and the ledger sets no upper bound on it, so a quorum confined by
+  other restrictions (a recipient or asset list) could otherwise burn the
+  wallet's ADA. The `fee_cap` delegated script rejects any spend whose fee
+  exceeds its `max_fee` parameter, independently of which other restrictions
+  the wallet uses. The cap is part of the script hash, so raising it is a single
+  `UpdatePermissions` that swaps the old instance for a new one, with no
+  uncapped window; `max_fee` must be positive, and a cap below the wallet's
+  real spend fees blocks every spend until the admin swaps it. The
+  lovelace-counting scripts (`lovelace_spending_limit`,
+  `lovelace_spending_period_limit`) also count the fee in the net outflow.
 - **Unvalidated script state.** A script enters `spenders` or `depositors` only
   after its own `publish` handler validates its initial `Data` (I4), proven by
   the matching `Publish` redeemer rather than a bare certificate; stateful
@@ -414,10 +426,8 @@ therefore cannot be used to bloat the datum.
 - **Recipient lists restrict batching.** The balance-outflow guard is
   conservative: it rejects proposals, treasury donations, and deposit-taking
   certificates even when another input funds them, so a wallet `Spend` under a
-  recipient list cannot be batched with such actions. The fee is not capped: an
-  overpaid fee is lost to the reward pot rather than redirected to a recipient,
-  and the lovelace-counting scripts (`lovelace_spending_limit`,
-  `lovelace_spending_period_limit`) include it in the net outflow.
+  recipient list cannot be batched with such actions. The recipient lists do
+  not cap the fee; that is `fee_cap`'s job (see *Fee burning* above).
 - **Spending limits cap lovelace only.** `lovelace_spending_limit` and
   `lovelace_spending_period_limit` bound the wallet's net lovelace outflow;
   native tokens are not counted and can leave in any amount. Pair them with

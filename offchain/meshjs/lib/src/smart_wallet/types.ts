@@ -125,3 +125,13 @@ export type AssetDepositAllowListParams = AssetAllowListParams;
 
 /** `asset_deposit_deny_list` parameters (depositor side; same shape). */
 export type AssetDepositDenyListParams = AssetDenyListParams;
+
+/** `fee_cap` withdrawal script parameters. */
+export interface FeeCapParams extends WalletScriptParams {
+  /**
+   * Maximum transaction fee (lovelace) a spend may pay; must be positive. Each
+   * value is a distinct script hash: raise it by swapping instances in one
+   * `UpdatePermissions`. Leave headroom over real fees, or every spend fails.
+   */
+  maxFee: number;
+}
