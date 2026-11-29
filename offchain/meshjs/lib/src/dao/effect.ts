@@ -10,9 +10,9 @@
 
 import { applyParamsToScript, type PlutusScript } from "@meshsdk/core";
 
-import { plutusVersion, pollEffectCompiledCode } from "./blueprint";
-import { pollEffectParamsToData } from "./datum";
-import type { PollEffectParams } from "./types";
+import { plutusVersion, pollEffectCompiledCode } from "./blueprint.js";
+import { pollEffectParamsToData } from "./datum.js";
+import type { PollEffectParams } from "./types.js";
 
 /** The Plutus V3 poll-effect candidate in the form MeshJS expects. */
 export function pollEffectScript(params: PollEffectParams): PlutusScript {

@@ -31,7 +31,7 @@ export {
   walletParamsToData,
   walletSpendRedeemer,
   walletUpdatePermissionsRedeemer,
-} from "./datum";
+} from "./datum.js";
 export {
   buildWalletCloseTx,
   buildWalletDepositTx,
@@ -45,8 +45,8 @@ export {
   type WalletMintParams,
   type WalletSpendParams,
   type WalletUpdatePermissionsParams,
-} from "./smart_wallet";
-export * from "./types";
+} from "./smart_wallet.js";
+export * from "./types.js";
 export {
   assetAllowListScript,
   assetDenyListScript,
@@ -65,4 +65,4 @@ export {
   registerWithdrawalScript,
   spendingWindowScript,
   withdrawalScriptAddress,
-} from "./withdrawal_scripts";
+} from "./withdrawal_scripts.js";

@@ -20,9 +20,9 @@ import {
   type UTxO,
 } from "@meshsdk/core";
 
-import { applyAuthorization, type ScriptAuthorizer } from "../authorization";
-import { type Credential, finalizeTx, networkIdOf } from "../common";
-import { plutusVersion, smartWalletCode } from "./blueprint";
+import { applyAuthorization, type ScriptAuthorizer } from "../authorization.js";
+import { type Credential, finalizeTx, networkIdOf } from "../common.js";
+import { plutusVersion, smartWalletCode } from "./blueprint.js";
 import {
   walletBurnRedeemer,
   walletCloseRedeemer,
@@ -32,13 +32,13 @@ import {
   walletParamsToData,
   walletSpendRedeemer,
   walletUpdatePermissionsRedeemer,
-} from "./datum";
-import type { DelegatedScript, WalletDatum, WalletParams } from "./types";
+} from "./datum.js";
+import type { DelegatedScript, WalletDatum, WalletParams } from "./types.js";
 import {
   deregisterWithdrawalScript,
   invokeWithdrawalScript,
   registerWithdrawalScript,
-} from "./withdrawal_scripts";
+} from "./withdrawal_scripts.js";
 
 const DEFAULT_MIN_UTXO_LOVELACE = 1_500_000n;
 

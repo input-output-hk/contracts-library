@@ -92,6 +92,12 @@ jobs:
         run: just install lib
       - name: Typecheck & unit tests
         run: just unit
+      # vitest resolves imports itself, so only a packed tarball imported from
+      # plain Node catches a build that consumers cannot load.
+      - name: Build & pack smoke test
+        run: |
+          (cd offchain/meshjs/lib && npm run build)
+          just pack-smoke
 
   e2e:
     name: Off-chain e2e (Yaci devnet)

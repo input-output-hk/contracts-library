@@ -25,7 +25,7 @@ import {
   type UTxO,
 } from "@meshsdk/core";
 
-import type { Credential } from "./common";
+import type { Credential } from "./common.js";
 
 /**
  * How to satisfy a **script** credential: invoke its approving script as a

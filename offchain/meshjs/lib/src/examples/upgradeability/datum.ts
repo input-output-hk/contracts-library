@@ -17,9 +17,9 @@ import {
   type UTxO,
 } from "@meshsdk/core";
 
-import { type Credential, credentialToData } from "../../common";
-import { asBytes, asConstr, asInt } from "../../upgradeability/datum";
-import type { CounterDatum, OutputRef, SteppedCounterDatum } from "./types";
+import { type Credential, credentialToData } from "../../common.js";
+import { asBytes, asConstr, asInt } from "../../upgradeability/datum.js";
+import type { CounterDatum, OutputRef, SteppedCounterDatum } from "./types.js";
 
 export { credentialToData };
 

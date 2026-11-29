@@ -22,11 +22,11 @@ import {
   type UTxO,
 } from "@meshsdk/core";
 
-import type { ScriptAuthorizer } from "../../authorization";
-import { addressToData, networkIdOf } from "../../common";
-import { opaqueRedeemer } from "../../upgradeability/datum";
-import type { SettingsRefParams } from "../../upgradeability/types";
-import { addDelegateInvocation } from "../../upgradeability/upgradeability";
+import type { ScriptAuthorizer } from "../../authorization.js";
+import { addressToData, networkIdOf } from "../../common.js";
+import { opaqueRedeemer } from "../../upgradeability/datum.js";
+import type { SettingsRefParams } from "../../upgradeability/types.js";
+import { addDelegateInvocation } from "../../upgradeability/upgradeability.js";
 import {
   forwarderCompiledCode,
   logicCompiledCode,
@@ -35,14 +35,14 @@ import {
   plutusVersion,
   v1CompiledCode,
   v2CompiledCode,
-} from "./blueprint";
+} from "./blueprint.js";
 import {
   counterDatumFromUtxo,
   counterDatumToData,
   tickRedeemer,
   upgradeRedeemer,
-} from "./datum";
-import type { CounterDatum, Credential, MigrationParams } from "./types";
+} from "./datum.js";
+import type { CounterDatum, Credential, MigrationParams } from "./types.js";
 
 /**
  * Asset name (hex) of the counter's state token, `"counter"`. It is minted

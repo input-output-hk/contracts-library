@@ -28,8 +28,8 @@ import {
   nftNameFromRef,
   nftNameOf,
   slotBound,
-} from "../common";
-import { plutusVersion, stakeCompiledCode as stakeCode } from "./blueprint";
+} from "../common.js";
+import { plutusVersion, stakeCompiledCode as stakeCode } from "./blueprint.js";
 import {
   closeStakePositionRedeemer,
   createPositionRedeemer,
@@ -37,8 +37,12 @@ import {
   stakeParamsToData,
   stakePositionDatumToData,
   stakeRedeemerToData,
-} from "./datum";
-import type { StakeParams, StakePositionDatum, StakeRedeemer } from "./types";
+} from "./datum.js";
+import type {
+  StakeParams,
+  StakePositionDatum,
+  StakeRedeemer,
+} from "./types.js";
 
 /** The Plutus V3 script in the form MeshJS expects (parameterized). */
 export function stakeScript(params: StakeParams): PlutusScript {

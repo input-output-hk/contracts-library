@@ -36,7 +36,7 @@ import {
   authorizerReference,
   authorizerScriptHash,
   type ScriptAuthorizer,
-} from "../authorization";
+} from "../authorization.js";
 import {
   applyScript,
   baseSpendRedeemer,
@@ -56,8 +56,8 @@ import {
   transferRedeemer,
   type WithdrawalKey,
   withdrawalIndexOf,
-} from "../cip113";
-import { type Credential, credentialToData, finalizeTx } from "../common";
+} from "../cip113/index.js";
+import { type Credential, credentialToData, finalizeTx } from "../common.js";
 import {
   couponPolicyCompiledCode,
   issuanceCompiledCode,
@@ -65,7 +65,7 @@ import {
   transferCompiledCode,
   vaultCompiledCode,
   vaultNftPolicyCompiledCode,
-} from "./blueprint";
+} from "./blueprint.js";
 import {
   certificateDatumToData,
   couponName,
@@ -86,7 +86,7 @@ import {
   vaultNftParamsToData,
   vaultParamsToData,
   vaultTopUpRedeemer,
-} from "./datum";
+} from "./datum.js";
 import type {
   Bond,
   BondConfig,
@@ -100,7 +100,7 @@ import type {
   VaultDatum,
   VaultNftParams,
   VaultParams,
-} from "./types";
+} from "./types.js";
 
 const MIN_ADA = 2_000_000n;
 const EMPTY_VKEY = { kind: "key" as const, hash: "" };

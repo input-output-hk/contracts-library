@@ -31,12 +31,12 @@ import {
   nftNameFromRef,
   nftNameOf,
   slotBound,
-} from "../common";
-import { outputRefToData } from "../settings/datum";
+} from "../common.js";
+import { outputRefToData } from "../settings/datum.js";
 import {
   plutusVersion,
   proposalCompiledCode as proposalCode,
-} from "./blueprint";
+} from "./blueprint.js";
 import {
   burnProposalRedeemer,
   burnVotesRedeemer,
@@ -49,14 +49,14 @@ import {
   stakePositionDatumToData,
   stakeRedeemerToData,
   tallyVoteRedeemer,
-} from "./datum";
-import { stakeScriptAddress } from "./stake";
+} from "./datum.js";
+import { stakeScriptAddress } from "./stake.js";
 import type {
   ProposalDatum,
   ProposalParams,
   ProposalRedeemer,
   StakePositionDatum,
-} from "./types";
+} from "./types.js";
 
 /** Phase end times (POSIX ms) derived from a proposal's immutable fields. */
 function phaseBounds(datum: ProposalDatum) {

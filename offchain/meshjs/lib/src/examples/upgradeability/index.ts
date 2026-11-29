@@ -19,7 +19,7 @@ export {
   v1ValidatorHash as counterV1ValidatorHash,
   v2CompiledCode as counterV2Code,
   v2ValidatorHash as counterV2ValidatorHash,
-} from "./blueprint";
+} from "./blueprint.js";
 export {
   addressToData,
   buildCounterTickTx,
@@ -39,7 +39,7 @@ export {
   STATE_TOKEN_NAME as COUNTER_STATE_TOKEN_NAME,
   type TickTxParams,
   type UpgradeTxParams,
-} from "./counter";
+} from "./counter.js";
 export {
   counterDatumFromUtxo,
   counterDatumToData,
@@ -48,5 +48,5 @@ export {
   steppedCounterFromUtxo,
   tickRedeemer,
   upgradeRedeemer,
-} from "./datum";
-export * from "./types";
+} from "./datum.js";
+export * from "./types.js";

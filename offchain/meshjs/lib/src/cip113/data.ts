@@ -9,7 +9,7 @@
 
 import { type Data, mConStr0, mConStr1 } from "@meshsdk/core";
 
-import { type Credential, credentialToData } from "../common";
+import { type Credential, credentialToData } from "../common.js";
 
 // ----------------------------------------------------------------- redeemers
 

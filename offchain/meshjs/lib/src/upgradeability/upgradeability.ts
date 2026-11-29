@@ -11,15 +11,15 @@
 
 import type { MeshTxBuilder, Network, UTxO } from "@meshsdk/core";
 
-import { applyAuthorization, type ScriptAuthorizer } from "../authorization";
+import { applyAuthorization, type ScriptAuthorizer } from "../authorization.js";
 import {
   type ApplyParams,
   buildApplyTx,
   buildProposeTx,
   type ProposeParams,
-} from "../settings/settings";
-import { registryFromUtxo, registryToData } from "./datum";
-import type { Registry } from "./types";
+} from "../settings/settings.js";
+import { registryFromUtxo, registryToData } from "./datum.js";
+import type { Registry } from "./types.js";
 
 /**
  * Read the registry from the settings UTxO (inline datum). Throws if the value

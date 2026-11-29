@@ -32,8 +32,8 @@ import {
   type TxInput,
 } from "@meshsdk/core";
 
-import { credentialToData, option } from "../common";
-import { outputRefToData } from "../settings/datum";
+import { credentialToData, option } from "../common.js";
+import { outputRefToData } from "../settings/datum.js";
 import type {
   DaoSettings,
   PollEffectParams,
@@ -52,7 +52,7 @@ import type {
   VoteParams,
   VoteRedeemer,
   VoteTokenRedeemer,
-} from "./types";
+} from "./types.js";
 
 /** Minimum ada the DAO's artifact UTxOs (proposal, vote) carry. */
 export const DEFAULT_MIN_UTXO_LOVELACE = 2_000_000n;

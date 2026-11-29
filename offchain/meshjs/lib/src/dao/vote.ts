@@ -23,8 +23,8 @@ import {
   networkIdOf,
   nftNameFromRef,
   slotBound,
-} from "../common";
-import { plutusVersion, voteCompiledCode as voteCode } from "./blueprint";
+} from "../common.js";
+import { plutusVersion, voteCompiledCode as voteCode } from "./blueprint.js";
 import {
   mintVoteRedeemer,
   nftValue,
@@ -32,14 +32,14 @@ import {
   stakeRedeemerToData,
   voteDatumToData,
   voteParamsToData,
-} from "./datum";
-import { stakeScriptAddress } from "./stake";
+} from "./datum.js";
+import { stakeScriptAddress } from "./stake.js";
 import type {
   ProposalDatum,
   StakePositionDatum,
   VoteDatum,
   VoteParams,
-} from "./types";
+} from "./types.js";
 
 /** The Plutus V3 script in the form MeshJS expects (parameterized). */
 export function voteScript(params: VoteParams): PlutusScript {

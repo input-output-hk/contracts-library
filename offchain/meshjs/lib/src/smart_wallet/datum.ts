@@ -20,8 +20,8 @@ import {
   mConStr2,
 } from "@meshsdk/core";
 
-import { addressToData, credentialToData } from "../common";
-import { outputRefToData } from "../settings/datum";
+import { addressToData, credentialToData } from "../common.js";
+import { outputRefToData } from "../settings/datum.js";
 import type {
   AssetAllowListParams,
   AssetDenyListParams,
@@ -43,7 +43,7 @@ import type {
   WalletConfig,
   WalletDatum,
   WalletParams,
-} from "./types";
+} from "./types.js";
 
 function pairsToData(scripts: DelegatedScript[]): Map<Data, Data> {
   return new Map(scripts.map((s) => [s.scriptHash, s.data]));

@@ -3,17 +3,48 @@
   "version": "0.0.0",
   "description": "MeshJS off-chain builders for the contracts library",
   "license": "Apache-2.0",
+  "keywords": [
+    "cardano",
+    "plutus",
+    "aiken",
+    "meshjs",
+    "smart-contracts",
+    "vesting",
+    "dao",
+    "smart-wallet",
+    "cip-113"
+  ],
+  "homepage": "https://github.com/input-output-hk/contracts-library/tree/main/offchain/meshjs/lib#readme",
+  "bugs": {
+    "url": "https://github.com/input-output-hk/contracts-library/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/input-output-hk/contracts-library.git",
+    "directory": "offchain/meshjs/lib"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "type": "module",
+  "sideEffects": false,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [
     "dist",
     "src"
   ],
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "smoke:pack": "node scripts/pack-smoke.mjs",
+    "prepack": "node scripts/copy-license.mjs",
+    "prepublishOnly": "node scripts/check-publish-tag.mjs && npm run build"
   },
   "peerDependencies": {
     "@meshsdk/core": "^1.9.1",

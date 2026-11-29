@@ -4,7 +4,7 @@
 
 import type { Data, TxInput } from "@meshsdk/core";
 
-import type { Credential } from "../common";
+import type { Credential } from "../common.js";
 
 export type { Credential };
 
