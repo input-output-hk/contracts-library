@@ -348,6 +348,13 @@ Dropping it from only one map must **not** unregister it: leave it out of
 `deregisterScripts`, since the other map still needs it, and the wallet rejects
 an update that leaves any listed script unregistered.
 
+To add it back to the map it left while the other map still lists it, pass it
+in **both** `deregisterScripts` and `registerScripts`. The credential is still
+registered, so the ledger only accepts the registration after an
+unregistration earlier in the same transaction. The builder emits
+unregistrations first, and the re-registration's `publish` validates the new
+entry's `Data`.
+
 ### 5. Close
 
 Burns the NFT and releases the remaining funds. **The admin can send all
@@ -411,8 +418,9 @@ and deposit side. It participates through two handlers:
   delegate a script without the script self-validating its starting state. The
   wallet requires the matching `Publish` redeemer (the CIP-69 script witness),
   so a bare certificate — notably a legacy registration that needs no witness —
-  is not accepted. On unregistration it only accepts the removal when it is
-  actually leaving the wallet — an out-of-band unregister (which would brick the
+  is not accepted. On unregistration it accepts the removal when the script is
+  actually leaving the wallet, or when the same transaction registers it again
+  (see re-adding below). An out-of-band unregister (which would brick the
   wallet) is rejected. It identifies the wallet UTxO by both the wallet payment
   credential and the wallet NFT, so an NFT-less decoy output at the same address
   is ignored.

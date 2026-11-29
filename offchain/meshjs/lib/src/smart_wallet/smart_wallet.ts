@@ -318,7 +318,9 @@ export interface WalletUpdatePermissionsParams {
   /**
    * Scripts removed from both maps by this update (unregistered here). A script
    * dropped from one map but still listed in the other must stay registered,
-   * so leave it out.
+   * so leave it out. To add back a script still listed in the other map, pass
+   * it here **and** in `registerScripts`: it is unregistered, then registered
+   * again so its `publish` validates the new entry.
    */
   deregisterScripts?: PlutusScript[];
   /**
@@ -345,11 +347,14 @@ export async function buildWalletUpdatePermissionsTx(
         ]);
 
   applyAuthorization(p.txBuilder, p.admin, p.authorizer, networkId);
-  for (const script of p.registerScripts ?? []) {
-    registerWithdrawalScript(p.txBuilder, script, networkId);
-  }
+  // Unregistrations come first: re-adding a hash still listed in the other map
+  // passes it in both lists, and the ledger only accepts the registration once
+  // the credential has been unregistered earlier in the same transaction.
   for (const script of p.deregisterScripts ?? []) {
     deregisterWithdrawalScript(p.txBuilder, script, networkId);
+  }
+  for (const script of p.registerScripts ?? []) {
+    registerWithdrawalScript(p.txBuilder, script, networkId);
   }
 
   p.txBuilder

@@ -156,30 +156,45 @@ pub fn withdrawals_stay_registered(
   scripts: Pairs<ScriptHash, Data>,
   self: Transaction,
 ) -> Bool {
-  no_dangling_unregistration(self.certificates, scripts)
+  no_dangling_unregistration(
+    self.certificates,
+    fn(hash) { pairs.has_key(scripts, hash) },
+  )
+}
+
+/// Whether this transaction re-registers `hash`: it registers its stake
+/// credential and leaves it registered once all certificates are applied (the
+/// single-script form of
+/// [`withdrawals_stay_registered`](#withdrawals_stay_registered), plus an
+/// explicit registration). Used by the reference `publish` handlers to accept
+/// an unregistration that the same transaction undoes — re-adding a hash that
+/// is still listed in the other map.
+pub fn script_reregistered(hash: ScriptHash, self: Transaction) -> Bool {
+  list.any(self.certificates, fn(c) { registers(c, hash) }) && no_dangling_unregistration(
+    self.certificates,
+    fn(h) { h == hash },
+  )
 }
 
 /// A single pass over the certificates: every `UnregisterCredential` of a
-/// listed script must be followed by a re-registration of it. A later
+/// script for which `listed` holds must be followed by a re-registration of
+/// it. A later
 /// unregistration is checked in turn when the pass reaches it, so the last
 /// certificate touching each listed script is a registration. Certificates for
 /// unlisted credentials, or other kinds, only cost the walk itself.
 fn no_dangling_unregistration(
   certificates: List<Certificate>,
-  scripts: Pairs<ScriptHash, Data>,
+  listed: fn(ScriptHash) -> Bool,
 ) -> Bool {
   when certificates is {
     [] -> True
     [certificate, ..rest] -> {
       let ok = when certificate is {
         UnregisterCredential { credential: Script(hash), .. } ->
-          !pairs.has_key(scripts, hash) || list.any(
-            rest,
-            fn(later) { registers(later, hash) },
-          )
+          !listed(hash) || list.any(rest, fn(later) { registers(later, hash) })
         _ -> True
       }
-      ok && no_dangling_unregistration(rest, scripts)
+      ok && no_dangling_unregistration(rest, listed)
     }
   }
 }

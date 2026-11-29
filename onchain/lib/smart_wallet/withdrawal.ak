@@ -10,8 +10,9 @@
 //// the size nor the semantics of its `Data`. It should validate its initial
 //// `Data` in `publish`, verify its own input→output transition in `withdraw`
 //// when stateful, keep its `Data` small (it is copied into every wallet UTxO),
-//// rely on its own entry only, and accept `UnregisterCredential` when leaving —
-//// a script that refuses to unregister blocks `Close` and removal.
+//// rely on its own entry only, and accept `UnregisterCredential` when leaving
+//// (or when the same transaction re-registers it) — a script that refuses to
+//// unregister blocks `Close` and removal.
 
 use aiken/collection/list
 use aiken/collection/pairs
@@ -20,6 +21,7 @@ use cardano/address.{Credential, Script}
 use cardano/assets.{AssetName, has_nft}
 use cardano/certificate.{Certificate, RegisterCredential, UnregisterCredential}
 use cardano/transaction.{InlineDatum, Output, Transaction}
+use smart_wallet/checks
 use smart_wallet/types.{WalletDatum}
 
 /// The `Data` the NFT-bearing wallet output datum associates with `own_hash` in
@@ -313,9 +315,12 @@ fn role_stateless_unchanged(
 
 /// The shared `publish` handler of the reference spender/depositor scripts.
 /// On `RegisterCredential` the script's own `Data` is validated by
-/// `register_check`; on `UnregisterCredential` (the script leaving the wallet)
-/// removal is only accepted as part of the script's own deregistration, so it
-/// cannot be unregistered out of band (which would brick the wallet).
+/// `register_check`. On `UnregisterCredential`, removal is accepted when the
+/// script is leaving the wallet, or when the same transaction re-registers it
+/// (re-adding a hash still listed in the other map, whose credential is still
+/// registered). Either way a wallet input must be present (`role_removed`
+/// requires it), so the script cannot be unregistered out of band, and it can
+/// never end the transaction unregistered while still listed.
 pub fn reference_publish(
   certificate: Certificate,
   self: Transaction,
@@ -328,7 +333,10 @@ pub fn reference_publish(
     RegisterCredential { credential: Script(own_hash), .. } ->
       register_check(role_data(role, self, wallet, wallet_token_name, own_hash))
     UnregisterCredential { credential: Script(own_hash), .. } ->
-      role_removed(role, self, wallet, wallet_token_name, own_hash)
+      role_removed(role, self, wallet, wallet_token_name, own_hash) || checks.script_reregistered(
+        own_hash,
+        self,
+      )
     _ -> fail
   }
 }

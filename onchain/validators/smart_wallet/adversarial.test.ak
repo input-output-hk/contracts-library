@@ -925,3 +925,81 @@ test control_fee_cap_swapped_in_one_update() {
   }
   core_spend(old, UpdatePermissions { out_ix: 0 }, tx)
 }
+
+// ------------------ 9. re-adding a hash that is still in the other map
+//
+// A hash kept in one map stays registered, so adding it back to the other map
+// cannot register it again on its own: the ledger rejects a duplicate
+// registration. The transaction must unregister and re-register it, and the
+// re-registration's `publish` validates the new entry's `Data`. The reference
+// `publish` handlers therefore accept an unregistration that the same
+// transaction undoes, and still reject one that leaves a listed script
+// unregistered or that happens outside a wallet transaction.
+
+fn adal_publish(certificate: Certificate, tx: Transaction) -> Bool {
+  asset_deposit_allow_list.asset_deposit_allow_list.publish(
+    Script(wallet_hash),
+    wallet_token,
+    [],
+    0,
+    certificate,
+    tx,
+  )
+}
+
+/// An update re-adding `hash` (already listed per `old`) to reach `new`, by
+/// unregistering and re-registering it.
+fn readd_tx(hash: ScriptHash, old: WalletDatum, new: WalletDatum) -> Transaction {
+  let unreg = unregister(hash)
+  let reg = register(hash)
+  Transaction {
+    ..update_tx(old, new, [unreg, reg]),
+    redeemers: [
+      Pair(Publish { at: 0, certificate: unreg }, unit()),
+      Pair(Publish { at: 1, certificate: reg }, unit()),
+    ],
+  }
+}
+
+test update_readds_shared_hash_to_spenders() {
+  let old = WalletDatum { spenders: [], depositors: [Pair(sl, unit())] }
+  let new = WalletDatum {
+    spenders: [Pair(sl, unit())],
+    depositors: [Pair(sl, unit())],
+  }
+  let tx = readd_tx(sl, old, new)
+  and {
+    core_spend(old, UpdatePermissions { out_ix: 0 }, tx),
+    sl_publish(unregister(sl), tx),
+    sl_publish(register(sl), tx),
+  }
+}
+
+test update_readds_shared_hash_to_depositors() {
+  let old = WalletDatum { spenders: [Pair(adal, unit())], depositors: [] }
+  let new = WalletDatum {
+    spenders: [Pair(adal, unit())],
+    depositors: [Pair(adal, unit())],
+  }
+  let tx = readd_tx(adal, old, new)
+  and {
+    core_spend(old, UpdatePermissions { out_ix: 0 }, tx),
+    adal_publish(unregister(adal), tx),
+    adal_publish(register(adal), tx),
+  }
+}
+
+// Controls: a listed script left unregistered is still refused, and so is an
+// unregister-and-re-register outside a wallet transaction.
+test publish_rejects_unregistering_listed_script() fail {
+  let datum = WalletDatum { spenders: [Pair(sl, unit())], depositors: [] }
+  sl_publish(unregister(sl), update_tx(datum, datum, [unregister(sl)]))
+}
+
+test publish_rejects_out_of_band_unregister_reregister() fail {
+  let tx = Transaction {
+    ..placeholder,
+    certificates: [unregister(sl), register(sl)],
+  }
+  sl_publish(unregister(sl), tx)
+}

@@ -9,7 +9,7 @@ use cardano/transaction.{
   DatumHash, InlineDatum, NoDatum, Output, Publish, Transaction, placeholder,
 }
 use smart_wallet/checks.{
-  keys_unique, members_signed, validate_spend_continuation,
+  keys_unique, members_signed, script_reregistered, validate_spend_continuation,
   withdrawals_added_published, withdrawals_invoked, withdrawals_kept_unchanged,
   withdrawals_published, withdrawals_removed_unregistered,
   withdrawals_stay_registered,
@@ -517,6 +517,55 @@ test stay_registered_ignores_other_credentials() {
           credential: Script(a),
           delegate: DelegateBlockProduction { stake_pool: c },
         },
+      ],
+    ),
+  )
+}
+
+// ------------------------------------------------------ script_reregistered
+
+test reregistered_rejects_no_certificates() {
+  !script_reregistered(a, certs_tx([]))
+}
+
+test reregistered_accepts_unregister_then_register() {
+  script_reregistered(
+    a,
+    certs_tx(
+      [
+        UnregisterCredential { credential: Script(a), refund: Never },
+        RegisterCredential { credential: Script(a), deposit: Never },
+      ],
+    ),
+  )
+}
+
+test reregistered_rejects_register_then_unregister() {
+  !script_reregistered(
+    a,
+    certs_tx(
+      [
+        RegisterCredential { credential: Script(a), deposit: Never },
+        UnregisterCredential { credential: Script(a), refund: Never },
+      ],
+    ),
+  )
+}
+
+test reregistered_rejects_unregister_only() {
+  !script_reregistered(
+    a,
+    certs_tx([UnregisterCredential { credential: Script(a), refund: Never }]),
+  )
+}
+
+test reregistered_ignores_other_credentials() {
+  !script_reregistered(
+    a,
+    certs_tx(
+      [
+        UnregisterCredential { credential: Script(a), refund: Never },
+        RegisterCredential { credential: Script(b), deposit: Never },
       ],
     ),
   )

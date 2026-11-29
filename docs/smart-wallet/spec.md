@@ -242,8 +242,11 @@ map; it participates through two script purposes:
   `UnregisterCredential`, the handler accepts the removal only if the script is
   actually **leaving** the wallet (listed in the NFT-bearing wallet *input* datum,
   absent from the NFT-bearing *output* datum, or no NFT-bearing output at all on
-  `Close`); this prevents unregistering a script out of band, which would brick
-  any wallet still delegating to it. For additions, the wallet requires the
+  `Close`), or if the same transaction registers it again and leaves it
+  registered (re-adding a hash still listed in the other map, whose credential
+  is still registered, so the ledger needs it unregistered first). Both cases
+  require the wallet input, so a script cannot be unregistered out of band,
+  which would brick any wallet still delegating to it. For additions, the wallet requires the
   matching `Publish` redeemer (the CIP-69 script witness), so a bare
   registration certificate — including a legacy registration that needs no
   witness — does not satisfy publication.
