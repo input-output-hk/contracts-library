@@ -32,7 +32,7 @@ A few conventions make the cards easier to read:
 
 The **admin** mints, rewrites config and closes; the settings
 `members`/`threshold` sign a spend; the `spenders` and `depositors` maps run on
-every spend and deposit. The admin is a key or a script — see <a href={docUrl("smart-wallet/spec.md")}>spec §3</a>. A script admin is invoked as a withdraw-0, and the delegated scripts are arbitrary withdraw-0 staking scripts.
+every spend and deposit. The admin is a key or a script (see <a href={docUrl("smart-wallet/spec.md")}>spec §3</a>. A script admin is invoked as a withdraw-0, and the delegated scripts are arbitrary withdraw-0 staking scripts.
 
 ## Mint
 
@@ -76,9 +76,9 @@ delegated script. There is no continuation.
 The `spenders` and `depositors` maps are the extension point. Each key is a
 withdraw-0 staking script; its value is that script's own `Data`:
 
-- **spenders** run on every `Spend` — spending limits, time windows, recipient
+- **spenders** run on every `Spend`: spending limits, time windows, recipient
   allow/deny lists, oracle checks.
-- **depositors** run on every `Deposit` — asset allow/deny lists, source-address
+- **depositors** run on every `Deposit`: asset allow/deny lists, source-address
   checks, deposit counters.
 
 A delegated script participates through two handlers: `publish` validates its

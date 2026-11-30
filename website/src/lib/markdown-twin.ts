@@ -5,7 +5,7 @@
  * each page at the same URL with `.md` appended, so agents can fetch text
  * instead of parsing HTML. These files are the raw canonical documents with two
  * differences: their relative links are resolved to site or GitHub URLs, and
- * nothing else is touched — the H1 stays, unlike the HTML render where
+ * nothing else is touched: the H1 stays, unlike the HTML render where
  * Starlight supplies the title.
  */
 
@@ -16,7 +16,7 @@ import { type DocRef, docRouteMap, REPO_BRANCH, REPO_URL } from "./manifest";
 import { resolveRepoLink } from "./remark-rewrite-links";
 import { repoRoot } from "./repo";
 
-/** `](target)` or `](target "title")` — the two inline link shapes in `docs/`. */
+/** `](target)` or `](target "title")`, the two inline link shapes in `docs/`. */
 const INLINE_LINK = /\]\(([^)\s]+)((?:\s+"[^"]*")?)\)/g;
 
 /** A line that opens or closes a fenced code block. */

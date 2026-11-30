@@ -49,5 +49,5 @@
       }
     }
   ],
-  "notes": "• The owner writes commit Some(pay) — or None to revoke — on a self-transfer: same stake in and out, step name, start and cnt_policy preserved.\n• Only the owner can authorise it, so the commitment is authentic.\n• commit is cleared automatically when the owner changes, so the issuer can never pay a previous owner. The owner keeps the self-service path."
+  "notes": "• The owner writes commit Some(pay) (or None to revoke) on a self-transfer: same stake in and out, step name, start and cnt_policy preserved.\n• Only the owner can authorise it, so the commitment is authentic.\n• commit is cleared automatically when the owner changes, so the issuer can never pay a previous owner. The owner keeps the self-service path."
 }

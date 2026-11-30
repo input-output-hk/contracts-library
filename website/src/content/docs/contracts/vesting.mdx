@@ -15,7 +15,7 @@ import { docUrl } from "../../../lib/manifest";
 stays locked under the same terms. The schedule is fixed at lock time and never
 changes.
 
-After `recovery_time` — always strictly after vesting ends — the **locker** can
+After `recovery_time`, which is always strictly after vesting ends, the **locker** can
 recover whatever the beneficiary left unclaimed. Before that, the locker has no
 power over the bundle.
 
@@ -39,8 +39,8 @@ strictly after `end_time`, so cancel can never reach unvested funds.
 
 - Token grants, team allocations, and investor vesting with a fixed schedule.
 - Any bundle of ada or native tokens that should unlock linearly over time.
-- Cases where a key, multisig, DAO or smart wallet should hold either role —
-  both `beneficiary` and `locker` are pluggable credentials.
+- Cases where a key, multisig, DAO or smart wallet should hold either role.
+  Both `beneficiary` and `locker` are pluggable credentials.
 
 **When not to:** if you need a cliff, a revocable schedule, or a custom unlock
 curve, this linear, immutable contract is not the right shape.

@@ -31,7 +31,7 @@
         }
       ],
       "mint": [{ "token": "walletNFT", "amount": "1" }],
-      "certificates": ["RegisterCredential — each seeded script"],
+      "certificates": ["RegisterCredential (each seeded script)"],
       "signatures": ["admin"]
     },
     {
@@ -137,8 +137,8 @@
         }
       ],
       "certificates": [
-        "RegisterCredential — each added script",
-        "UnregisterCredential — each removed script"
+        "RegisterCredential (each added script)",
+        "UnregisterCredential (each removed script)"
       ],
       "signatures": ["admin"]
     },
@@ -154,7 +154,7 @@
         }
       ],
       "mint": [{ "token": "walletNFT", "amount": "-1" }],
-      "certificates": ["UnregisterCredential — each script"],
+      "certificates": ["UnregisterCredential (each script)"],
       "outputs": [
         {
           "name": "Payout",

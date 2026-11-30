@@ -31,8 +31,8 @@
     }
   ],
   "certificates": [
-    "RegisterCredential — each added script",
-    "UnregisterCredential — each removed script"
+    "RegisterCredential (each added script)",
+    "UnregisterCredential (each removed script)"
   ],
   "signatures": ["admin"],
   "notes": "• Non-ADA assets are preserved exactly; lovelace may only increase (explicit top-up).\n• Added scripts are registered with their Publish redeemer; removed scripts are unregistered; kept scripts keep byte-identical Data.\n• The config is per-UTxO; other wallet UTxOs are unaffected."

@@ -16,8 +16,8 @@ specification is linked below, and the usage guide is rendered here in full.
 A linear vesting instance locks a bundle of ada or native tokens for one
 **beneficiary** and releases it continuously between `start_time` and
 `end_time`. The beneficiary can claim whatever has vested at any point; the rest
-stays locked under the same terms. After `recovery_time` — strictly after
-vesting ends — the **locker** can recover whatever was left unclaimed.
+stays locked under the same terms. After `recovery_time`, which is strictly after
+vesting ends, the **locker** can recover whatever was left unclaimed.
 
 The schedule is fixed at lock time and the datum is immutable, so a claim never
 rewrites the terms. The amount that has vested is a pure function of the
@@ -68,7 +68,7 @@ withdrawal.
 
 | Action     | Redeemer | Effect                                                                                                                                |
 | ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| **Lock**   | —        | Sends the bundle to the script with an inline datum. No script runs.                                                                  |
+| **Lock**   | None     | Sends the bundle to the script with an inline datum. No script runs.                                                                  |
 | **Claim**  | `Claim`  | Withdraws the vested portion. A partial claim leaves a continuation with the same datum; a full claim at `end_time` takes everything. |
 | **Cancel** | `Cancel` | After `recovery_time`, the locker takes the remaining bundle. No continuation.                                                        |
 

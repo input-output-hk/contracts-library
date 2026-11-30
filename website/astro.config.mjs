@@ -27,7 +27,7 @@ export default defineConfig({
     starlight({
       title: "ContractsLibrary",
       description:
-        "Standardized, reusable smart contracts for Cardano — on-chain, off-chain, and formally specified.",
+        "Standardized, reusable smart contracts for Cardano: on-chain, off-chain, and formally specified.",
       customCss: [
         "@fontsource-variable/inter",
         "@fontsource-variable/roboto-mono",

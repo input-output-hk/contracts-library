@@ -24,11 +24,11 @@ A few conventions make the cards easier to read:
   every field blank because it must reproduce the datum byte-for-byte.
 - **Validity ranges are symbolic**: `now`, `recovery + 1`.
 - **Fee and collateral UTxOs are not drawn.** The validator asserts nothing
-  about them — only about its own input, the continuing outputs, the validity
+  about them, only about its own input, the continuing outputs, the validity
   range and the authorization.
 
 `beneficiary` claims the vested portion; `locker` locks the bundle and cancels
-the remainder. Both are pluggable credentials — see <a href={docUrl("vesting/spec.md")}>spec §2</a>. Keys are shown in the cards; a script beneficiary or locker produces the same shape with a `withdrawals` entry.
+the remainder. Both are pluggable credentials (see <a href={docUrl("vesting/spec.md")}>spec §2</a>. Keys are shown in the cards; a script beneficiary or locker produces the same shape with a `withdrawals` entry.
 
 ## Lock
 

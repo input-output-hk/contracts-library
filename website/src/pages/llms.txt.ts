@@ -1,5 +1,5 @@
 /**
- * `/llms.txt` — an index of this site for agents.
+ * `/llms.txt`: an index of this site for agents.
  *
  * The format is defined at https://llmstxt.org: an H1, a blockquote summary,
  * optional prose, then H2 sections that are lists of `[name](url): note` links.
@@ -131,7 +131,7 @@ export const GET: APIRoute = async () => {
     for (const doc of contract.docs) {
       lines.push(
         link(
-          `${contract.name} — ${doc.title}`,
+          `${contract.name}: ${doc.title}`,
           docUrl(doc.file),
           contractNote(contract, doc.slug, doc.summary ?? contract.summary),
         ),

@@ -5,7 +5,7 @@ import { renderMarkdownTwin } from "../../lib/markdown-twin";
 
 export const prerender = true;
 
-/** `/project/<doc>.md` — see `src/lib/markdown-twin.ts`. */
+/** `/project/<doc>.md`; see `src/lib/markdown-twin.ts`. */
 export const getStaticPaths: GetStaticPaths = () =>
   projectDocs.map((doc) => ({
     params: { doc: doc.slug },

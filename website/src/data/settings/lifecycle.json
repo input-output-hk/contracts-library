@@ -119,5 +119,5 @@
       "signatures": ["applier"]
     }
   ],
-  "notes": "Close works from any state — it does not read the datum. Proposing again supersedes the pending proposal and resets the deadline."
+  "notes": "Close works from any state; it does not read the datum. Proposing again supersedes the pending proposal and resets the deadline."
 }

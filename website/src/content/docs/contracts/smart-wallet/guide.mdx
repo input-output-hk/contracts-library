@@ -17,9 +17,9 @@ A smart wallet holds funds on-chain behind a configurable set of restrictions.
 It is a single UTxO identified by a one-shot **wallet NFT**. Two kinds of
 restriction sit alongside a base M-of-N signature floor:
 
-- **spenders** run on every `Spend` — spending limits, time windows,
+- **spenders** run on every `Spend`: spending limits, time windows,
   recipient lists, oracle checks;
-- **depositors** run on every `Deposit` — asset allow/deny lists, source
+- **depositors** run on every `Deposit`: asset allow/deny lists, source
   checks, deposit counters.
 
 The M-of-N members and threshold come from a Settings UTxO, so they can change

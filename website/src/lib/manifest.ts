@@ -7,7 +7,7 @@
  * documents on GitHub; it does not render them itself.
  *
  * Keeping the mapping here means a new contract needs an entry here plus a
- * directory in `docs/` — no prose duplication, no drift.
+ * directory in `docs/`: no prose duplication, no drift.
  */
 
 export const REPO_URL = "https://github.com/input-output-hk/contracts-library";

@@ -17,7 +17,7 @@
     }
   ],
   "mint": [{ "token": "walletNFT", "amount": "-1" }],
-  "certificates": ["UnregisterCredential — each script"],
+  "certificates": ["UnregisterCredential (each script)"],
   "outputs": [
     {
       "name": "Payout",

@@ -1,6 +1,6 @@
 ---
 title: DAO
-description: Token-weighted governance for a protocol and its treasury — stake, propose, vote, and execute.
+description: "Token-weighted governance for a protocol and its treasury: stake, propose, vote, and execute."
 tableOfContents: false
 ---
 
@@ -11,7 +11,7 @@ import { docUrl } from "../../../lib/manifest";
 
 **DAO** is token-weighted governance for a protocol and its treasury. Token
 holders stake a governance token into positions, propose actions, vote with
-weight proportional to their stake, and — once thresholds are met — the winning
+weight proportional to their stake, and, once thresholds are met, the winning
 option runs as an **effect** script.
 
 Three cooperating validators guard the state:
@@ -55,7 +55,7 @@ full.
 - Decisions that need a draft phase, a review window, and a tally that anyone
   can verify.
 - Cases where keys, multisigs, DAOs or smart wallets should hold the owner,
-  delegatee or settings role — all are pluggable credentials.
+  delegatee or settings role. All are pluggable credentials.
 
 **When not to:** if a single key should decide, or if the decision must execute
 instantly, the multi-stage lifecycle is working against you.
