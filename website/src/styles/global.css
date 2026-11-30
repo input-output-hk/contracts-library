@@ -3,14 +3,27 @@
 /* https://tailwindcss.com/docs/dark-mode#using-a-data-attribute */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* Palette shared with alwaystrue.io. */
 @theme {
   --font-sans:
     "Inter Variable", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
     "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   --font-mono: "Roboto Mono Variable", ui-monospace, monospace;
 
-  --color-primary: #f41f95;
-  --color-secondary: #3be0fe;
+  --color-ink: #111d25;
+  --color-ink-raised: #17242d;
+  --color-ink-hover: #1c2b35;
+  --color-line: #253742;
+  --color-line-bright: #344a57;
+  --color-bone: #e9e7e0;
+  --color-muted: #949da1;
+  --color-brand: #9af47b;
+  --color-teal: #64b6ac;
+  --color-sky: #7fa8ee;
+  --color-rose: #eb6f92;
+
+  --color-primary: var(--color-brand);
+  --color-secondary: var(--color-teal);
 }
 
 :root {
@@ -20,18 +33,46 @@
   --sl-font-mono: "Roboto Mono Variable", ui-monospace, monospace;
 
   /* Colors */
-  --sl-color-bg-sidebar: #0c0505;
-  --sl-color-bg-nav: #0c0505;
-  --sl-color-bg: #0c0505;
-  --sl-color-bg-inline-code: rgba(255, 255, 255, 0.05);
-  --sl-color-bg-accent: rgba(255, 255, 255, 0.05);
+  --sl-color-white: var(--color-bone);
+  --sl-color-gray-1: #dcdcd6;
+  --sl-color-gray-2: #c3c7c4;
+  --sl-color-gray-3: var(--color-muted);
+  --sl-color-gray-4: #64737a;
+  --sl-color-gray-5: var(--color-line-bright);
+  --sl-color-gray-6: var(--color-line);
+  --sl-color-gray-7: var(--color-ink-raised);
+  --sl-color-black: var(--color-ink);
 
-  --sl-color-text-accent: var(--color-primary);
+  --sl-color-accent-low: #1f3a22;
+  --sl-color-accent: var(--color-brand);
+  --sl-color-accent-high: #c9fab6;
+  --sl-color-text-accent: var(--color-brand);
+  --sl-color-text-invert: var(--color-ink);
+
+  /* Notes (asides) use Starlight's blue; keep them in the teal family. */
+  --sl-color-blue-low: #15302f;
+  --sl-color-blue: var(--color-teal);
+  --sl-color-blue-high: #bfe6e0;
+
+  --sl-color-bg-sidebar: var(--color-ink);
+  --sl-color-bg-nav: var(--color-ink);
+  --sl-color-bg: var(--color-ink);
+  --sl-color-bg-inline-code: rgb(255 255 255 / 6%);
+  --sl-color-bg-accent: rgb(255 255 255 / 5%);
+  --sl-color-hairline: var(--color-line);
+  --sl-color-hairline-light: var(--color-line-bright);
+
+  /* Diagrams and code sit on a canvas darker than the page, so they read as
+     figures rather than as part of the text. */
+  --diagram-canvas: #0b141a;
+  --diagram-card: var(--color-ink-raised);
+  --diagram-grid: rgb(100 182 172 / 7%);
 
   /* Header */
   --sl-nav-height: 3.5rem;
 
-  /* Content pane */
+  /* Content pane: prose, code and diagrams share one width. */
+  --sl-content-width: 68rem;
   --sl-content-pad-x: 1rem;
   --sl-content-pad-y: 2rem;
 }
@@ -40,6 +81,10 @@
   :root {
     --sl-nav-height: 6.25rem;
   }
+}
+
+::selection {
+  background: rgb(154 244 123 / 25%);
 }
 
 /* Header */
@@ -57,7 +102,9 @@ div.sidebar-content {
 }
 
 .sidebar-pane ul.top-level {
-  @apply bg-white/5 px-4 py-6;
+  background: var(--color-ink-raised);
+  border: 1px solid var(--color-line);
+  @apply px-4 py-6;
 }
 
 .sidebar-pane summary:has(+ ul > li > a[aria-current="page"]) {
@@ -65,7 +112,8 @@ div.sidebar-content {
 }
 
 .sidebar-pane ul > li > a {
-  @apply text-white px-3 py-2;
+  @apply px-3 py-2;
+  color: var(--sl-color-white);
 }
 
 .sidebar-pane a[aria-current="page"],
@@ -81,7 +129,17 @@ div.sidebar-content {
 
 /* Markdown */
 .sl-markdown-content a:not(:where(.not-content *)) {
-  @apply text-white;
+  color: var(--sl-color-white);
+  text-decoration: underline 1px var(--color-teal);
+  text-underline-offset: 0.2em;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)):hover {
+  color: var(--color-primary);
+}
+
+.sl-markdown-content .starlight-aside a {
+  text-decoration-color: currentColor;
 }
 
 /* Justify prose; leave code, tables, cards and diagrams left-aligned. */
@@ -90,14 +148,18 @@ div.sidebar-content {
   hyphens: auto;
 }
 
-.sl-markdown-content :where(.card, .contract-card, .not-content) :where(p, li) {
+.sl-markdown-content
+  :where(.card, .contract-card, .not-content, .mermaid)
+  :where(p, li) {
   text-align: start;
   hyphens: manual;
 }
 
 /* Search */
 .search-box button {
-  @apply rounded-full bg-white/2 text-white/50;
+  @apply rounded-full text-white/50;
+  background: var(--color-ink-raised);
+  border-color: var(--color-line);
   max-width: 500px;
 }
 
@@ -145,6 +207,13 @@ div.sidebar-content {
   hyphens: auto;
 }
 
+/* Primary actions: the brand green carries dark text, as on alwaystrue.io. */
+.sl-link-button.primary {
+  background: var(--color-brand);
+  border-color: var(--color-brand);
+  color: var(--color-ink);
+}
+
 /* Starlight's card grid: let cards flow to as many columns as fit. */
 .card-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
@@ -162,9 +231,81 @@ div.sidebar-content {
   @apply list-disc ml-5;
 }
 
-figure > pre {
-  white-space: break-spaces;
-  word-break: break-word;
+/* ---------------------------------------------------------------------------
+   Tabs generated from `<!-- tab: ... -->` markers (src/lib/remark-tabs.ts)
+--------------------------------------------------------------------------- */
+.doc-tabs-list {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--color-line);
+  margin-top: 2.5rem;
+  overflow-x: auto;
+}
+
+.doc-tabs-list [role="tab"] {
+  padding: 0.6rem 1.1rem;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--color-muted);
+  font: 600 var(--sl-text-sm) / 1 var(--sl-font-mono);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.doc-tabs-list [role="tab"]:hover {
+  color: var(--sl-color-white);
+}
+
+.doc-tabs-list [role="tab"][aria-selected="true"] {
+  color: var(--color-brand);
+  border-bottom-color: var(--color-brand);
+}
+
+.doc-tabs-list [role="tab"]:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: -2px;
+}
+
+.doc-tabs > [role="tabpanel"] > :first-child {
+  margin-top: 1.5rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Diagram canvas, shared by transaction diagrams and Mermaid
+--------------------------------------------------------------------------- */
+.tx-frame,
+.tx-frame-wide,
+.sl-markdown-content pre.mermaid {
+  background-color: var(--diagram-canvas);
+  background-image:
+    linear-gradient(var(--diagram-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--diagram-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+  border: 1px solid var(--color-line);
+  border-radius: 0.5rem;
+}
+
+/* Mermaid source is hidden until it has been replaced by an SVG. */
+.sl-markdown-content pre.mermaid {
+  display: flex;
+  justify-content: safe center;
+  padding: 1.5rem 1rem;
+  overflow-x: auto;
+  color: transparent;
+  font-size: 0;
+  min-height: 6rem;
+}
+
+.sl-markdown-content pre.mermaid svg {
+  flex: none;
+  max-width: none;
+}
+
+.sl-markdown-content pre.mermaid[data-processed] {
+  color: inherit;
+  font-size: inherit;
 }
 
 /* ---------------------------------------------------------------------------
@@ -172,21 +313,21 @@ figure > pre {
    The diagram ships a light theme; these tokens map it onto the site palette.
 --------------------------------------------------------------------------- */
 .tx-theme {
-  --tx-diagram-surface: #141213;
-  --tx-diagram-surface-sunken: #0c0505;
-  --tx-diagram-fg-1: rgb(255 255 255 / 95%);
-  --tx-diagram-fg-2: rgb(255 255 255 / 80%);
-  --tx-diagram-fg-3: rgb(255 255 255 / 65%);
-  --tx-diagram-fg-4: rgb(255 255 255 / 58%);
-  --tx-diagram-fg-5: rgb(255 255 255 / 45%);
-  --tx-diagram-primary: #f41f95;
-  --tx-diagram-primary-bright: #f87171;
-  --tx-diagram-primary-deep: #ff7fc6;
-  --tx-diagram-accent: #3be0fe;
-  --tx-diagram-accent-soft: #83d9ff;
-  --tx-diagram-success: #a5d6a7;
-  --tx-diagram-stroke: rgb(255 255 255 / 16%);
-  --tx-diagram-stroke-soft: rgb(255 255 255 / 10%);
+  --tx-diagram-surface: var(--color-ink-hover);
+  --tx-diagram-surface-sunken: var(--color-ink-raised);
+  --tx-diagram-fg-1: var(--color-bone);
+  --tx-diagram-fg-2: rgb(233 231 224 / 82%);
+  --tx-diagram-fg-3: rgb(233 231 224 / 66%);
+  --tx-diagram-fg-4: var(--color-muted);
+  --tx-diagram-fg-5: rgb(148 157 161 / 80%);
+  --tx-diagram-primary: var(--color-brand);
+  --tx-diagram-primary-bright: var(--color-rose);
+  --tx-diagram-primary-deep: #c9fab6;
+  --tx-diagram-accent: var(--color-teal);
+  --tx-diagram-accent-soft: var(--color-sky);
+  --tx-diagram-success: var(--color-brand);
+  --tx-diagram-stroke: var(--color-line-bright);
+  --tx-diagram-stroke-soft: var(--color-line);
   --tx-diagram-font-sans:
     "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --tx-diagram-font-mono: "Roboto Mono Variable", ui-monospace, monospace;
@@ -194,20 +335,13 @@ figure > pre {
   --tx-diagram-radius-md: 10px;
 }
 
-/* Break out of the prose column so a horizontal diagram has room. */
-.tx-frame {
+/* Diagrams take the content width, like the prose around them. A chain wider
+   than that scrolls inside its own frame. */
+.tx-frame,
+.tx-frame-wide {
   width: 100%;
   margin: 1.5rem 0;
-}
-
-@media (min-width: 50rem) {
-  .tx-frame {
-    width: min(68rem, calc(100vw - var(--sl-sidebar-width, 18.75rem) - 4rem));
-  }
-
-  .tx-frame-wide {
-    width: min(84rem, calc(100vw - var(--sl-sidebar-width, 18.75rem) - 2rem));
-  }
+  padding: 1.25rem;
 }
 
 /* Chrome paints the native <summary> marker and ignores attempts to hide it via
@@ -229,7 +363,7 @@ figure > pre {
 }
 
 .tx-caption {
-  margin-top: 0.5rem;
+  margin-top: 0.75rem;
   font-size: var(--sl-text-sm);
   color: var(--sl-color-gray-3);
 }

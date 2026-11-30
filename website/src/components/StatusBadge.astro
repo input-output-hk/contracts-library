@@ -54,8 +54,8 @@ const tone: Record<ContractStatus, string> = {
   }
 
   .success {
-    color: #7ee787;
-    background: rgba(126, 231, 135, 0.1);
-    border-color: rgba(126, 231, 135, 0.3);
+    color: var(--color-brand);
+    background: color-mix(in oklab, var(--color-brand) 10%, transparent);
+    border-color: color-mix(in oklab, var(--color-brand) 30%, transparent);
   }
 </style>

@@ -138,6 +138,19 @@ export default defineConfig({
       expressiveCode: {
         themes: ["starlight-dark"],
         useStarlightDarkModeSwitch: false,
+        // One source line per rendered line; long lines scroll horizontally.
+        defaultProps: { wrap: false },
+        styleOverrides: {
+          borderColor: "var(--color-line)",
+          codeBackground: "var(--diagram-canvas)",
+          frames: {
+            editorActiveTabBackground: "var(--diagram-canvas)",
+            terminalBackground: "var(--diagram-canvas)",
+            terminalTitlebarBackground: "var(--color-ink-raised)",
+            editorTabBarBackground: "var(--color-ink-raised)",
+            frameBoxShadowCssValue: "none",
+          },
+        },
         shiki: {
           // Vendored so Aiken samples in the specs are highlighted. Shiki looks
           // languages up by `name`, and the upstream grammar capitalises it.
