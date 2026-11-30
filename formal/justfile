@@ -41,11 +41,11 @@ build:
 # cache of any Lean module that reads it so `verify` re-checks it. New
 # validators are picked up by the loops automatically.
 
-# Prepare the pinned validators for the current and archived vesting proofs.
+# Prepare the pinned validator for the linear vesting proofs.
 vesting-snapshot:
     python3 scripts/prepare-vesting-snapshot.py
 
-# Encode the other compiled scripts and keep both vesting fixtures pinned.
+# Encode the other compiled scripts and use the pinned vesting fixture.
 flats: build vesting-snapshot
     #!/usr/bin/env bash
     set -euo pipefail
