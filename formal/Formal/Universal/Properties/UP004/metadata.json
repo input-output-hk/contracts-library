@@ -28,7 +28,7 @@
       "Model-valid rejection existence does not establish full ledger reachability, deployment exposure, arbitrary transaction coverage, or general validator safety. It does not show that every invalid transaction rejects or that authorization is correct.",
       "The check adds no requirement that every output contain at least 1 ADA and does not print a rejected transaction witness.",
       "Explicit rejection requires an error or a non-unit halt within the CEK bound. Fuel exhaustion does not count as rejection. The bound is not a ledger CPU or memory budget.",
-      "A FAIL means the rejection-existence obligation failed within the selected model and bound; it does not establish that the program accepts every context. A timeout or solver error leaves the result unresolved.",
+      "A solver-confirmed FAIL calls for review of the selected model: no model-valid example explicitly rejects within its execution bound. A timeout or solver error leaves the result unresolved.",
       "Successful generated Blaster checks retain the blasterProven SMT trust assumption. This metadata records the property definition and does not assert a target-specific proof result.",
       "The broader checkpoint 2 and workflow work in issues #25 and #96 remains open."
     ]

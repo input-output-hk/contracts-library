@@ -57,6 +57,11 @@ constructor redeemer. The datum key, signer, and recipient vary independently.
 
 A PASS means the program rejects some context in the selected family with an error or a non-unit halt. Fuel exhaustion cannot supply that witness. A program may reject solely because of the number of inputs. The witness therefore need not exercise authorization.
 
+A solver-confirmed FAIL calls for review of that transaction family. On the
+`missing_signature` fixture, the one-input check failed and the wider check passed.
+The extra input activates the validator’s input-count rejection. A timeout leaves
+the question unresolved. [Family equivalence](Tests/Families.lean)
+
 Each check requires `validScriptContext` and uses the same example for validity
 and rejection. Blaster's SMT trust assumption and the selected transaction shape
 limit its conclusion. Ledger reachability, a minimum of 1 ADA per output, and a

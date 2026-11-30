@@ -1,6 +1,7 @@
 import Formal.Universal.Properties.Tests.Existence
 import Formal.Universal.Properties.UP004.Run
 import Formal.Universal.Properties.UP004.Tests.Parity
+import Formal.Universal.Properties.UP004.Tests.Families
 import Formal.Universal.Workflow.Declarative.Catalogue
 import Formal.Universal.Workflow.Input
 import Formal.Universal.Workflow.Tests.Support
