@@ -1,0 +1,11 @@
+name = "no-witness-labs/two-actions"
+version = "0.0.0"
+compiler = "v1.1.21"
+plutus = "v3"
+license = "Apache-2.0"
+description = "Fieldless spending actions with opposite outcomes"
+
+[[dependencies]]
+name = "aiken-lang/stdlib"
+version = "v3.0.0"
+source = "github"
