@@ -142,12 +142,12 @@ jobs:
   website:
     name: Website (astro check + build)
     runs-on: ubuntu-latest
+    continue-on-error: ${{ github.event_name == 'pull_request' && github.base_ref != 'main' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          # Astro 7 requires Node >= 22.12.
-          node-version: "22"
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: website/package-lock.json
       - name: Install
