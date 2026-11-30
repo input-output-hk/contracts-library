@@ -13,6 +13,33 @@ open CardanoLedgerApi.IsData.Class (IsData)
 open CardanoLedgerApi.V3 (Credential ScriptContext TxOut validScriptContext)
 open Formal.Universal.Support.Continuations
 
+private structure Replacement where
+  beneficiary : Credential
+  locker : Credential
+  start : Int
+  finish : Int
+  recovery : Int
+
+private def encode (r : Replacement) : Data :=
+  emptyVestingDatum r.beneficiary r.locker r.start r.finish r.recovery
+
+theorem vestingStatementFor {A : Type} (valid : ScriptContext → Bool)
+    (accepts rejects : ScriptContext → Prop) (context : A → ScriptContext) :
+    statementFor encode valid accepts rejects context ↔ statement valid accepts rejects context := by
+  constructor
+  · exact fun h p c1 c2 s f r => h p ⟨c1, c2, s, f, r⟩
+  · rintro h p ⟨c1, c2, s, f, r⟩
+    exact h p c1 c2 s f r
+
+theorem vestingApplicabilityFor {A : Type} (valid : ScriptContext → Bool)
+    (accepts rejects : ScriptContext → Prop) (context : A → ScriptContext) :
+    applicabilityFor encode valid accepts rejects context ↔ applicability valid accepts rejects context := by
+  constructor
+  · rintro ⟨p, ⟨c1, c2, s, f, r⟩, evidence⟩
+    exact ⟨p, c1, c2, s, f, r, evidence⟩
+  · rintro ⟨p, c1, c2, s, f, r, evidence⟩
+    exact ⟨p, ⟨c1, c2, s, f, r⟩, evidence⟩
+
 theorem replacementEncoding (c1 c2 : Credential) (start finish recovery : Int) :
     IsData.toData
       ({ beneficiary := c1, locker := c2, vesting := [], start_time := start,
