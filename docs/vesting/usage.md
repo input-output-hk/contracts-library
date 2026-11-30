@@ -1,4 +1,4 @@
-# Linear Vesting — Usage Guide
+# Linear Vesting: Usage Guide
 
 How to lock, claim, and cancel a **linear vesting** instance: a UTxO that
 releases a bundle of assets to a single beneficiary between a start and end
@@ -37,13 +37,13 @@ stateDiagram-v2
     Locked --> [*]: cancel (locker, now > recovery_time)
 ```
 
-- **lock** — the locker creates the vesting UTxO with an inline `VestingDatum`
+- **lock**: the locker creates the vesting UTxO with an inline `VestingDatum`
   and the asset bundle. This is pure off-chain construction: the validator does
   not run at lock time.
-- **claim** — the beneficiary withdraws the vested portion. Before `end_time`, a
+- **claim**: the beneficiary withdraws the vested portion. Before `end_time`, a
   continuing output must keep the unvested remainder under the **same** datum;
   at or after `end_time` the whole bundle may be taken.
-- **cancel** — after `recovery_time` (strictly), the locker may recover whatever
+- **cancel**: after `recovery_time` (strictly), the locker may recover whatever
   the beneficiary left unclaimed. No continuation is created.
 
 ## Roles
@@ -119,6 +119,8 @@ validity lower bound must be **strictly after** `recovery_time`: a lower bound
 exactly at `recovery_time` is rejected, so use `recovery_time + 1` ms or later
 at the boundary (spec §4.3).
 
+<!-- tab: MeshJS -->
+
 ## Off-chain usage: MeshJS builders
 
 See the [MeshJS vesting README](../../offchain/meshjs/lib/src/vesting/README.md)
@@ -142,6 +144,8 @@ For a script `beneficiary`/`locker`, pass an `authorizer`
 (Yaci, private chains), pass `customSlotConfig` so the millisecond `now` maps to
 the right slot.
 
+<!-- tab: Tx3 -->
+
 ## Off-chain usage: Tx3
 
 The Tx3 protocol ([`offchain/tx3/vesting/main.tx3`](../../offchain/tx3/vesting/main.tx3))
@@ -158,7 +162,7 @@ await client.cancel({ vesting_ref, since_slot });                   // now > rec
 
 Bind `Locker`/`Beneficiary` to the wallets owning the datum's key credentials
 and `Vesting` to the script address. `since_slot` sets the validity lower
-bound — the on-chain `now`; compute `required_ada` from the *start time of
+bound (the on-chain `now`); compute `required_ada` from the *start time of
 that slot* with the MeshJS `vestedQuantity` helper. The Tx3 lock wrapper
 rejects invalid schedules, non-ada bundles, underfunding, and (by default)
 ada above the datum total; use the generated `client.lock` directly only if
@@ -167,6 +171,8 @@ the key-authorized, ada-only, single-input paths (see the
 [protocol README](../../offchain/tx3/vesting/README.md) for scope notes);
 script credentials, multi-asset bundles, and batched claims go through the
 MeshJS builders.
+
+<!-- /tabs -->
 
 ## Gotchas and safety notes
 
@@ -191,9 +197,9 @@ MeshJS builders.
 
 ## Where to go next
 
-- [Spec](spec.md) — behavior, invariants, threat model, must-accept/reject rules.
-- [MeshJS builders](../../offchain/meshjs/lib/src/vesting/README.md) — API and
+- [Spec](spec.md): behavior, invariants, threat model, must-accept/reject rules.
+- [MeshJS builders](../../offchain/meshjs/lib/src/vesting/README.md): API and
   worked examples.
-- [Tx3 implementation](../../offchain/tx3/vesting/README.md) — protocol,
+- [Tx3 implementation](../../offchain/tx3/vesting/README.md): protocol,
   templates, and devnet tests.
-- [Blueprint](../../onchain/plutus.json) — compiled validator and schemas.
+- [Blueprint](../../onchain/plutus.json): compiled validator and schemas.

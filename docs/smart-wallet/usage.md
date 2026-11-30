@@ -1,9 +1,9 @@
-# Smart Wallet — Usage Guide
+# Smart Wallet: Usage Guide
 
 How to deploy, operate, and consume a **smart wallet**: a single UTxO holding
 funds behind a *configurable* set of spending restrictions. The wallet is a
-multivalidator — a one-shot minting policy that creates its identifying NFT,
-plus a spending script — with a fixed **base M-of-N signature floor** and two
+multivalidator (a one-shot minting policy that creates its identifying NFT,
+plus a spending script) with a fixed **base M-of-N signature floor** and two
 lists of **delegated withdrawal scripts**: `spenders` (run on every spend) and
 `depositors` (run on every deposit, validating what may be added).
 
@@ -13,7 +13,7 @@ a script hash → that script's own `Data`: `spenders` (spend restrictions and
 mutable state) and `depositors` (deposit validation). The `admin` that creates,
 reconfigures, and closes the wallet is a **compile-time parameter**; the M-of-N
 `members`/`threshold` are read at runtime from a settings UTxO (the reference's
-config source — see
+config source; see
 [Prerequisite: a settings instance](#prerequisite-a-settings-instance)), so
 they can change without redeploying the wallet.
 
@@ -55,28 +55,28 @@ stateDiagram-v2
     Active --> [*]: close (admin)<br/>burns the NFT
 ```
 
-- **mint** — the admin spends the parameterized `seed_utxo` and mints exactly
+- **mint**: the admin spends the parameterized `seed_utxo` and mints exactly
   one wallet NFT under the script's own policy, into a fresh wallet UTxO. Every
   script in the initial `spenders` and `depositors` maps must be *registered* in
   the same transaction (see
   [withdrawal scripts](#delegated-withdrawal-scripts)).
-- **deposit** — every script in `depositors` must be invoked as a withdraw-0 and
+- **deposit**: every script in `depositors` must be invoked as a withdraw-0 and
   approve; with an empty map, deposits are open. The continuation keeps
   `spenders` and the `depositors` keys identical and its value must be a
   superset of the input's, so a deposit can never spend or reconfigure. The
   `spenders` scripts do **not** run.
-- **spend** — pays out. At least `threshold` of `members` must sign, every
+- **spend**: pays out. At least `threshold` of `members` must sign, every
   script in `spenders` must be invoked as a withdraw-0 and approve, and the
   wallet must survive: an NFT-bearing continuation with `depositors` unchanged,
   the `spenders` key set fixed, and no value gained. A partial spend keeps the
   NFT in a change output at the wallet address. Any other output at the wallet
   address without the NFT is rejected by `Spend`, because it could never be
   spent again.
-- **updatePermissions** — the admin rewrites `spenders` and/or `depositors` in
+- **updatePermissions**: the admin rewrites `spenders` and/or `depositors` in
   place: same address, every non-ADA asset exactly unchanged, inline datum with
   the new config. ADA may only increase, as an explicit top-up exception. Like
   `Spend`, no other output at the wallet address without the NFT is accepted.
-- **close** — the admin spends the wallet UTxO, releases the remaining funds,
+- **close**: the admin spends the wallet UTxO, releases the remaining funds,
   burns the NFT, and unregisters every delegated script. Closing is
   irreversible: the seed nonce is spent, so the wallet can never be relaunched
   at this script address.
@@ -94,7 +94,7 @@ stateDiagram-v2
 (invoked via a withdraw-0 reward withdrawal). A script admin must implement a
 `withdraw` handler; a multisig or DAO authorizer can fill the role, but the
 reference `smart_wallet` validator is spend/mint-only and cannot administer
-another wallet — see
+another wallet. See
 [offchain/meshjs/lib/src/authorization.ts](../../offchain/meshjs/lib/src/authorization.ts)
 and ARCHITECTURE.md §3. Deposits have no dedicated credential: the
 `depositors` scripts are the only gate (a key check is itself a deposit
@@ -131,7 +131,7 @@ const settingsDatum: SettingsDatum = {
 Launch the settings instance with `buildLaunchTx` (see the
 [settings guide](../settings/usage.md#2-launch)); its NFT is located by
 `settingsPolicy` / `settingsTokenName` at spend time via reference input. Only
-`Spend` reads the config — `Deposit`, `UpdatePermissions`, and `Close` do not
+`Spend` reads the config; `Deposit`, `UpdatePermissions`, and `Close` do not
 require the settings UTxO. Changing members/threshold through the settings
 protocol takes effect for the next spend immediately (no snapshot). A
 malformed or missing `current` halts spending until fixed. `members` is treated
@@ -146,8 +146,8 @@ part of the mechanism**. The floor itself is a pure predicate
 over `(members, threshold, extra_signatories)`; the reference `Spend` branch
 just happens to read the first two from a settings UTxO. If you embed the
 predicates in your own validator (or fork the reference), source the config
-however you need — compile-time parameters, another on-chain config, an
-oracle — and the rest of the wallet semantics stay unchanged (see
+however you need (compile-time parameters, another on-chain config, an
+oracle) and the rest of the wallet semantics stay unchanged (see
 [`design.typ`](design.typ)).
 
 ## Deploying a wallet
@@ -192,6 +192,8 @@ Each distinct `seedUtxo` yields a distinct script hash, so one script address
 hosts at most one wallet (one-shot mint). Deploy several wallets by
 parameterizing with different seeds.
 
+<!-- tab: MeshJS -->
+
 ## Off-chain usage: MeshJS builders
 
 The MeshJS builders are the primary developer-facing API. Install:
@@ -234,7 +236,7 @@ await buildWalletMintTx({
 ```
 
 The wallet output carries the NFT plus at least `1.5` ADA. Fetch the resulting
-NFT-bearing UTxO at `scriptAddr` — that is the wallet for every subsequent
+NFT-bearing UTxO at `scriptAddr`: that is the wallet for every subsequent
 action.
 
 ### 2. Deposit
@@ -242,7 +244,7 @@ action.
 Adds assets without spending or reconfiguring. `spenders` must be passed back
 unchanged and `depositors` must keep the same keys (their `data` may advance);
 every `depositors` entry must be invoked. Like `Spend`, the deposit rejects any
-other output at the wallet address without the NFT — funds routed there could
+other output at the wallet address without the NFT, because funds routed there could
 never be spent again. With an empty `depositors` map,
 deposits are open:
 
@@ -340,7 +342,7 @@ from both maps must be unregistered; every script *kept* (in either map) must ca
 **byte-identical** `Data`. A script's mutable state advances only through its
 own `withdraw` transition on `Spend`/`Deposit`; `UpdatePermissions` cannot reset
 it. To re-initialize a script, remove it in one transaction and re-add it in a
-later one — doing both in the same transaction keeps the hash “kept” and
+later one. Doing both in the same transaction keeps the hash “kept” and
 requires identical `Data`.
 
 A hash listed in both `spenders` and `depositors` shares one stake credential.
@@ -393,7 +395,7 @@ authorizer: { scriptCbor: daoScriptCbor },             // redeemer defaults to u
 // or reference-based: authorizer: { reference: utxoCarryingTheScript, scriptHash: daoScriptHash }
 ```
 
-Key credentials need no `authorizer` — the builder adds the required signer.
+Key credentials need no `authorizer`: the builder adds the required signer.
 Deposits have no credential to authorize: pass every script in the `depositors`
 map via `depositorScripts` and the library invokes them as withdraw-0.
 
@@ -412,19 +414,19 @@ maps therefore leaves one side's initial `Data` unvalidated; use separate
 instances (different parameters) when a restriction is needed on both the spend
 and deposit side. It participates through two handlers:
 
-- **`publish`** — runs on `RegisterCredential` / `UnregisterCredential`
+- **`publish`**: runs on `RegisterCredential` / `UnregisterCredential`
   certificates. On registration it reads its initial `Data` from the
   **NFT-bearing** wallet **output** datum and validates it, so a wallet cannot
   delegate a script without the script self-validating its starting state. The
   wallet requires the matching `Publish` redeemer (the CIP-69 script witness),
-  so a bare certificate — notably a legacy registration that needs no witness —
+  so a bare certificate (notably a legacy registration that needs no witness)
   is not accepted. On unregistration it accepts the removal when the script is
   actually leaving the wallet, or when the same transaction registers it again
   (see re-adding below). An out-of-band unregister (which would brick the
   wallet) is rejected. It identifies the wallet UTxO by both the wallet payment
   credential and the wallet NFT, so an NFT-less decoy output at the same address
   is ignored.
-- **`withdraw`** — runs as a reward withdrawal required on every `Spend`
+- **`withdraw`**: runs as a reward withdrawal required on every `Spend`
   (spenders) or `Deposit` (depositors). A stateful spender script reads its
   current `Data` from the **NFT-bearing** wallet **input** datum, validates the
   transition, and requires the **NFT-bearing** wallet **output** datum to record
@@ -478,7 +480,7 @@ and close with `deregisterScripts: [limit]`.
 Stateful: allows at most one spend per `window` milliseconds. The state is
 `SpendingWindowState { last_upper }` (POSIX ms; `0` = never spent, validated on
 registration). It records the **upper bound** of the previous spend's validity
-range — the latest possible execution time of that spend. Its `withdraw` handler
+range, the latest possible execution time of that spend. Its `withdraw` handler
 requires both validity bounds to be finite, the validity range to span at most
 `window` milliseconds, the current **lower bound** to be at least
 `last_upper + window` (or it is the first spend), and the output state to record
@@ -608,7 +610,7 @@ the **whole transaction**, not just the wallet's intended payout: allow-lists
 must include the transaction's change output and any other unrelated output,
 and deny-lists reject the transaction if any of them is denied. Matching is on
 the exact `Address` (the network id is not part of the on-chain representation);
-the authenticated wallet continuation is the only exempt output — the core
+the authenticated wallet continuation is the only exempt output. The core
 rejects any other output at the wallet address, so a stray output cannot bypass
 the filter. Parameterized by the wallet credential and a list of bech32
 addresses. Both are stateless (`data: 0`).
@@ -642,7 +644,7 @@ const allowHash = resolveScriptHash(allow.code, allow.version);
 
 Match the recipient's **payment credential** and **staking credential**
 independently. For every output whose payment credential differs from the
-wallet's — the whole transaction, including change — the allow list requires a
+wallet's (the whole transaction, including change), the allow list requires a
 listed payment credential *and* a listed inline staking credential; the deny
 list requires neither a listed payment nor a listed staking credential. An empty
 list leaves its dimension unrestricted; with a non-empty `allowedStakings`, an
@@ -679,7 +681,7 @@ quantity changed; the magnitude is ignored (partial moves are still caught), ADA
 is ignored, and the wallet NFT is unchanged so it is never flagged. NFT-less
 outputs at the wallet address are not wallet funds and are ignored (the core
 also rejects them on a `Spend`). Parameters are
-a `Pairs<PolicyId, List<AssetName>>` association list — an empty name list means
+a `Pairs<PolicyId, List<AssetName>>` association list. An empty name list means
 "any name of that policy" (allow) or "every name of that policy" (deny).
 
 ```ts
@@ -728,8 +730,8 @@ lovelace-counting scripts (`lovelace_spending_limit`,
 so a wallet using one of them may not need `fee_cap`.
 
 `maxFee` must be positive and is a compile-time parameter, so each cap is a
-distinct script hash. To raise it — for example after protocol-parameter
-changes make fees more expensive — swap instances in **one**
+distinct script hash. To raise it (for example after protocol-parameter
+changes make fees more expensive), swap instances in **one**
 `UpdatePermissions`: unregister the old hash and register the new one in the
 same transaction, so the wallet is never uncapped. Leave headroom over your
 real spend fees, which grow with the number of delegated scripts and their
@@ -751,8 +753,8 @@ const capHash = resolveScriptHash(cap.code, cap.version);
 ### `recipient_datum_check`
 
 Pins the **datum** of payouts to known scripts. A payout to a script under a
-datum that script never accepts — missing, a hash nobody has the preimage of,
-the wrong shape, or a value out of range — locks the funds for good, and no
+datum that script never accepts (missing, a hash nobody has the preimage of,
+the wrong shape, or a value out of range) locks the funds for good, and no
 other check notices: the recipient address is fine. For each listed **payment
 credential** (any stake credential matches), every output paying it must carry
 an **inline** datum satisfying that credential's `DataCheck`; `NoDatum` and
@@ -808,7 +810,7 @@ Things to know:
   `equals` / `oneOf`. For checks the rule set cannot express (lists, maps,
   cross-field conditions), write your own delegated script around
   `payout_datums_valid` in `recipient_datum_logic.ak`, which takes the check
-  as an Aiken function — e.g. a typed `expect d: VaultDatum = raw`.
+  as an Aiken function, e.g. a typed `expect d: VaultDatum = raw`.
 - **The whole transaction is checked.** Like the recipient lists, every output
   paying a listed credential must comply, including outputs funded by other
   inputs.
@@ -831,6 +833,8 @@ For custom scripts and hand-assembled transactions, the library exports
 address. Depositor scripts use the same mechanics: publish on
 `Mint`/`UpdatePermissions`, invoke on `Deposit`, unregister on
 `UpdatePermissions`/`Close`.
+
+<!-- tab: Tx3 -->
 
 ## Off-chain usage: Tx3 client
 
@@ -860,7 +864,7 @@ const client = new Client({ endpoint: "http://localhost:8164" }, "local")
   .withSettings(Party.address(settingsAddr));
 ```
 
-Bind the protocol environment once per instance — the parameterized script
+Bind the protocol environment once per instance: the parameterized script
 hash, its flat single-CBOR form, and the settings instance:
 
 ```ts
@@ -910,7 +914,7 @@ await client
   .env(env).resolve().then((r) => r.sign()).then((s) => s.submit());
 ```
 
-In the Tx3 wire form the `WalletConfig` members are `Bytes`, not hex strings —
+In the Tx3 wire form the `WalletConfig` members are `Bytes`, not hex strings,
 unlike the MeshJS mirror. The generated parameter types may name fields in
 camelCase while the template's runtime arguments are snake_case; cast at each
 call site, as the reference suite does
@@ -927,12 +931,14 @@ delegates to scripts remains valid on-chain, but such a wallet cannot be
 produced or torn down through Tx3 until upstream certificate support lands
 ([tx3-lang/tx3#164](https://github.com/tx3-lang/tx3/issues/164)). The maps'
 values travel as opaque `Bytes` and are only usable empty today. With an empty
-`depositors` map, deposits are open — `Depositor` is not an authorization role,
+`depositors` map, deposits are open. `Depositor` is not an authorization role,
 just the funding party.
 
 `Admin` and `Member` are the key-authorized roles. The M-of-N floor supports N
 members on-chain, but a Tx3 party is a single key, so the reference and its
 tests use a 1-of-1 wallet.
+
+<!-- /tabs -->
 
 ## Gotchas and safety notes
 
@@ -981,12 +987,12 @@ tests use a 1-of-1 wallet.
 - **Delegated scripts are trusted.** The core does not bound an entry's `Data`
   size or semantics: a buggy or malicious script can bloat the datum, rewrite
   its own state, or refuse to unregister (blocking `Close`/removal). Vet scripts
-  before delegating them — see [`spec.md`](spec.md) §6.
+  before delegating them (see [`spec.md`](spec.md) §6).
 - **Pre-registered credentials cannot be added.** A stake credential registered
   before the wallet adds its script (for example with a legacy certificate that
   needs no witness) cannot be registered again, and the wallet requires a
-  `Publish` witness for additions. Unregister it first — the reference
-  `publish` handlers may refuse an out-of-band unregistration — and always add
+  `Publish` witness for additions. Unregister it first (the reference
+  `publish` handlers may refuse an out-of-band unregistration), and always add
   scripts through `Mint` / `UpdatePermissions`.
 - **UpdatePermissions may top up ADA only.** Every non-ADA asset (including the
   NFT) must remain exactly the same. `topUpLovelace` is an explicit exception:
@@ -1028,25 +1034,25 @@ tests use a 1-of-1 wallet.
 - **Tx3 carries no withdrawal scripts.** Until upstream certificate support,
   Tx3 wallets have empty `spenders` / `depositors` maps, `Admin`/`Member` are
   key-authorized, and the attack-path / devnet-kit transactions
-  (`spendWithoutMemberSignatureAttack`, `devnetPay`, …) are test-only — never use
+  (`spendWithoutMemberSignatureAttack`, `devnetPay`, …) are test-only. Never use
   them in production.
 
 ## Where to go next
 
-- [Spec](spec.md) — full behavior, invariants (§7), threat model (§8), and the
+- [Spec](spec.md): full behavior, invariants (§7), threat model (§8), and the
   protocol roadmap (§2).
-- [Design](design.typ) — transaction diagrams for mint, spend, update
+- [Design](design.typ): transaction diagrams for mint, spend, update
   permissions, deposit, close, and the stateful spending-window example.
-- [On-chain code](../../onchain/validators/smart_wallet/) — reference
+- [On-chain code](../../onchain/validators/smart_wallet/): reference
   validators; composable predicates and the withdrawal-script framework in
   [`contracts_library/smart_wallet/`](https://github.com/input-output-hk/contracts-library-aiken/tree/v0.1.0/lib/contracts_library/smart_wallet).
-- [MeshJS e2e tests](../../offchain/meshjs/e2e/test/smart_wallet.e2e.test.ts) —
+- [MeshJS e2e tests](../../offchain/meshjs/e2e/test/smart_wallet.e2e.test.ts):
   the core lifecycle plus `lovelace_spending_limit` / `spending_window` against a Yaci
   devnet, including must-reject cases.
 - [Tx3 devnet test](../../offchain/tx3/smart_wallet/tests/devnet.test.ts) and
-  [Tx3 README](../../offchain/tx3/smart_wallet/README.md) — the key-authorized
+  [Tx3 README](../../offchain/tx3/smart_wallet/README.md): the key-authorized
   core lifecycle with the generated client.
-- [Settings usage guide](../settings/usage.md) — operating the settings
+- [Settings usage guide](../settings/usage.md): operating the settings
   instance that governs this wallet's M-of-N floor.
-- [Architecture](../ARCHITECTURE.md) — composability conventions shared by
+- [Architecture](../ARCHITECTURE.md): composability conventions shared by
   every contract in the library.

@@ -13,6 +13,8 @@
       "!**/*.tsbuildinfo",
       "!**/package-lock.json",
       "!**/*.md",
+      "!**/*.astro",
+      "!website/tx-diagram-ui",
       "!offchain/tx3/devnet/genesis",
       "!onchain",
       "!formal",
@@ -47,5 +49,22 @@
     "formatter": {
       "enabled": true
     }
-  }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["website/**/*.css"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noImportantStyles": "off"
+          }
+        }
+      }
+    }
+  ]
 }

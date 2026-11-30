@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   format:
-    name: Format & lint (biome) + aiken fmt
+    name: Format & lint (biome + prettier) + aiken fmt
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.event_name == 'pull_request' && github.base_ref != 'main' }}
     steps:
@@ -138,3 +138,31 @@ jobs:
       # it down.
       - name: Typecheck & run e2e against an ephemeral devnet
         run: just e2e
+
+  website:
+    name: Website (astro check + build)
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ github.event_name == 'pull_request' && github.base_ref != 'main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - name: Install
+        working-directory: website
+        run: npm ci
+      - name: Typecheck
+        working-directory: website
+        run: npm run check
+      # The build renders the canonical Markdown from docs/, so it fails when a
+      # manifest entry or a rewritten link points at a file that is not there.
+      - name: Build
+        working-directory: website
+        run: npm run build
+      # Fails when llms.txt is malformed or links to a page/repository path that
+      # does not exist. See website/scripts/check-llms.mjs.
+      - name: Validate llms.txt
+        working-directory: website
+        run: npm run check:llms

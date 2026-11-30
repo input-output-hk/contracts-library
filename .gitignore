@@ -5,6 +5,7 @@
 .opencode/
 .vscode
 opencode.json
+audit/
 
 node_modules/
 
