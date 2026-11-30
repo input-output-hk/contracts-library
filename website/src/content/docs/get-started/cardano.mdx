@@ -107,7 +107,7 @@ holds `current`, `next`, and `next_apply`:
 A validator reads the whole transaction to enforce that, which looks like this:
 
 ```aiken
-// onchain/lib/settings/spend.ak (excerpt)
+// contracts_library/settings/spend.ak (excerpt)
 let Transaction { inputs, outputs, validity_range, .. } = self
 expect Finite(now) = validity_range.lower_bound.bound_type
 
