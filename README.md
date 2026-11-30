@@ -46,12 +46,6 @@ Every contract supports a layered consumption model:
 1. **Compose:** Import lower-level validation functions and off-chain helpers to build something new.
 1. **Fork:** Copy the module(s) and modify for your needs.
 
-You can choose how you want to use this library depending on your needs:
-
-1. **Use** — drive a finished contract through the transaction builders in [`@contracts-library/meshjs`](https://www.npmjs.com/package/@contracts-library/meshjs) (for linear vesting: `buildLockTx` / `buildClaimTx` / `buildCancelTx`). The source and its [README](offchain/meshjs/lib/README.md) are in [`offchain/meshjs/lib`](offchain/meshjs/lib).
-2. **Compose** — import the parameterized on-chain predicates from the [`contracts-library-aiken`](https://github.com/input-output-hk/contracts-library-aiken) Aiken package (`contracts_library/<contract>/`) and the off-chain helpers from the npm package to build something new, instead of the ready-made validator.
-3. **Fork** — copy the contract's `onchain/`, `offchain/`, and `docs/<contract>/` modules and modify them for your needs.
-
 Start from the contract's **spec** to understand the behavior, then pick a layer above. Compiled blueprints live in [`onchain/plutus.json`](onchain/plutus.json).
 
 ## Anatomy of a contract
