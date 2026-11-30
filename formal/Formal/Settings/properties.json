@@ -110,5 +110,12 @@
     "category": "settings",
     "summary": "For a genuine Settings input, a ledger-valid, authorized close with the required burn succeeds from both idle and pending states, including a pending deadline in the future.",
     "theorems": []
+  },
+  {
+    "id": "SET-017",
+    "title": "A pending proposal can be replaced before its deadline",
+    "category": "settings",
+    "summary": "A well-formed, authorized Propose can replace an existing pending proposal even while its deadline is in the future.",
+    "theorems": []
   }
 ]
