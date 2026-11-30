@@ -3,6 +3,11 @@ title: Cardano in 15 minutes
 description: The Cardano mental model behind validators, UTxOs, and transactions.
 ---
 
+import { Aside } from "@astrojs/starlight/components";
+
+export const ONBOARDING =
+  "https://developers.cardano.org/docs/developers/onboarding/";
+
 Cardano answers three questions about any smart contract: what code runs, what
 triggers it, and where the state lives. The answers follow from a ledger made of
 UTxOs: the code is a validator at a script address, a transaction triggers it,
@@ -10,10 +15,17 @@ and the state is a UTxO carrying a datum. This primer sticks to those three
 questions, so that every other page on this site reads easily. It takes about
 fifteen minutes and needs no toolchain.
 
+<Aside title="New to Cardano?">
+  This page covers only what you need to read the rest of this site. For a
+  complete, hands-on introduction, from your first wallet to writing, testing
+  and deploying validators, follow the{" "}
+  <a href={ONBOARDING}>onboarding path on the Cardano Developer Portal</a>.
+</Aside>
+
 ## A smart contract is a validator
 
 A Cardano smart contract is a **validator**: a pure function that answers one
-question, for one transaction — _may this transaction spend this UTxO?_
+question, for one transaction: _may this transaction spend this UTxO?_
 
 It takes three arguments and returns a boolean. It cannot read storage, call
 another contract, or return a value. If it fails, the transaction does not
@@ -31,7 +43,8 @@ compiled code combined with its **parameters**, and that hash _is_ the address.
 Pass different parameters, get a different contract.
 
 ```aiken
-// onchain/validators/settings.ak — parameters are baked in at deployment
+// onchain/validators/settings.ak
+// Parameters are baked in at deployment.
 validator settings(
   seed_utxo: OutputReference,
   propose_auth: Credential,
@@ -68,8 +81,8 @@ A transaction is atomic: if any validator for any script input fails, no part of
 it happens and it never reaches a block. And because no contract calls another,
 **composition is spatial**: two contracts interact by appearing in the same
 transaction. That is also why a validator here only asserts things about its own
-UTxOs and the action being performed — see
-[Architecture](/project/architecture).
+UTxOs and the action being performed (see
+[Architecture](/project/architecture)).
 
 Transactions are built **off-chain** by your code, which picks the inputs and
 outputs, and checked **on-chain** by the validators. That split is why the
@@ -106,7 +119,7 @@ and {
 }
 ```
 
-`validity_range` is the only clock a validator has — more on that below.
+`validity_range` is the only clock a validator has. More on that below.
 
 ## Addresses and credentials
 
@@ -116,9 +129,9 @@ credential**, and each credential is either a key hash or a script hash. A
 
 There are two ways to authorize an action, and neither is a caller identity:
 
-1. **A signature** — the key hash appears in the transaction's signatories
+1. **A signature:** the key hash appears in the transaction's signatories
    (`extra_signatories`).
-2. **A script** — the script approves through a zero-amount reward withdrawal
+2. **A script:** the script approves through a zero-amount reward withdrawal
    from its stake credential (`withdrawals`).
 
 This is why parameters like `propose_auth` and `apply_auth` accept
@@ -144,7 +157,7 @@ catch newcomers:
 
 Validators have no wall clock. They see a **validity range**: a lower and an
 upper bound chosen by whoever built the transaction. `now` in the excerpt above
-is the lower bound — a promise by the builder, not a fact.
+is the lower bound: a promise by the builder, not a fact.
 
 This matters as soon as a contract involves a delay. Settings' `apply_delay`
 guarantees that a proposal cannot be applied _in the same instant_ it was made,
@@ -162,14 +175,22 @@ same reasoning applies to every deadline and vesting schedule you will see here.
 | Reject a transaction         | Return false; the whole transaction is dropped                |
 | Create a token               | Mint a native asset under a policy id                         |
 | Read an address's balance    | Sum that address's UTxOs                                      |
-| Coordinate concurrent spends | One UTxO is spent once per block — plan for contention        |
+| Coordinate concurrent spends | One UTxO is spent once per block; plan for contention         |
 
-## Where to go next
+## Go deeper
 
-- [Install & setup](/get-started/install) — toolchain, packages, and a network
+This primer leaves out most of Cardano on purpose. The
+
+<a href={ONBOARDING}>Cardano Developer Portal onboarding</a> picks up from here
+with a structured path: wallets, keys and addresses, UTxOs and transactions,
+time, tokens, then validators, datums and redeemers, the transaction context,
+testing, and off-chain integration, each with runnable Aiken and Mesh examples.
+Read it before writing your own validators.
+
+## Where to go next on this site
+
+- [Install & setup](/get-started/install): toolchain, packages, and a network
   to try things on.
-- [Settings](/contracts/settings) — the state-machine pattern above, end to end.
-- [Architecture](/project/architecture) — the conventions that keep validators
+- [Settings](/contracts/settings): the state-machine pattern above, end to end.
+- [Architecture](/project/architecture): the conventions that keep validators
   composable.
-- [Cardano Developer Portal](https://developers.cardano.org) — for everything
-  this primer deliberately leaves out.
