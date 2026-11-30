@@ -40,6 +40,18 @@ premises. Continuations match the spent input's payment credential alone.
 The redirect guard changes both address and datum, so its rejection does not
 independently establish reliance on the datum.
 
+## Choose a replacement family
+
+`statementFor` and `applicabilityFor` take a Lean encoder
+`B → Data` for the replacement values. For example, `fun (_ : Unit) => datum`
+tests a single specified datum. Choose the family from changes the action
+is intended to reject. The registered Claim check uses the six-field vesting
+encoding above. [Encoder equivalences](Tests/Parity.lean)
+
+A rejection rule over a family transfers to any subset of its replacements.
+The subset needs its own applicability witness. A witness in the subset also
+establishes applicability of the parent family.
+
 ## Run the reference check
 
 With the [workflow prerequisites](../../Workflow/Docs/USER-GUIDE.md#prepare-once)

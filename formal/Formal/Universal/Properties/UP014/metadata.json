@@ -43,7 +43,10 @@
   },
   "formalization": {
     "primary": "Formal.Universal.Properties.UP014.statement",
-    "theorems": []
+    "theorems": [
+      "Formal.Universal.Properties.UP014.statementFor_restrict",
+      "Formal.Universal.Properties.UP014.applicabilityFor_of_restriction"
+    ]
   },
   "references": [
     {
