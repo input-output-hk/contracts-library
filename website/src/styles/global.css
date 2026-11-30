@@ -71,15 +71,46 @@
   /* Header */
   --sl-nav-height: 3.5rem;
 
-  /* Content pane: prose, code and diagrams share one width. */
-  --sl-content-width: 68rem;
-  --sl-content-pad-x: 1rem;
+  /* Content pane: prose, code and diagrams share one width, so a diagram is
+     never wider or narrower than the text it explains. The width grows with
+     the viewport but stops short of the point where a line of prose becomes
+     hard to track. */
+  --sl-content-pad-x: 2rem;
   --sl-content-pad-y: 2rem;
 }
 
 @media (min-width: 50em) {
   :root {
     --sl-nav-height: 6.25rem;
+    --sl-content-width: 44rem;
+  }
+}
+
+/* From tablet width up, the reading column takes the space the navigation and
+   the table of contents leave, instead of a fixed measure with wide gutters on
+   either side. The cap keeps a line from running past roughly two hundred
+   characters on very large monitors. */
+@media (min-width: 64em) {
+  :root {
+    /* The table of contents is still hidden at this width, so only the
+       navigation and the page padding come off. */
+    --sl-content-width: min(calc(100vw - 21rem), 120rem);
+  }
+
+  /* Pages without a table of contents — the contract overviews and the catalog
+     — have that column free at every width. */
+  :root[data-has-sidebar]:not([data-has-toc]) {
+    --sl-content-width: min(calc(95vw - 21rem), 120rem);
+  }
+}
+
+@media (min-width: 72em) {
+  :root {
+    --sl-content-width: min(calc(100vw - 43rem), 118rem);
+  }
+
+  .right-sidebar-panel {
+    padding-inline-start: 1.5rem;
   }
 }
 
@@ -149,10 +180,11 @@ div.sidebar-content {
   text-decoration: none;
 }
 
-/* Justify prose; leave code, tables, cards and diagrams left-aligned. */
+/* Prose is left-aligned: at this width justification opens rivers between
+   words. Manual hyphenation only, so words are never split mid-syllable. */
 .sl-markdown-content :where(p, li, blockquote) {
-  text-align: justify;
-  hyphens: auto;
+  text-align: start;
+  hyphens: manual;
 }
 
 .sl-markdown-content
