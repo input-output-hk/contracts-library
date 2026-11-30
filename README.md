@@ -9,18 +9,12 @@
 
 ContractsLibrary provides battle-tested, ready-to-use contract implementations, shipped as **on-chain + off-chain pairs** with a decoupled formal **spec** and machine-checked **formal proofs**. The goal is to reduce the time and risk of building on Cardano, especially for developers new to the ecosystem.
 
-## Why
-
-The EVM ecosystem matured in part because OpenZeppelin gave developers vetted, reusable contracts. Cardano lacks an equivalent: teams repeatedly re-implement the same primitives (vesting, escrow, token standards, AMMs), each time re-incurring design and security risk.
-
-Existing Cardano libraries operate at a _lower_ level of abstraction (on-chain utilities and generic patterns). **ContractsLibrary operates at the use-case level**: complete contracts, both on-chain and off-chain. We are very grateful to and stand on the shoulders of libraries like [vodka](https://github.com/sidan-lab/vodka) and [Anastasia Labs' design-patterns](https://github.com/Anastasia-Labs/design-patterns).
-
 ## Packages
 
-| Package | What it is | Install |
-| --- | --- | --- |
-| [`@contracts-library/meshjs`](https://www.npmjs.com/package/@contracts-library/meshjs) | Off-chain transaction builders (TypeScript, MeshJS) for every contract, with the compiled validators bundled | `npm install @contracts-library/meshjs@next` |
-| [`contracts-library-aiken`](https://github.com/input-output-hk/contracts-library-aiken) | On-chain Aiken library: the validation predicates, types and authorization the validators are built on | `aiken.toml` dependency (below) |
+| Package | What it is |
+| --- | --- |
+| [`@contracts-library/meshjs`](https://www.npmjs.com/package/@contracts-library/meshjs) | Off-chain transaction builders (TypeScript, MeshJS) for every contract, with the compiled validators bundled |
+| [`contracts-library-aiken`](https://github.com/input-output-hk/contracts-library-aiken) | On-chain Aiken library: the validation predicates, types and authorization the validators are built on |
 
 Both are released under one version, and each npm release targets the Aiken
 library at the same version. Releases are previews until the contracts are
@@ -73,17 +67,6 @@ Each contract ships as four parts:
 
 Validators are written as well-behaved predicates that avoid global assumptions about transaction shape, so contracts compose freely in shared transactions. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the composability rules.
 
-## Repository structure
-
-```
-onchain/      Aiken workspace (reference validators/; logic comes from contracts-library-aiken)
-offchain/
-  meshjs/     MeshJS implementations
-  tx3/        Tx3 implementations
-formal/       Lean 4 proofs of the specs (Lean-Blaster / Z3)
-docs/         PRD, ARCHITECTURE, and per-contract docs (spec, design, usage, exploration)
-```
-
 ## Contract catalog
 
 The full, status-tracked catalog lives in the [PRD](docs/PRD.md#7-contract-catalog). Current In progress, Ready-to-audit, or Audited/Verified contracts:
@@ -98,7 +81,23 @@ The full, status-tracked catalog lives in the [PRD](docs/PRD.md#7-contract-catal
 
 More candidates (escrow, AMM, CIP-68, programmable tokens, …) are explored and triaged in the PRD.
 
-## Getting started
+## Developing this library
+
+<details>
+<summary>Repository layout, building, testing and formatting</summary>
+
+### Repository structure
+
+```
+onchain/      Aiken workspace (reference validators/; logic comes from contracts-library-aiken)
+offchain/
+  meshjs/     MeshJS implementations
+  tx3/        Tx3 implementations
+formal/       Lean 4 proofs of the specs (Lean-Blaster / Z3)
+docs/         PRD, ARCHITECTURE, and per-contract docs (spec, design, usage, exploration)
+```
+
+### Getting started
 
 The on-chain layer is an Aiken workspace:
 
@@ -110,7 +109,7 @@ aiken check    # run tests
 
 The off-chain layer provides TypeScript builders (MeshJS) and Tx3 implementations under `offchain/`.
 
-## Formatting
+### Formatting
 
 Formatting is enforced automatically:
 
@@ -123,6 +122,8 @@ A pre-commit hook (Husky + lint-staged) formats staged files on every commit, an
 just install root   # once, from the repo root (installs Biome, Husky)
 just fmt
 ```
+
+</details>
 
 ## Documentation
 
