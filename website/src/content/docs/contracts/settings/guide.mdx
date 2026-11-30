@@ -1,15 +1,24 @@
 ---
 title: Specification & usage
 description: The Settings specification summarized, followed by the complete usage guide.
-tableOfContents: false
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 2
 ---
 
-import CanonicalUsage from "../../../../components/CanonicalUsage.astro";
+import { Aside } from "@astrojs/starlight/components";
+
 import { docUrl } from "../../../../lib/manifest";
 
 This page summarizes the Settings specification and includes the complete usage
-guide. The canonical documents live in the repository; the full specification is
-linked below, and the usage guide is rendered here in full.
+guide. The canonical documents live in the repository.
+
+<Aside type="note" title="Read the specification">
+  The <a href={docUrl("settings/spec.md")}>canonical specification</a> has the
+  exact datum, action constraints, invariants and threat model. The
+  [transactions in detail](/contracts/settings/transactions) page draws the
+  UTxOs, redeemers and datums each action needs.
+</Aside>
 
 ## What it is
 
@@ -44,7 +53,9 @@ you need a real predicate.
 
 Both credentials are pluggable: a key authorizes by signing, a script is invoked
 as a zero-ada withdrawal. A key, multisig, DAO or smart wallet can fill either
-role.
+role; see the
+[authorization helpers](https://github.com/input-output-hk/contracts-library/blob/main/offchain/meshjs/lib/src/authorization.ts)
+and [Architecture](/project/architecture).
 
 ## What each action does
 
@@ -67,14 +78,5 @@ boundary is non-strict: `now == next_apply` is accepted.
 - `validate_datum` is a stub in the reference validator: the value is not
   checked for meaning.
 - Closing is irreversible.
-
-## Read the full specification
-
-The <a href={docUrl("settings/spec.md")}>canonical specification</a> has the exact
-datum, action constraints, invariants and threat model. The
-[transactions in detail](/contracts/settings/transactions) page draws the UTxOs,
-redeemers and datums each action needs.
-
-## Usage
 
 <CanonicalUsage file="settings/usage.md" />

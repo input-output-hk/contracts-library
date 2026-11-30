@@ -1,6 +1,6 @@
 /**
  * Turns ```mermaid fences into `<pre class="mermaid">` so they reach the page
- * as diagram source instead of a highlighted code block. `CanonicalUsage.astro`
+ * as diagram source instead of a highlighted code block. `DocEnhancements.astro`
  * renders them in the browser.
  *
  * The node is rewritten before Expressive Code runs: it only picks up

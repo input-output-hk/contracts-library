@@ -1,15 +1,24 @@
 ---
 title: Specification & usage
 description: The DAO specification summarized, followed by the complete usage guide.
-tableOfContents: false
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 2
 ---
 
-import CanonicalUsage from "../../../../components/CanonicalUsage.astro";
+import { Aside } from "@astrojs/starlight/components";
+
 import { docUrl } from "../../../../lib/manifest";
 
 This page summarizes the DAO specification and includes the complete usage
-guide. The canonical documents live in the repository; the full specification is
-linked below, and the usage guide is rendered here in full.
+guide. The canonical documents live in the repository.
+
+<Aside type="note" title="Read the specification">
+  The <a href={docUrl("dao/spec.md")}>canonical specification</a> has the UTxO
+  layouts, every transaction table, invariants and the threat model. See also
+  the [transactions in detail](/contracts/dao/transactions) and the [vote
+  lifecycle](/contracts/dao#vote-lifecycle).
+</Aside>
 
 ## What it is
 
@@ -46,7 +55,9 @@ stake }`.
 | **Effect scripts**              | proposal `results`                     | Execute the winning option; must self-verify.         |
 
 All roles are pluggable credentials: a key signs, a script is invoked as a
-zero-ada withdrawal.
+zero-ada withdrawal. See the
+[authorization helpers](https://github.com/input-output-hk/contracts-library/blob/main/offchain/meshjs/lib/src/authorization.ts)
+and [Architecture](/project/architecture).
 
 ## How a proposal moves
 
@@ -83,14 +94,5 @@ execute threshold.
   poll promptly.
 - The tally DoS budget assumes a known token supply; update settings before
   minting more governance tokens.
-
-## Read the full specification
-
-The <a href={docUrl("dao/spec.md")}>canonical specification</a> has the UTxO
-layouts, every transaction table, invariants and the threat model. See also the
-[transactions in detail](/contracts/dao/transactions) and the
-[vote lifecycle](/contracts/dao#vote-lifecycle).
-
-## Usage
 
 <CanonicalUsage file="dao/usage.md" />

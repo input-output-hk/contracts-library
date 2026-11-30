@@ -1,15 +1,24 @@
 ---
 title: Specification & usage
 description: The linear vesting specification summarized, followed by the complete usage guide.
-tableOfContents: false
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 2
 ---
 
-import CanonicalUsage from "../../../../components/CanonicalUsage.astro";
+import { Aside } from "@astrojs/starlight/components";
+
 import { docUrl } from "../../../../lib/manifest";
 
 This page summarizes the linear vesting specification and includes the complete
-usage guide. The canonical documents live in the repository; the full
-specification is linked below, and the usage guide is rendered here in full.
+usage guide. The canonical documents live in the repository.
+
+<Aside type="note" title="Read the specification">
+  The <a href={docUrl("vesting/spec.md")}>canonical specification</a> has the
+  schedule, count-preserving continuations, invariants and the threat model. The
+  [transactions in detail](/contracts/vesting/transactions) page draws the Lock,
+  Claim and Cancel shapes.
+</Aside>
 
 ## What it is
 
@@ -62,7 +71,9 @@ validity-range **lower bound**, not a wall clock.
 | **Locker**      | `locker`      | Lock the bundle; cancel the remainder after `recovery_time`. |
 
 Both are pluggable credentials: a key signs, a script is invoked as a zero-ada
-withdrawal.
+withdrawal. See the
+[authorization helpers](https://github.com/input-output-hk/contracts-library/blob/main/offchain/meshjs/lib/src/authorization.ts)
+and [Architecture](/project/architecture).
 
 ## What each action does
 
@@ -89,14 +100,5 @@ prevents merging instances into fewer UTxOs.
 - Only the assets listed in `vesting` are schedule-protected; extra ada or
   tokens are not.
 - There is no cliff and no early revocation.
-
-## Read the full specification
-
-The <a href={docUrl("vesting/spec.md")}>canonical specification</a> has the
-schedule, count-preserving continuations, invariants and the threat model. The
-[transactions in detail](/contracts/vesting/transactions) page draws the Lock,
-Claim and Cancel shapes.
-
-## Usage
 
 <CanonicalUsage file="vesting/usage.md" />

@@ -3,6 +3,8 @@ import EditLink from "@astrojs/starlight/components/EditLink.astro";
 import LastUpdated from "@astrojs/starlight/components/LastUpdated.astro";
 import Pagination from "@astrojs/starlight/components/Pagination.astro";
 
+import DocEnhancements from "../DocEnhancements.astro";
+
 const isLanding = Astro.url.pathname === "/";
 ---
 
@@ -24,6 +26,8 @@ const isLanding = Astro.url.pathname === "/";
     </>
   )}
 </footer>
+
+<DocEnhancements />
 
 <style>
   footer {

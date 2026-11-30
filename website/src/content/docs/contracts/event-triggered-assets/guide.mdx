@@ -1,15 +1,26 @@
 ---
 title: Specification & usage
 description: The tokenized bond specification summarized, followed by the complete usage guide.
-tableOfContents: false
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 2
 ---
 
-import CanonicalUsage from "../../../../components/CanonicalUsage.astro";
+import { Aside } from "@astrojs/starlight/components";
+
 import { docUrl } from "../../../../lib/manifest";
 
 This page summarizes the Event-Triggered Assets specification and includes the
-complete usage guide. The canonical documents live in the repository; the full
-specification is linked below, and the usage guide is rendered here in full.
+complete usage guide. The canonical documents live in the repository.
+
+<Aside type="note" title="Read the specification">
+  The{" "}
+  <a href={docUrl("event-triggered-assets/spec.md")}>canonical specification</a>
+  has the registry, vault and certificate layouts, every transaction table,
+  invariants and the threat model. The [transactions in
+  detail](/contracts/event-triggered-assets/transactions) page draws all nine
+  action shapes.
+</Aside>
 
 ## What it is
 
@@ -86,15 +97,5 @@ is burned at the vault for ADA.
   it later.
 - Deposit is permissionless and uncapped; the owner manages total issuance
   off-chain.
-
-## Read the full specification
-
-The <a href={docUrl("event-triggered-assets/spec.md")}>canonical specification</a>
-has the registry, vault and certificate layouts, every transaction table,
-invariants and the threat model. The
-[transactions in detail](/contracts/event-triggered-assets/transactions) page
-draws all nine action shapes.
-
-## Usage
 
 <CanonicalUsage file="event-triggered-assets/usage.md" />

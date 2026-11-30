@@ -10,6 +10,7 @@ import { defineConfig } from "astro/config";
 
 import aikenGrammar from "./src/assets/grammars/aiken.tmLanguage.json";
 import { docRouteMap, REPO_BRANCH, REPO_URL } from "./src/lib/manifest.ts";
+import { remarkCanonicalUsage } from "./src/lib/remark-canonical-usage.ts";
 import { remarkMermaid } from "./src/lib/remark-mermaid.ts";
 import { remarkRewriteLinks } from "./src/lib/remark-rewrite-links.ts";
 import { remarkTabs } from "./src/lib/remark-tabs.ts";
@@ -169,6 +170,15 @@ export default defineConfig({
   markdown: {
     processor: unified({
       remarkPlugins: [
+        // Runs first so the embedded document's headings exist before
+        // Starlight builds the table of contents, and so its relative links
+        // are resolved against `docs/` rather than the page.
+        remarkCanonicalUsage({
+          repoRoot,
+          routes: docRouteMap(),
+          repoUrl: REPO_URL,
+          branch: REPO_BRANCH,
+        }),
         remarkMermaid,
         remarkTabs,
         remarkRewriteLinks({

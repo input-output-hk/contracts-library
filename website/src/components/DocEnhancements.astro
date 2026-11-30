@@ -1,26 +1,14 @@
 ---
-import { getEntry, render } from "astro:content";
-
-import { entryId } from "../lib/manifest";
-
-interface Props {
-  /** Repository-relative path under `docs/`, e.g. `settings/usage.md`. */
-  file: string;
-}
-
-const { file } = Astro.props;
-const entry = await getEntry("upstream", entryId(file));
-
-if (!entry) {
-  throw new Error(
-    `Canonical usage document docs/${file} is missing or not in the upstream collection.`,
-  );
-}
-
-const { Content } = await render(entry);
+/**
+ * Browser behaviour for content that Markdown cannot express on its own:
+ * the tab groups built by `remark-tabs.ts` and the diagrams built by
+ * `remark-mermaid.ts`.
+ *
+ * Both scripts are inert on pages that use neither, so this can sit in the
+ * footer of every page. The Mermaid library is imported only when a diagram
+ * exists, and only once.
+ */
 ---
-
-<Content />
 
 <script>
   // Tabs produced by `remark-tabs.ts`. The chosen label is remembered, so
@@ -55,8 +43,8 @@ const { Content } = await render(entry);
     } catch {}
   };
 
-  // Links such as the document's own table of contents point into a panel
-  // that may be hidden; open it before the browser scrolls.
+  // Links such as the page's table of contents point into a panel that may be
+  // hidden; open it before the browser scrolls.
   const reveal = (hash: string) => {
     const id = decodeURIComponent(hash.slice(1));
     const target = id ? document.getElementById(id) : null;

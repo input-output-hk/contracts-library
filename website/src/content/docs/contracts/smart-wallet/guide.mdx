@@ -1,15 +1,24 @@
 ---
 title: Specification & usage
 description: The smart wallet specification summarized, followed by the complete usage guide.
-tableOfContents: false
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 2
 ---
 
-import CanonicalUsage from "../../../../components/CanonicalUsage.astro";
+import { Aside } from "@astrojs/starlight/components";
+
 import { docUrl } from "../../../../lib/manifest";
 
 This page summarizes the smart wallet specification and includes the complete
-usage guide. The canonical documents live in the repository; the full
-specification is linked below, and the usage guide is rendered here in full.
+usage guide. The canonical documents live in the repository.
+
+<Aside type="note" title="Read the specification">
+  The <a href={docUrl("smart-wallet/spec.md")}>canonical specification</a> has
+  the datum, every action, invariants and the threat model. The [transactions in
+  detail](/contracts/smart-wallet/transactions) page draws the five action
+  shapes.
+</Aside>
 
 ## What it is
 
@@ -51,7 +60,9 @@ address is one wallet for the life of the seed.
 
 The admin is key or script; a script admin is invoked as a withdraw-0. The
 delegated scripts are arbitrary withdraw-0 staking scripts, parameterized per
-wallet.
+wallet. See the
+[authorization helpers](https://github.com/input-output-hk/contracts-library/blob/main/offchain/meshjs/lib/src/authorization.ts)
+and [Architecture](/project/architecture).
 
 ## What each action does
 
@@ -84,14 +95,5 @@ the input's.
   cannot move.
 - Locks and delegated data are per-UTxO; different wallet instances can carry
   different restrictions.
-
-## Read the full specification
-
-The <a href={docUrl("smart-wallet/spec.md")}>canonical specification</a> has the
-datum, every action, invariants and the threat model. The
-[transactions in detail](/contracts/smart-wallet/transactions) page draws the
-five action shapes.
-
-## Usage
 
 <CanonicalUsage file="smart-wallet/usage.md" />

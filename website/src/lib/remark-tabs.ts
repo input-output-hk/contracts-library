@@ -12,7 +12,7 @@
  *
  * Each `tab:` marker opens a panel that runs until the next marker; `/tabs`
  * closes the group. The canonical documents therefore read as plain sections
- * on GitHub and as tabs on the website. `CanonicalUsage.astro` wires up the
+ * on GitHub and as tabs on the website. `DocEnhancements.astro` wires up the
  * switching.
  */
 
