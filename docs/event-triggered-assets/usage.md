@@ -124,6 +124,8 @@ Before any instrument transaction, the core must be deployed:
 > runtime from the registry node. Only the coupon policy (outside that cone)
 > bakes `cipPolicy`; the vault NFT policy is independent.
 
+<!-- tab: MeshJS -->
+
 ## Deploying an instrument
 
 ```ts
@@ -356,6 +358,8 @@ await buildGraduateIssuerTx({
 Finally, redeem the principal coupon at the vault with `buildRedeemTx` — the
 vault pays the principal back and the unit is settled.
 
+<!-- tab: Tx3 -->
+
 ## Off-chain usage: Tx3 client
 
 The Tx3 implementation lives in
@@ -543,6 +547,8 @@ Notes:
 - **Script bootstrap material.** `cip_policy_script`, `node_policy_script`,
   `plb_script`, `vault_script`, `coupon_script`, `params_script`, etc. carry
   the **single-CBOR** forms the ledger's mint/spend witness expects.
+
+<!-- /tabs -->
 
 ## Gotchas and safety notes
 

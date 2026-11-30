@@ -10,7 +10,9 @@ import { defineConfig } from "astro/config";
 
 import aikenGrammar from "./src/assets/grammars/aiken.tmLanguage.json";
 import { docRouteMap, REPO_BRANCH, REPO_URL } from "./src/lib/manifest.ts";
+import { remarkMermaid } from "./src/lib/remark-mermaid.ts";
 import { remarkRewriteLinks } from "./src/lib/remark-rewrite-links.ts";
+import { remarkTabs } from "./src/lib/remark-tabs.ts";
 
 const repoRoot = path.resolve(
   fileURLToPath(new URL(".", import.meta.url)),
@@ -167,6 +169,8 @@ export default defineConfig({
   markdown: {
     processor: unified({
       remarkPlugins: [
+        remarkMermaid,
+        remarkTabs,
         remarkRewriteLinks({
           repoRoot,
           routes: docRouteMap(),

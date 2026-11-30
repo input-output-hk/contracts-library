@@ -192,6 +192,8 @@ Each distinct `seedUtxo` yields a distinct script hash, so one script address
 hosts at most one wallet (one-shot mint). Deploy several wallets by
 parameterizing with different seeds.
 
+<!-- tab: MeshJS -->
+
 ## Off-chain usage: MeshJS builders
 
 The MeshJS builders are the primary developer-facing API. Install:
@@ -832,6 +834,8 @@ address. Depositor scripts use the same mechanics: publish on
 `Mint`/`UpdatePermissions`, invoke on `Deposit`, unregister on
 `UpdatePermissions`/`Close`.
 
+<!-- tab: Tx3 -->
+
 ## Off-chain usage: Tx3 client
 
 The Tx3 implementation lives in
@@ -933,6 +937,8 @@ just the funding party.
 `Admin` and `Member` are the key-authorized roles. The M-of-N floor supports N
 members on-chain, but a Tx3 party is a single key, so the reference and its
 tests use a 1-of-1 wallet.
+
+<!-- /tabs -->
 
 ## Gotchas and safety notes
 

@@ -114,6 +114,8 @@ adding the Settings UTxO to its transactions as a **reference input**:
   exactly one asset with unit `policyId + settingsTokenName`, then decode its
   inline datum into `{ current, next, nextApply }`.
 
+<!-- tab: MeshJS -->
+
 ## Off-chain usage: MeshJS builders
 
 The MeshJS builders are the primary developer-facing API. Install:
@@ -248,6 +250,8 @@ authorizer: { scriptCbor: daoScriptCbor },            // redeemer defaults to un
 // or reference-based: authorizer: { reference: utxoCarryingTheScript, scriptHash: daoScriptHash }
 ```
 
+<!-- tab: Tx3 -->
+
 ## Off-chain usage: Tx3 client
 
 The Tx3 implementation lives in
@@ -350,6 +354,8 @@ and invoked via a withdraw-0 keyed by its reward address
 > Tx3 template's runtime arguments are snake_case (see
 > [`offchain/tx3/settings/tests/devnet.test.ts`](../../offchain/tx3/settings/tests/devnet.test.ts)
 > for the exact call shapes used in CI).
+
+<!-- /tabs -->
 
 ## Gotchas and safety notes
 

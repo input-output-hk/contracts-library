@@ -71,6 +71,11 @@ its own `npm install` at the root.
 - `src/lib/remark-rewrite-links.ts` — rewrites relative links in `docs/` so the
   same prose works on GitHub, in the rendered project pages, and in the
   Markdown twins.
+- `src/lib/remark-tabs.ts`: groups sections of a `docs/` file into tabs. Wrap
+  them in `<!-- tab: MeshJS -->`, `<!-- tab: Tx3 -->` and `<!-- /tabs -->`
+  comments; GitHub hides the comments and shows plain sections.
+- `src/lib/remark-mermaid.ts`: hands ` ```mermaid ` fences to the browser,
+  where `CanonicalUsage` renders them with the site palette.
 - `astro.config.mjs` — Starlight config, the hand-written sidebar, the Aiken
   grammar for code samples, and the Markdown pipeline.
 - `scripts/check-llms.mjs` — validates `/llms.txt`; it fails on a broken link,

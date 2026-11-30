@@ -28,6 +28,7 @@
     "@astrojs/check": "^0.9.6",
     "@astrojs/svelte": "^9.0.1",
     "html-to-image": "^1.11.13",
+    "mermaid": "^12.3.0",
     "svelte": "^5.57.3",
     "tx-diagram-ui": "file:./tx-diagram-ui",
     "typescript": "^5.9.3",

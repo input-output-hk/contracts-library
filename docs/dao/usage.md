@@ -173,6 +173,8 @@ The option list a proposal carries in `results` is `List<ScriptHash>`:
 index = option id, so a proposal with three options references three effect
 hashes.
 
+<!-- tab: MeshJS -->
+
 ## Stake positions (MeshJS)
 
 The MeshJS builders are the primary developer-facing API. Install:
@@ -419,6 +421,8 @@ effects are not blocked from running their own withdrawals — guarding
 against an illegitimate victory claim is each effect script's own job
 (`am_i_the_winner`).
 
+<!-- tab: Tx3 -->
+
 ## Off-chain usage: Tx3 client
 
 The Tx3 implementation lives in
@@ -556,6 +560,8 @@ Notes:
 - **Devnet kit only.** `devnetPay`, `devnetDeployAuthorizer`,
   `devnetMintStaked` (and the `Faucet`/`Publisher` parties) exist to
   bootstrap a trix devnet in tests; never use them in production builders.
+
+<!-- /tabs -->
 
 ## Gotchas and safety notes
 

@@ -119,6 +119,8 @@ validity lower bound must be **strictly after** `recovery_time`: a lower bound
 exactly at `recovery_time` is rejected, so use `recovery_time + 1` ms or later
 at the boundary (spec §4.3).
 
+<!-- tab: MeshJS -->
+
 ## Off-chain usage: MeshJS builders
 
 See the [MeshJS vesting README](../../offchain/meshjs/lib/src/vesting/README.md)
@@ -141,6 +143,8 @@ For a script `beneficiary`/`locker`, pass an `authorizer`
 (`{ scriptCbor, redeemer }` or a reference script). On non-public networks
 (Yaci, private chains), pass `customSlotConfig` so the millisecond `now` maps to
 the right slot.
+
+<!-- tab: Tx3 -->
 
 ## Off-chain usage: Tx3
 
@@ -167,6 +171,8 @@ the key-authorized, ada-only, single-input paths (see the
 [protocol README](../../offchain/tx3/vesting/README.md) for scope notes);
 script credentials, multi-asset bundles, and batched claims go through the
 MeshJS builders.
+
+<!-- /tabs -->
 
 ## Gotchas and safety notes
 
