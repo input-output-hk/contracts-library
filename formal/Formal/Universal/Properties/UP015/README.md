@@ -49,6 +49,8 @@ general audit readiness.
 General definition, model-authoring, and integration work remains open in issues
 #23, #33, #36, #89, and #96.
 
+The [output-order rule](OutputOrder.lean) takes a reordering with a proof that it preserves the list elements and their multiplicities. Reversal recovers the registered claim and applicability predicate. Any reordering fixes a single output, so Cancel and both target-bound payout models cannot witness an order change. The action must permit the selected reordering with its original redeemer. [Domain checks](Tests/Domains.lean)
+
 ## Property-owned execution
 
 [Run.lean](Run.lean) selects TxM-007 and declares the goals for the shared
