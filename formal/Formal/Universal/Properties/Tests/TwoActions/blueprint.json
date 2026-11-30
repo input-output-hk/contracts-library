@@ -1,0 +1,78 @@
+{
+  "preamble": {
+    "title": "no-witness-labs/two-actions",
+    "description": "Fieldless spending actions with opposite outcomes",
+    "version": "0.0.0",
+    "plutusVersion": "v3",
+    "compiler": {
+      "name": "Aiken",
+      "version": "v1.1.21+42babe5"
+    },
+    "license": "Apache-2.0"
+  },
+  "validators": [
+    {
+      "title": "action_gate.action_gate.spend",
+      "datum": {
+        "title": "datum",
+        "schema": {
+          "$ref": "#/definitions/action_gate~1KeyDatum"
+        }
+      },
+      "redeemer": {
+        "title": "action",
+        "schema": {
+          "$ref": "#/definitions/action_gate~1Action"
+        }
+      },
+      "compiledCode": "58c001010029800aba2aba1aab9faab9eaab9dab9a48888896600264653001300700198039804000cc01c0092225980099b8748008c01cdd500144c8cc8a60022b30013001300a375400513259800980118059baa0078a518a504028601a60166ea800a2c804a60146ea801a601a0069112cc004c01000a2b3001300e37540130038b201e8acc004cdc3a400400515980098071baa009801c5900f45900c2018180598060009b8748000c020dd50014590060c01c004c00cdd5003c52689b2b20021",
+      "hash": "0a58caf3c321f5e46ce2283bee6a23eb83823bc009cf53b6a2bf857f"
+    },
+    {
+      "title": "action_gate.action_gate.else",
+      "redeemer": {
+        "schema": {}
+      },
+      "compiledCode": "58c001010029800aba2aba1aab9faab9eaab9dab9a48888896600264653001300700198039804000cc01c0092225980099b8748008c01cdd500144c8cc8a60022b30013001300a375400513259800980118059baa0078a518a504028601a60166ea800a2c804a60146ea801a601a0069112cc004c01000a2b3001300e37540130038b201e8acc004cdc3a400400515980098071baa009801c5900f45900c2018180598060009b8748000c020dd50014590060c01c004c00cdd5003c52689b2b20021",
+      "hash": "0a58caf3c321f5e46ce2283bee6a23eb83823bc009cf53b6a2bf857f"
+    }
+  ],
+  "definitions": {
+    "ByteArray": {
+      "dataType": "bytes"
+    },
+    "action_gate/Action": {
+      "title": "Action",
+      "anyOf": [
+        {
+          "title": "Allow",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": []
+        },
+        {
+          "title": "Deny",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": []
+        }
+      ]
+    },
+    "action_gate/KeyDatum": {
+      "title": "KeyDatum",
+      "anyOf": [
+        {
+          "title": "KeyDatum",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "title": "key",
+              "$ref": "#/definitions/ByteArray"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
