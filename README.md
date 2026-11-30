@@ -75,6 +75,32 @@ The full, status-tracked catalog lives in the [PRD](docs/PRD.md#7-contract-catal
 
 More candidates (escrow, AMM, CIP-68, programmable tokens, …) are explored and triaged in the PRD.
 
+## Documentation
+
+- [Product Requirements (PRD)](docs/PRD.md) — what we ship, goals, catalog.
+- [Architecture](docs/ARCHITECTURE.md) — composability conventions every
+  contract follows.
+- [Formal proofs](formal/README.md) — machine-checked Lean 4 proofs of the
+  specs, plus the build pipeline and `blaster` tractability notes.
+
+## Ecosystem
+
+This is how ContractsLibrary relates to other libraries in the ecosystem:
+
+```mermaid
+flowchart TB
+    A["<b>Cardano Foundation Templates</b><br/>end-to-end dApps that might consume these contracts"]
+    L["<b>ContractsLibrary</b><br/>complete use-case contracts, on-chain + off-chain"]
+    P["<b>Primitives</b><br/>low-level on-chain building blocks.<br/><i>design-patterns · merkle patricia forestry</i>"]
+
+    A --> L --> P
+
+    style L fill:#0033ad,stroke:#001f6b,color:#fff
+```
+
+- **Below** ([design-patterns](https://github.com/Anastasia-Labs/design-patterns), [merkle patricia forestry](https://github.com/aiken-lang/merkle-patricia-forestry)) are lower-level building blocks (stake validators, batching, linked lists, authenticated key/value stores) that a contract may compose with, and in some cases depend on, rather than complete use cases.
+- **Above** ([Cardano Foundation templates](https://github.com/cardano-foundation/cardano-templates)) are end-to-end examples that wire finished contracts into working applications.
+
 ## Developing this library
 
 <details>
@@ -118,32 +144,6 @@ just fmt
 ```
 
 </details>
-
-## Documentation
-
-- [Product Requirements (PRD)](docs/PRD.md) — what we ship, goals, catalog.
-- [Architecture](docs/ARCHITECTURE.md) — composability conventions every
-  contract follows.
-- [Formal proofs](formal/README.md) — machine-checked Lean 4 proofs of the
-  specs, plus the build pipeline and `blaster` tractability notes.
-
-## Ecosystem
-
-This is how ContractsLibrary relates to other libraries in the ecosystem:
-
-```mermaid
-flowchart TB
-    A["<b>Cardano Foundation Templates</b><br/>end-to-end dApps that might consume these contracts"]
-    L["<b>ContractsLibrary</b><br/>complete use-case contracts, on-chain + off-chain"]
-    P["<b>Primitives</b><br/>low-level on-chain building blocks.<br/><i>design-patterns · merkle patricia forestry</i>"]
-
-    A --> L --> P
-
-    style L fill:#0033ad,stroke:#001f6b,color:#fff
-```
-
-- **Below** ([design-patterns](https://github.com/Anastasia-Labs/design-patterns), [merkle patricia forestry](https://github.com/aiken-lang/merkle-patricia-forestry)) are lower-level building blocks (stake validators, batching, linked lists, authenticated key/value stores) that a contract may compose with, and in some cases depend on, rather than complete use cases.
-- **Above** ([Cardano Foundation templates](https://github.com/cardano-foundation/cardano-templates)) are end-to-end examples that wire finished contracts into working applications.
 
 ## Related work
 
