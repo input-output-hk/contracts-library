@@ -79,20 +79,15 @@ step and that the model accepts each step. [Chain definition](MultiTx.lean#L105-
 
 ### Earlier proof target and property IDs
 
-The earlier proof modules under `Formal.LinearVesting.Old` use their own
-fixture from commit `d629dce7`, with script hash
+The earlier proof suite targets the validator at `d629dce7`, with script hash
 `95da21788eb1f59f51aad9669eb8c8b7081ab618c1f29b871925894a`.
-Run these commands from `formal/` to prepare it and check the suite.
-[Archived metadata](Old/validator-metadata.json)
+Check out `4dad7c08` to build the suite with its original validator metadata
+and fixture recipe.
+[Archived sources and metadata](https://github.com/no-witness-labs/contracts-library/tree/4dad7c08e79a7443ebfabf03bfca659802ce081e/formal/Formal/LinearVesting/Old) · [Archived build instructions](https://github.com/no-witness-labs/contracts-library/blob/4dad7c08e79a7443ebfabf03bfca659802ce081e/formal/Formal/LinearVesting/README.md#L80-L96)
 
-```sh
-just vesting-snapshot
-lake build +Formal.LinearVesting.Old.Robustness
-```
-
-A successful run ends with `Build completed successfully`. The table maps the
-earlier draft’s IDs to related entries in the current catalogue. Apply the
-statement and hypotheses of each cited theorem when comparing coverage.
+The table maps the earlier draft’s IDs to related entries in the current
+catalogue. Apply the statement and hypotheses of each cited theorem when
+comparing coverage.
 [Earlier property list at `2fbe7ac`](https://github.com/no-witness-labs/contracts-library/blob/2fbe7ac4c4ed8821aa4a03966ac0a949bc25ecf1/formal/Formal/LinearVesting/properties.json)
 
 | Earlier ID | Earlier property | Related current IDs |

@@ -1,4 +1,4 @@
-"""Prepare the pinned current and archived vesting validators."""
+"""Prepare the pinned linear vesting validator."""
 
 import hashlib
 import json
@@ -22,7 +22,7 @@ def prepare(formal, module, source_commit, expected_hash, flat_name):
             raise ValueError(f"{metadata_path}: expected {key} to be {expected!r}")
 
     cbor = bytes.fromhex(metadata["cbor_hex"])
-    # Both programs have one CBOR byte-string wrapper with a uint16 length.
+    # The pinned program has one CBOR byte-string wrapper with a uint16 length.
     if cbor[:1] != b"\x59" or int.from_bytes(cbor[1:3], "big") != len(cbor) - 3:
         raise ValueError("expected one CBOR byte string around the vesting Flat bytes")
     script_hash = hashlib.blake2b(b"\x03" + cbor, digest_size=28).hexdigest()
@@ -61,17 +61,10 @@ def main():
         "22de5b9b3db7c2e9f7cef943d5c8a6e667193114328c9676276a8bb1",
         "linear_vesting_spend.flat",
     )
-    prepare(
-        formal,
-        "Formal/LinearVesting/Old",
-        "d629dce7ef1a6af883215c076adc964bd37152a1",
-        "95da21788eb1f59f51aad9669eb8c8b7081ab618c1f29b871925894a",
-        "linear_vesting_old_spend.flat",
-    )
 
 
 if __name__ == "__main__":
     try:
         main()
     except (KeyError, OSError, TypeError, ValueError) as error:
-        raise SystemExit(f"Could not prepare the vesting snapshots: {error}")
+        raise SystemExit(f"Could not prepare the vesting snapshot: {error}")

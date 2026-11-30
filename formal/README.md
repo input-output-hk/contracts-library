@@ -30,12 +30,12 @@ formal/
         ├── {Claim,Cancel}{Sound,Complete}.lean
         ├── Robustness.lean and Functionality.lean
         ├── MultiTx.lean and Corollaries.lean
-        ├── Tests.lean                     # concrete fixtures and checks
-        └── Old/                          # earlier proof target
+        └── Tests.lean                     # concrete fixtures and checks
 ```
 
-The [linear-vesting README](Formal/LinearVesting/README.md) documents each
-transaction shape and the command to run the earlier proof target.
+The linear vesting guide documents the transaction shapes and links to the
+earlier proof suite and its build instructions.
+[Linear vesting guide](Formal/LinearVesting/README.md)
 
 ## Prerequisites
 
@@ -63,9 +63,9 @@ Without Nix, install manually:
 
 ## Build
 
-Prepare the vesting Flat files before running Lake. The recipe verifies the
-current and archived script hashes against their recorded CBOR.
-[Current metadata](Formal/LinearVesting/validator-metadata.json) · [Archived metadata](Formal/LinearVesting/Old/validator-metadata.json)
+Prepare the pinned vesting Flat file before running Lake. The recipe checks
+the script hash against the recorded CBOR.
+[Validator metadata](Formal/LinearVesting/validator-metadata.json)
 
 ```bash
 cd formal
@@ -86,7 +86,7 @@ recipe runs `lake update` when you intend to refresh those revisions.
 
 Git ignores the generated files under `Scripts/`. `just flats` builds the
 checked-out Aiken validators and encodes the other spending and minting
-fixtures. The vesting fixtures come from the recorded snapshots.
+fixtures. The vesting fixture comes from its recorded snapshot.
 
 A failing `blaster` goal can be debugged with its options, e.g.
 `blaster (verbose: 1)` or `blaster (gen-cex: 1)` to print a counterexample.
