@@ -54,20 +54,28 @@ its own `npm install` at the root.
   the newcomer primer, install instructions, and each contract's overview,
   transactions and specification & usage pages.
 - `../docs/`: canonical specs and usage guides. Project documents are rendered
-  by `src/pages/project/[doc].astro` from the `upstream` content collection;
-  contract specs are linked on GitHub, while each contract's usage guide is
-  rendered into its site guide page. The site never copies their prose.
+  by `src/pages/project/[doc].astro` from the `upstream` content collection.
+  Each contract's usage guide is inlined into its site guide page at build time;
+  its specification is served as a Markdown twin at
+  `/contracts/<contract>/spec.md` and linked on GitHub. The site never copies
+  their prose.
 - `src/lib/manifest.ts`: the catalog, with one entry per contract (slug, name,
-  summary, status, category, spec status) mapping it to its documents in
-  `docs/`. Adding a contract starts here.
+  summary, category) mapping it to its documents in `docs/`. Adding a contract
+  starts here.
 - `src/data/<contract>/*.json`: data for the transaction and lifecycle
   diagrams, validated at build time.
 - `tx-diagram-ui/`: the vendored transaction-diagram package. It is a local
   package imported by name; see its [`README`](tx-diagram-ui/README.md).
 - `src/pages/`: project document routes and their Markdown twins
-  (`<route>.md`), plus `llms.txt`.
-- `src/components/`: `ContractGrid`, `StatusBadge`, `TxChain`, `TxDiagram`,
-  `CanonicalUsage` and the Starlight overrides in `overrides/`.
+  (`<route>.md`), contract specification twins
+  (`/contracts/<contract>/spec.md`), plus `llms.txt`.
+- `src/components/`: `ContractGrid`, `TxChain`, `TxDiagram`,
+  `DocEnhancements` (the tab and Mermaid browser behaviour) and the Starlight
+  overrides in `overrides/`.
+- `src/lib/remark-canonical-usage.ts`: inlines `docs/<file>` into a guide page at
+  the remark stage, so the embedded sections join the page's table of contents,
+  anchors and search entries. Pages mark the spot with
+  `<CanonicalUsage file="settings/usage.md" />`.
 - `src/lib/remark-rewrite-links.ts`: rewrites relative links in `docs/` so the
   same prose works on GitHub, in the rendered project pages, and in the
   Markdown twins.
@@ -75,11 +83,12 @@ its own `npm install` at the root.
   them in `<!-- tab: MeshJS -->`, `<!-- tab: Tx3 -->` and `<!-- /tabs -->`
   comments; GitHub hides the comments and shows plain sections.
 - `src/lib/remark-mermaid.ts`: hands ` ```mermaid ` fences to the browser,
-  where `CanonicalUsage` renders them with the site palette.
+  where `DocEnhancements` renders them with the site palette.
 - `astro.config.mjs`: Starlight config, the hand-written sidebar, the Aiken
   grammar for code samples, and the Markdown pipeline.
 - `scripts/check-llms.mjs`: validates `/llms.txt`; it fails on a broken link,
-  a missing Markdown twin, or a relative link inside a twin.
+  a missing Markdown twin, or a relative link inside a twin. A twin with no page
+  of its own is allowed only for a contract specification.
 
 `dist/` and `.astro/` are build output and gitignored.
 
