@@ -1,4 +1,4 @@
-# Linear Vesting — Usage Guide
+# Linear Vesting: Usage Guide
 
 How to lock, claim, and cancel a **linear vesting** instance: a UTxO that
 releases a bundle of assets to a single beneficiary between a start and end
@@ -37,13 +37,13 @@ stateDiagram-v2
     Locked --> [*]: cancel (locker, now > recovery_time)
 ```
 
-- **lock** — the locker creates the vesting UTxO with an inline `VestingDatum`
+- **lock**: the locker creates the vesting UTxO with an inline `VestingDatum`
   and the asset bundle. This is pure off-chain construction: the validator does
   not run at lock time.
-- **claim** — the beneficiary withdraws the vested portion. Before `end_time`, a
+- **claim**: the beneficiary withdraws the vested portion. Before `end_time`, a
   continuing output must keep the unvested remainder under the **same** datum;
   at or after `end_time` the whole bundle may be taken.
-- **cancel** — after `recovery_time` (strictly), the locker may recover whatever
+- **cancel**: after `recovery_time` (strictly), the locker may recover whatever
   the beneficiary left unclaimed. No continuation is created.
 
 ## Roles
@@ -162,7 +162,7 @@ await client.cancel({ vesting_ref, since_slot });                   // now > rec
 
 Bind `Locker`/`Beneficiary` to the wallets owning the datum's key credentials
 and `Vesting` to the script address. `since_slot` sets the validity lower
-bound — the on-chain `now`; compute `required_ada` from the *start time of
+bound (the on-chain `now`); compute `required_ada` from the *start time of
 that slot* with the MeshJS `vestedQuantity` helper. The Tx3 lock wrapper
 rejects invalid schedules, non-ada bundles, underfunding, and (by default)
 ada above the datum total; use the generated `client.lock` directly only if
@@ -197,9 +197,9 @@ MeshJS builders.
 
 ## Where to go next
 
-- [Spec](spec.md) — behavior, invariants, threat model, must-accept/reject rules.
-- [MeshJS builders](../../offchain/meshjs/lib/src/vesting/README.md) — API and
+- [Spec](spec.md): behavior, invariants, threat model, must-accept/reject rules.
+- [MeshJS builders](../../offchain/meshjs/lib/src/vesting/README.md): API and
   worked examples.
-- [Tx3 implementation](../../offchain/tx3/vesting/README.md) — protocol,
+- [Tx3 implementation](../../offchain/tx3/vesting/README.md): protocol,
   templates, and devnet tests.
-- [Blueprint](../../onchain/plutus.json) — compiled validator and schemas.
+- [Blueprint](../../onchain/plutus.json): compiled validator and schemas.

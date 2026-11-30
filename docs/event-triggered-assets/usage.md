@@ -1,4 +1,4 @@
-# Event-Triggered Assets — Usage Guide
+# Event-Triggered Assets: Usage Guide
 
 How to deploy and operate the **tokenized bond**, a CIP-113 programmable
 token whose units are **certificates**. A certificate's asset name is one
@@ -6,14 +6,14 @@ byte carrying its current **step** (`0` at deposit, `N` at maturity) and its
 inline datum carries `{ start, commit, cnt_policy }`. Deposits are
 **permissionless**: each moves one unit's principal into a chosen **vault**
 and mints a step-`0` certificate. Over the bond's life a certificate claims
-scheduled **coupon** tokens (`cNt` — plain native assets whose asset name is
+scheduled **coupon** tokens (`cNt`: plain native assets whose asset name is
 the decimal lovelace amount they are worth) and redeems them at its vault
 (**burn-to-pay**); at maturity it claims a principal-only coupon and is
 retired. Every advance or retirement carries its coupon.
 
-The instrument ships three withdraw-zero validators — `issuance` (minting
+The instrument ships three withdraw-zero validators, `issuance` (minting
 logic and registration authority), `transfer` (name-monotone) and
-`third_party` (the opt-in issuer trigger) — plus a `vault` spending validator,
+`third_party` (the opt-in issuer trigger), plus a `vault` spending validator,
 a per-vault `coupon_policy` and the `vault_nft_policy` (see the on-chain
 listing below). All are exercised **by the CIP-113 core infrastructure**: the
 Programmable Logic Base custodies every certificate UTxO and dispatches spends
@@ -65,11 +65,11 @@ stateDiagram-v2
 The coupon terms (`interval`, `amounts`) are **baked into each vault's coupon
 policy**; the certificate's `cnt_policy` datum selects them. Times:
 
-- **deposit** — `start` is pinned to the transaction's finite validity upper
+- **deposit**: `start` is pinned to the transaction's finite validity upper
   bound (I6); it is the certificate's timeline origin.
-- **claim** — step `k` (1-indexed) opens at `start + k * interval`; the
+- **claim**: step `k` (1-indexed) opens at `start + k * interval`; the
   certificate advances `k-1 → k` and its coupon (`amounts[k-1]`) is minted.
-- **graduation** — at maturity, `start + N * interval` where
+- **graduation**: at maturity, `start + N * interval` where
   `N = length(amounts)`; the retired certificate claims the principal coupon.
   Afterwards the window stays open with **no upper bound** (graduation is
   opt-in, never forced).
@@ -88,7 +88,7 @@ policy**; the certificate's `cnt_policy` datum selects them. Times:
 Authorization: the issuer is a pluggable `Credential` (key = required signer,
 script = withdraw-0). The issuer-triggered paths are **opt-in**: they work
 only for certificates whose datum commits a payment credential
-(`commit: Some(pay)`), and the coupon minted is bound to `pay` — the issuer can
+(`commit: Some(pay)`), and the coupon minted is bound to `pay`: the issuer can
 trigger but never redirect (I9).
 
 ## Prerequisite: the CIP-113 core
@@ -98,29 +98,29 @@ CIP-113 programmable-token framework (see
 [`documentation/09-DEVELOPING-MODULES.md`](https://github.com/cardano-foundation/cip113-programmable-tokens/blob/main/documentation/09-DEVELOPING-MODULES.md)).
 Before any instrument transaction, the core must be deployed:
 
-1. **Parameterize the core scripts** in dependency order — the one-shot
+1. **Parameterize the core scripts** in dependency order. The one-shot
    `OutputReference` seeds and the sibling script hashes chain into each
    other (the e2e harness
    [`offchain/meshjs/e2e/src/cip113/scripts.ts`](../../offchain/meshjs/e2e/src/cip113/scripts.ts)
    is the reference).
-2. **Genesis transactions** — registry origin node, `IssuanceCborHex`
+2. **Genesis transactions**: registry origin node, `IssuanceCborHex`
    template, upgrade-multisig config, protocol params
    ([`offchain/meshjs/e2e/src/cip113/deploy.ts`](../../offchain/meshjs/e2e/src/cip113/deploy.ts)
    is the reference; the Tx3 protocol carries the same four as
    `core_init_registry` / `core_init_cbor_hex` /
    `core_init_upgrade_config` / `core_init_protocol_params`).
-3. **Register every withdraw-0 stake credential** — Conway evaluates the
+3. **Register every withdraw-0 stake credential.** Conway evaluates the
    `publish` script purpose for script-credential registrations, so each
    module's own script must ride along as the certificate witness. The bond
    has exactly three: `issuance`, `transfer`, `third_party` (the vault spend
    validator and the two mint policies carry no stake credential).
-4. **Apply the bond's parameters** — `applyBond` resolves the dependency
+4. **Apply the bond's parameters.** `applyBond` resolves the dependency
    order: transfer / third-party logic and vault NFT policy → vault → minting
    logic → `issuance_mint` (the governed policy) → coupon policy.
 
 > **Dependency order.** The governed policy id is a hash *of* the
 > `issuance_mint` script applied to the minting-logic credential, so no
-> instrument validator may bake it — the module validators resolve it at
+> instrument validator may bake it; the module validators resolve it at
 > runtime from the registry node. Only the coupon policy (outside that cone)
 > bakes `cipPolicy`; the vault NFT policy is independent.
 
@@ -143,7 +143,7 @@ bond.cipPolicy;       // governed policy id (the certificate policy)
 bond.cntPolicy;       // this bond's coupon policy id
 bond.vaultHash;       // vault spending validator hash (the vault address)
 bond.vaultNftCs;      // vault NFT policy id
-bond.withdrawCredentials; // [issuance, transfer, thirdParty] — register these
+bond.withdrawCredentials; // [issuance, transfer, thirdParty]; register these
 ```
 
 `deployment` is the deployed core (`CoreDeployment`: the applied core scripts,
@@ -154,7 +154,7 @@ withdraw-0 stake credentials; the instrument is live.
 ## Create the vault
 
 Vault creation is **out of scope** for the on-chain validators (I10, §7): the
-only check is the vault NFT policy — the deployment's authority mints exactly
+only check is the vault NFT policy: the deployment's authority mints exactly
 one NFT per vault. The vault UTxO carries its `VaultDatum` (binding the
 coupon policy) and starts funded with the coupon reserve:
 
@@ -170,7 +170,7 @@ await buildCreateVaultTx({
 ```
 
 Whoever creates a vault must fund it and keep it funded; the vault is an
-escrow — the owner can top it up at any time but cannot withdraw on-chain
+escrow. The owner can top it up at any time but cannot withdraw on-chain
 (§7). Top up a vault's coupon reserve with `buildVaultTopUpTx`:
 
 ```ts
@@ -190,7 +190,7 @@ vault NFT and inline datum is not a vault and can never be spent.
 The vault is a single UTxO: every deposit, top-up and redemption serializes on
 it. Because `VaultTopUp` is permissionless and accepts any positive amount, a
 third party can respend the vault and invalidate concurrent transactions built
-on the stale outpoint. This is a liveness limitation, not a loss — honest
+on the stale outpoint. This is a liveness limitation, not a loss: honest
 transactions can be rebuilt and the donation stays in the vault (§7).
 Deployments that need higher throughput should shard across vaults with
 different `cnt_policy`s; a minimum top-up only raises the griefing cost.
@@ -200,7 +200,7 @@ different `cnt_policy`s; a minimum top-up only raises the griefing cost.
 One transaction inserts the bond's `RegistryNode` into the core registry and
 pins its stance (name-monotone transfer logic, issuer-triggered third-party
 logic, empty unfracking hook, empty global state). **No certificate is
-minted** — the same registration serves every later deposit:
+minted**: the same registration serves every later deposit:
 
 ```ts
 import { buildRegisterTx } from "@contracts-library/meshjs";
@@ -251,7 +251,7 @@ transaction needs no signature beyond the fee payer.
 **Transfer** (§4.3) moves the certificate and with it that unit's right to
 future coupons and the principal claim. The name is preserved; `commit` must
 be cleared on an owner change. **Authorize** (§4.4) is a self-transfer that
-writes (or clears) the payout commitment — only a self-transfer may change
+writes (or clears) the payout commitment, and only a self-transfer may change
 `commit`:
 
 | Builder | Purpose | Key args |
@@ -268,7 +268,7 @@ Claiming the step-`k` coupon advances the certificate `k-1 → k` (same owner,
 same datum, one unit) and mints `amounts[k-1]` under the certificate's
 `cnt_policy`. The **issuer-triggered** path is permissionless on the holder
 side but requires a committed certificate; the coupon is delivered to the
-committed payment credential as a plain enterprise output — no stake
+committed payment credential as a plain enterprise output, with no stake
 credential, datum or reference script (I9):
 
 ```ts
@@ -300,11 +300,11 @@ deadline (I3).
 
 Coupons redeem at the vault for their face value: the coupons are burned and
 the vault releases exactly the decoded sum (I4), **while the vault holds that
-liquidity** — redemption is first-come-first-served against the vault's
+liquidity**. Redemption is first-come-first-served against the vault's
 available balance, so an underfunded vault makes redemptions fail until it is
 topped up (the coupon is not burned, so the claim survives). Payouts are named
 in the redeemer; payout outputs get at least the ledger min-ADA, and the excess
-over the named amount comes from the payer's wallet — the vault's loss stays
+over the named amount comes from the payer's wallet, so the vault's loss stays
 exactly the burned value:
 
 ```ts
@@ -327,8 +327,8 @@ continuation (I10).
 ## Graduation
 
 At maturity the certificate is retired: its final name is burned (no
-continuation) and the principal coupon — named `encode(principal)` under the
-certificate's `cnt_policy` — is minted (I5). The **issuer-triggered** path
+continuation) and the principal coupon (named `encode(principal)` under the
+certificate's `cnt_policy`) is minted (I5). The **issuer-triggered** path
 requires the commitment and delivers the coupon to `pay` as a plain
 enterprise output, leaving a certificate-less **ghost shell** that preserves the
 spent UTxO's address and datum byte-for-byte (the issuer can trigger but never
@@ -355,7 +355,7 @@ await buildGraduateIssuerTx({
 | --- | --- | --- |
 | `buildGraduateOwnerTx` | Owner-signed retirement (§4.7) | `bond`, `node`, `certificate`, `step`, `couponAddress`, `holderStakeHash`, `validFromSlot` (no continuation) |
 
-Finally, redeem the principal coupon at the vault with `buildRedeemTx` — the
+Finally, redeem the principal coupon at the vault with `buildRedeemTx`. The
 vault pays the principal back and the unit is settled.
 
 <!-- tab: Tx3 -->
@@ -382,11 +382,11 @@ import { Party } from "tx3-sdk";
 
 const client = (signer: Party) =>
   new Client({ endpoint: "http://localhost:8164" }, "local")
-    .withSigner(signer);       // issuer / depositor / holder / fee payer —
+    .withSigner(signer);       // issuer / depositor / holder / fee payer:
                                // the protocol's only declared party
 ```
 
-Bind the protocol environment once per instrument — the applied script hashes
+Bind the protocol environment once per instrument: the applied script hashes
 and their **single-CBOR** forms (the ledger's witness/reference content), the
 reward-address bytes of every withdraw-0, and the reference UTxOs every
 transaction carries:
@@ -565,7 +565,7 @@ Notes:
 - **Burn-to-pay exactness (I4).** The redeemer names the payouts and their
   total must be exactly `Σ decode(name) × burned_quantity`; the vault loses
   exactly that. Payout outputs may carry the ledger min-ADA instead of the
-  named amount — the excess is the payer's.
+  named amount; the excess is the payer's.
 - **Committed trigger only (I9).** The issuer-triggered paths require
   `commit: Some(pay)`, and every output carrying the coupon must pay `pay` as a
   plain enterprise output (no stake credential, datum or reference script), so
@@ -592,17 +592,17 @@ Notes:
   `vault_nft_cs` NFT; the deposit, top-up and redemption require it, so a fake
   output at the vault address can never back a certificate. Creation is out of
   scope; the vault is an escrow with no owner withdrawal path (§7), so fund it
-  through `buildBondDepositTx`/`buildVaultTopUpTx` — ADA sent to the vault
+  through `buildBondDepositTx`/`buildVaultTopUpTx`. ADA sent to the vault
   address without the NFT and inline datum is locked forever.
 - **Names are raw bytes.** The certificate's name is its step, exactly one
   byte (`N ≤ 255`); a coupon's name is the decimal bytes of its lovelace value
-  (leading zeros rejected on-chain). Tx3 string literals are UTF-8 —
+  (leading zeros rejected on-chain). Tx3 string literals are UTF-8:
   `"1040"` encodes as the coupon's actual bytes; passing hex text creates a
   different asset name.
 - **Script framing is the single most common off-chain failure.** The ledger
   hashes the **content** directly (`blake2b224(0x03 || content)`, where
   `content` is the single-CBOR form) while `applyParamsToScript` returns the
-  double-CBOR form — so `scriptHashOf(code) = resolveScriptHash(code)` equals
+  double-CBOR form, so `scriptHashOf(code) = resolveScriptHash(code)` equals
   the ledger hash of `unwrapCborBytes(code)`, and the registry's
   `apply_hashed_parameter` reconstructs the **single** form. Use
   `unwrapCborBytes` for witness/reference content and the library's
@@ -617,16 +617,16 @@ Notes:
 
 ## Where to go next
 
-- [Spec](spec.md) — full transaction tables (§4), invariants (§6), and the
+- [Spec](spec.md): full transaction tables (§4), invariants (§6), and the
   threat model (§7).
-- [On-chain code](../../onchain/validators/event_triggered_assets.ak) — the
+- [On-chain code](../../onchain/validators/event_triggered_assets.ak): the
   three withdraw-zero validators, the vault spend validator and the two mint
   policies; composable predicates and tests in
   [`contracts_library/event_triggered/`](https://github.com/input-output-hk/contracts-library-aiken/tree/v0.1.0/lib/contracts_library/event_triggered).
-- [MeshJS e2e test](../../offchain/meshjs/e2e/test/event_triggered.e2e.test.ts) —
+- [MeshJS e2e test](../../offchain/meshjs/e2e/test/event_triggered.e2e.test.ts):
   the owner happy path over the real CIP-113 core against a Yaci devnet.
-- [Tx3 devnet test](../../offchain/tx3/event-triggered-assets/tests/devnet.test.ts) —
+- [Tx3 devnet test](../../offchain/tx3/event-triggered-assets/tests/devnet.test.ts):
   the full lifecycle with the generated client, owner and issuer-triggered
   paths, including the core bootstrap.
-- [Architecture](../ARCHITECTURE.md) — composability conventions shared by
+- [Architecture](../ARCHITECTURE.md): composability conventions shared by
   every contract in the library.
