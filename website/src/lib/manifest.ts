@@ -18,15 +18,6 @@ export function docUrl(file: string): string {
   return `${REPO_URL}/blob/${REPO_BRANCH}/docs/${file}`;
 }
 
-export type ContractStatus =
-  | "Candidate"
-  | "Exploring"
-  | "Selected: Now"
-  | "Selected: Later"
-  | "In progress"
-  | "Ready-to-audit"
-  | "Audited / Verified";
-
 export type ContractCategory =
   | "DeFi"
   | "Governance"
@@ -54,14 +45,7 @@ export interface Contract {
   name: string;
   /** One sentence, for the catalog card. */
   summary: string;
-  status: ContractStatus;
   category: ContractCategory;
-  /**
-   * Whether the specification is settled. A draft spec is still the source of
-   * truth for the code, but `llms.txt` flags it so agents do not quote it as
-   * final.
-   */
-  specStatus: "draft" | "stable";
   docs: DocRef[];
 }
 
@@ -71,9 +55,7 @@ export const contracts: Contract[] = [
     name: "Settings",
     summary:
       "Governed configuration for another protocol: changes are proposed, wait out a delay, then are applied.",
-    status: "In progress",
     category: "Governance",
-    specStatus: "stable",
     docs: [
       {
         file: "settings/spec.md",
@@ -96,9 +78,7 @@ export const contracts: Contract[] = [
     name: "Linear Vesting",
     summary:
       "Release a bundle of ada or native tokens to a beneficiary on a linear schedule, with locker recovery after a grace period.",
-    status: "In progress",
     category: "Tokenization",
-    specStatus: "draft",
     docs: [
       {
         file: "vesting/spec.md",
@@ -121,9 +101,7 @@ export const contracts: Contract[] = [
     name: "DAO",
     summary:
       "Token-weighted governance for a protocol and its treasury: stake, propose, vote, and execute the winning effect.",
-    status: "In progress",
     category: "Governance",
-    specStatus: "draft",
     docs: [
       {
         file: "dao/spec.md",
@@ -146,9 +124,7 @@ export const contracts: Contract[] = [
     name: "Smart Wallet",
     summary:
       "A programmable wallet with a base M-of-N signature floor and pluggable spending and deposit restrictions.",
-    status: "In progress",
     category: "Infrastructure",
-    specStatus: "draft",
     docs: [
       {
         file: "smart-wallet/spec.md",
@@ -171,9 +147,7 @@ export const contracts: Contract[] = [
     name: "Event-Triggered Assets",
     summary:
       "Tokenized bonds backed by ADA vaults: register once, deposit units, claim coupons, and redeem at maturity.",
-    status: "In progress",
     category: "Tokenization",
-    specStatus: "draft",
     docs: [
       {
         file: "event-triggered-assets/spec.md",

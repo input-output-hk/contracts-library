@@ -1,6 +1,5 @@
 ---
 import type { Contract } from "../lib/manifest";
-import StatusBadge from "./StatusBadge.astro";
 
 interface Props {
   contract: Contract;
@@ -13,7 +12,6 @@ const href = `/contracts/${contract.slug}`;
 <a class="contract-card" href={href}>
   <div class="card-head">
     <span class="card-title">{contract.name}</span>
-    <StatusBadge status={contract.status} />
   </div>
   <p class="card-summary">{contract.summary}</p>
   <div class="card-foot">

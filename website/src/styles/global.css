@@ -142,6 +142,13 @@ div.sidebar-content {
   text-decoration-color: currentColor;
 }
 
+/* A contract card is one link; its summary is not a separate link, so it must
+   not read as one. */
+.sl-markdown-content .contract-card,
+.sl-markdown-content .contract-card :where(span, p) {
+  text-decoration: none;
+}
+
 /* Justify prose; leave code, tables, cards and diagrams left-aligned. */
 .sl-markdown-content :where(p, li, blockquote) {
   text-align: justify;

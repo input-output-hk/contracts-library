@@ -53,17 +53,17 @@ const optionalDocs = [
   url: `${REPO_URL}/blob/${REPO_BRANCH}/docs/${doc.file}`,
 }));
 
-/** The note that follows a contract document's link. */
-function contractNote(
+/** Where a contract document lives for agents: the site twin when there is one. */
+function contractDocUrl(
   contract: Contract,
   docSlug: string,
-  description: string,
+  file: string,
 ): string {
-  // Report state once, on the authoritative document, rather than on every row.
-  if (docSlug !== "spec") return description;
-  const draft =
-    contract.specStatus === "draft" ? " The specification is a draft." : "";
-  return `${description} Status: ${contract.status}.${draft}`;
+  // The specification is served as a Markdown twin; the usage guide is rendered
+  // into the guide page, so its canonical file stays on GitHub.
+  return docSlug === "spec"
+    ? `${SITE}/contracts/${contract.slug}/spec.md`
+    : docUrl(file);
 }
 
 function link(title: string, url: string, note: string): string {
@@ -116,12 +116,9 @@ export const GET: APIRoute = async () => {
     "  not insofar as they match each other.",
     "- This library is pre-release: it is not published to any package registry.",
     "  Consume it by cloning the repository.",
-    '- A status such as "In progress" describes implementation state, not audit',
-    "  state. Do not describe a contract as audited unless its status is",
-    '  "Audited / Verified".',
     "- The Architecture entries below link to their Markdown twins at the same",
-    "  route with `.md` appended. Contract documents link to GitHub, where they",
-    "  live in `docs/<contract>/`.",
+    "  route with `.md` appended. Each contract specification likewise has a",
+    "  Markdown twin; usage guides stay on GitHub, in `docs/<contract>/`.",
     "",
     "## Contracts",
     "",
@@ -132,8 +129,8 @@ export const GET: APIRoute = async () => {
       lines.push(
         link(
           `${contract.name}: ${doc.title}`,
-          docUrl(doc.file),
-          contractNote(contract, doc.slug, doc.summary ?? contract.summary),
+          contractDocUrl(contract, doc.slug, doc.file),
+          doc.summary ?? contract.summary,
         ),
       );
     }

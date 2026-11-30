@@ -92,9 +92,14 @@ for (const match of source.matchAll(linkPattern)) {
 
     if (pathname.endsWith(".md")) {
       if (!isFile(target)) fail(`missing markdown twin: ${pathname}`);
-      // Every Markdown twin must have an HTML page at the same route.
-      const html = path.join(dist, pathname.slice(0, -3), "index.html");
-      if (!isFile(html)) fail(`markdown twin has no page: ${pathname}`);
+      // A twin normally mirrors a page. A canonical document the site does not
+      // render (a contract specification) is served as Markdown only, and is
+      // linked from its guide instead, so it has no HTML counterpart.
+      const twinOnly = /^\/contracts\/[^/]+\/spec\.md$/.test(pathname);
+      if (!twinOnly) {
+        const html = path.join(dist, pathname.slice(0, -3), "index.html");
+        if (!isFile(html)) fail(`markdown twin has no page: ${pathname}`);
+      }
 
       // Twins are fetched on their own, out of context, so a relative link is
       // a dead end. They must all be rewritten to site or GitHub URLs.
