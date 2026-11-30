@@ -5,8 +5,7 @@ description: The Cardano mental model behind validators, UTxOs, and transactions
 
 import { Aside } from "@astrojs/starlight/components";
 
-export const ONBOARDING =
-  "https://developers.cardano.org/docs/developers/onboarding/";
+export const DEV_PORTAL = "https://developers.cardano.org/";
 
 Cardano answers three questions about any smart contract: what code runs, what
 triggers it, and where the state lives. The answers follow from a ledger made of
@@ -18,8 +17,8 @@ fifteen minutes and needs no toolchain.
 <Aside title="New to Cardano?">
   This page covers only what you need to read the rest of this site. For a
   complete, hands-on introduction, from your first wallet to writing, testing
-  and deploying validators, follow the{" "}
-  <a href={ONBOARDING}>onboarding path on the Cardano Developer Portal</a>.
+  and deploying validators, start at the{" "}
+  <a href={DEV_PORTAL}>Cardano Developer Portal</a>.
 </Aside>
 
 ## A smart contract is a validator
@@ -179,10 +178,8 @@ same reasoning applies to every deadline and vesting schedule you will see here.
 
 ## Go deeper
 
-This primer leaves out most of Cardano on purpose. The
-
-<a href={ONBOARDING}>Cardano Developer Portal onboarding</a> picks up from here
-with a structured path: wallets, keys and addresses, UTxOs and transactions,
+This primer leaves out most of Cardano on purpose. The <a href={DEV_PORTAL}>Cardano Developer Portal</a>
+picks up from here with a structured path: wallets, keys and addresses, UTxOs and transactions,
 time, tokens, then validators, datums and redeemers, the transaction context,
 testing, and off-chain integration, each with runnable Aiken and Mesh examples.
 Read it before writing your own validators.
