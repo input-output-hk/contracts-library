@@ -2,6 +2,8 @@
 import Search from "@astrojs/starlight/components/Search.astro";
 import SiteTitle from "@astrojs/starlight/components/SiteTitle.astro";
 import SocialIcons from "@astrojs/starlight/components/SocialIcons.astro";
+
+import { withBase } from "../../lib/site";
 ---
 
 <div class="header">
@@ -12,10 +14,10 @@ import SocialIcons from "@astrojs/starlight/components/SocialIcons.astro";
     <Search />
   </div>
   <div class="right-group sl-flex print:hidden">
-    <a class="top-link" href="/contracts">
+    <a class="top-link" href={withBase("/contracts")}>
       Contracts
     </a>
-    <a class="top-link" href="/get-started/cardano">
+    <a class="top-link" href={withBase("/get-started/cardano")}>
       Get started
     </a>
     <div class="social-icons sl-flex">

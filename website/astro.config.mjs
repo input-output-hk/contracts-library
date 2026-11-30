@@ -14,6 +14,7 @@ import { remarkCanonicalUsage } from "./src/lib/remark-canonical-usage.ts";
 import { remarkMermaid } from "./src/lib/remark-mermaid.ts";
 import { remarkRewriteLinks } from "./src/lib/remark-rewrite-links.ts";
 import { remarkTabs } from "./src/lib/remark-tabs.ts";
+import { BASE, SITE } from "./src/lib/site.ts";
 
 const repoRoot = path.resolve(
   fileURLToPath(new URL(".", import.meta.url)),
@@ -22,11 +23,13 @@ const repoRoot = path.resolve(
 
 // https://astro.build/config
 export default defineConfig({
-  site: "https://contracts-library.io",
+  site: SITE,
+  base: BASE,
   trailingSlash: "never",
   integrations: [
     starlight({
       title: "ContractsLibrary",
+      routeMiddleware: "./src/route-data.ts",
       description:
         "Standardized, reusable smart contracts for Cardano: on-chain, off-chain, and formally specified.",
       customCss: [

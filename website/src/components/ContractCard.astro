@@ -1,12 +1,13 @@
 ---
 import type { Contract } from "../lib/manifest";
+import { withBase } from "../lib/site";
 
 interface Props {
   contract: Contract;
 }
 
 const { contract } = Astro.props;
-const href = `/contracts/${contract.slug}`;
+const href = withBase(`/contracts/${contract.slug}`);
 ---
 
 <a class="contract-card" href={href}>

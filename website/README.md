@@ -1,7 +1,8 @@
 # Website
 
 The documentation site for ContractsLibrary, served at
-[contracts-library.io](https://contracts-library.io). It is built with
+[input-output-hk.github.io/contracts-library](https://input-output-hk.github.io/contracts-library).
+It is built with
 [Astro](https://astro.build) and [Starlight](https://starlight.astro.build).
 
 The site owns presentation only. The contract catalog comes from a manifest and
@@ -20,7 +21,7 @@ links every canonical document on GitHub.
 ```sh
 cd website
 npm install
-npm run dev            # http://localhost:4321
+npm run dev            # http://localhost:4321/contracts-library
 ```
 
 `npm run dev` serves with hot reload. To check a production build:
@@ -37,6 +38,16 @@ npm run preview
 | `npm run preview`    | Serves the last build.                                  |
 | `npm run check`      | Type-checks Astro, Svelte and content collections.      |
 | `npm run check:llms` | Validates `dist/llms.txt` against the pages that exist. |
+
+## Publishing
+
+`.github/workflows/pages.yml` builds the site and deploys it to GitHub Pages on
+every push to `main` (and on demand from the Actions tab). Pages serves a
+project site under the repository name, so the site has a base path of
+`/contracts-library`, set in [`src/lib/site.ts`](src/lib/site.ts). Starlight
+prefixes its own navigation; links we emit ourselves go through `withBase()`,
+and root-absolute Markdown links (`[catalog](/contracts)`) are prefixed at build
+time, so write them without the base path.
 
 ## Verify before opening a PR
 

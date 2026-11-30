@@ -14,7 +14,9 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SITE = "https://contracts-library.io";
+// Mirrors SITE_URL and BASE in src/lib/site.ts.
+const BASE = "/contracts-library";
+const SITE = `https://input-output-hk.github.io${BASE}`;
 const REPO_URL = "https://github.com/input-output-hk/contracts-library";
 
 const websiteRoot = path.resolve(
@@ -87,7 +89,10 @@ for (const match of source.matchAll(linkPattern)) {
   }
 
   if (url.startsWith(SITE)) {
-    const pathname = decodeURIComponent(new URL(url).pathname);
+    // dist/ holds the site without its base path.
+    const pathname = decodeURIComponent(new URL(url).pathname).slice(
+      BASE.length,
+    );
     const target = path.join(dist, pathname);
 
     if (pathname.endsWith(".md")) {
