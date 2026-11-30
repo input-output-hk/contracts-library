@@ -34,6 +34,21 @@ premises. Continuations match the spent input's payment credential alone.
 The redirect guard changes both address and datum, so its rejection does not
 independently establish reliance on staking credentials.
 
+## Phase 2 scope
+
+The registered mutation tests the first continuing output of reference Claim. A
+falsification calls for review because some protocols allow stake changes. The
+[stake-preservation rule](StakePreservation.lean) separately compares each selected
+return's stake with that of the spent script input. A protocol must justify how it
+identifies a corresponding output independently of stake equality. Applicability
+requires an accepted return and a valid modeled mismatch. [Model controls](Tests/StakePreservation.lean)
+
+[Family proofs](Tests/Domains.lean) transfer the universal statement to any
+restricted model, including Claim at a fixed hash. A positive applicability
+witness transfers in the reverse direction. TxM-008, TxM-010 and TxM-011 pay only
+to keys; redirecting their continuations leaves the context unchanged, ruling out
+the applicability guard at every CEK bound. [Shared domain lemmas](../Tests/ContinuationFamilies.lean)
+
 ## Run the reference check
 
 With the [workflow prerequisites](../../Workflow/Docs/USER-GUIDE.md#prepare-once)

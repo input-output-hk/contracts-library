@@ -1,3 +1,5 @@
+import Formal.Universal.Properties.UP007.Tests.StakePreservation
+import Formal.Universal.Properties.UP007.Tests.Domains
 import Formal.Universal.Properties.UP007.Run
 import Formal.Universal.Properties.UP007.Tests.Parity
 import Formal.Universal.Workflow.Declarative.Catalogue
