@@ -103,5 +103,12 @@
     "category": "settings",
     "summary": "In a ledger-valid Settings lifecycle, an accepted Apply installs the value from the most recent accepted Propose for that instance since launch or the previous Apply.",
     "theorems": []
+  },
+  {
+    "id": "SET-016",
+    "title": "Close remains available with a pending proposal",
+    "category": "settings",
+    "summary": "For a genuine Settings input, a ledger-valid, authorized close with the required burn succeeds from both idle and pending states, including a pending deadline in the future.",
+    "theorems": []
   }
 ]
