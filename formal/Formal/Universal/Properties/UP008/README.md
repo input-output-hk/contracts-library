@@ -31,6 +31,21 @@ does not. Applicability requires a witness satisfying all four premises.
 Both PASS and FAIL require trustworthy linked applicability; missing, falsified,
 timed-out, or untrusted applicability leaves the guarded claim unresolved.
 
+## Phase 2 scope
+
+The registered check changes one fixed asset in the first continuation. The
+[configurable cap](AssetCap.lean) separately limits the number of distinct positive
+non-ADA (policy, name) pairs **per output** returning to the own payment script.
+The caller supplies the limit. Quantities and staking credentials do not change
+the count. Applicability requires an accepted return and a valid modeled case
+that exceeds the limit. [Model controls](Tests/AssetCap.lean)
+
+[Family proofs](Tests/Domains.lean) transfer the universal statement to any
+restricted model, including Claim at a fixed hash. A positive applicability
+witness transfers in the reverse direction. TxM-008, TxM-010 and TxM-011 pay only
+to keys; redirecting their continuations leaves the context unchanged, ruling out
+the applicability guard at every CEK bound. [Shared domain lemmas](../Tests/ContinuationFamilies.lean)
+
 ## Exact mutation
 
 [Definition.lean](Definition.lean) preserves the original

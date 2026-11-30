@@ -1,3 +1,5 @@
+import Formal.Universal.Properties.UP008.Tests.AssetCap
+import Formal.Universal.Properties.UP008.Tests.Domains
 import Formal.Universal.Properties.UP008.Run
 import Formal.Universal.Properties.UP008.Tests.Parity
 import Formal.Universal.Workflow.Declarative.Catalogue

@@ -1,3 +1,4 @@
+import Formal.Universal.Properties.UP011.Tests.Domains
 import Formal.Universal.Properties.UP011.Run
 import Formal.Universal.Properties.UP011.Tests.Parity
 import Formal.Universal.Workflow.Declarative.Catalogue
