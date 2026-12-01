@@ -1,5 +1,7 @@
 # UP-005 standalone checks
 
+The [guarded rejection results](../../README.md) cover the original vesting validator on hash-bound TxM-007 spends. This record documents the earlier TxM-006 nonacceptance checks.
+
 **Command paths (2026-11-16).** Examples use the relocated M1.1 paths. See the
 [migration validation](../../../../../../MIGRATION.md) for the checks performed. Historical outcomes
 retain their original revisions, models, and bounds. Run commands from `formal/`
