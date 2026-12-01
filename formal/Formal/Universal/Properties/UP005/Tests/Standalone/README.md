@@ -90,6 +90,18 @@ ignores the context and returns unit. It retains the same eight formulas and
 
 ## Relationship to the candidate
 
+From `formal/`, run the source comparison and Lean equivalences:
+
+```sh
+python3 -B Formal/Universal/tests/test_up005_vesting_parity.py
+lake build +Formal.Universal.Properties.UP005.Tests.Parity
+```
+
+The first command runs the legacy generator on `../onchain/plutus.json` and
+compares all eight theorem types with this fixture and the expanded side of each
+Lean equivalence. The second checks their proofs against the maintained UP-005
+statement. Both checks run without invoking a solver.
+
 [Checks.lean](Checks.lean) manually retains the unparameterized statements from
 `malformed_redeemer_checks` in `Formal/Universal/scripts/process_blueprint.py`: the quantifiers,
 `EverySpend` contexts, malformed terms, `ledgerFuel`, and negated acceptance are
