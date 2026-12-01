@@ -16,23 +16,33 @@ export const BASE = "/contracts-library";
 export const SITE_URL = `${SITE}${BASE}`;
 
 /**
- * Prefix a root-absolute path (`/contracts`) with the base path. Anything
- * else (relative, protocol-relative, external, a fragment) is returned as is,
- * and so is a path that already carries the prefix.
+ * Turn a root-absolute site path (`/contracts`) into the URL to link to
+ * (`/contracts-library/contracts/`). Anything else (relative,
+ * protocol-relative, external, a bare fragment) is returned as is.
+ *
+ * Page routes get a trailing slash: Pages serves each page from
+ * `<route>/index.html` and answers the slashless URL with a 301, so linking to
+ * the slashed form saves a round trip on every click. Files (`/llms.txt`,
+ * `/project/architecture.md`) keep their name. Idempotent.
  */
 export function withBase(path: string): string {
   if (!path.startsWith("/") || path.startsWith("//")) return path;
-  if (
-    path === BASE ||
-    path.startsWith(`${BASE}/`) ||
-    path.startsWith(`${BASE}#`)
-  )
-    return path;
-  return path === "/" ? BASE : `${BASE}${path}`;
+
+  const split = path.search(/[?#]/);
+  let pathname = split === -1 ? path : path.slice(0, split);
+  const suffix = split === -1 ? "" : path.slice(split);
+
+  if (pathname !== BASE && !pathname.startsWith(`${BASE}/`)) {
+    pathname = `${BASE}${pathname}`;
+  }
+  const lastSegment = pathname.slice(pathname.lastIndexOf("/") + 1);
+  if (!pathname.endsWith("/") && !lastSegment.includes(".")) pathname += "/";
+
+  return `${pathname}${suffix}`;
 }
 
 /** Inverse of `withBase()`: the route as the manifest names it. */
 export function stripBase(path: string): string {
-  if (path === BASE) return "/";
-  return path.startsWith(`${BASE}/`) ? path.slice(BASE.length) : path;
+  const route = path.startsWith(`${BASE}/`) ? path.slice(BASE.length) : path;
+  return route === BASE || route === "/" ? "/" : route.replace(/\/$/, "");
 }

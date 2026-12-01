@@ -21,7 +21,7 @@ links every canonical document on GitHub.
 ```sh
 cd website
 npm install
-npm run dev            # http://localhost:4321/contracts-library
+npm run dev            # http://localhost:4321/contracts-library/
 ```
 
 `npm run dev` serves with hot reload. To check a production build:
@@ -47,7 +47,9 @@ project site under the repository name, so the site has a base path of
 `/contracts-library`, set in [`src/lib/site.ts`](src/lib/site.ts). Starlight
 prefixes its own navigation; links we emit ourselves go through `withBase()`,
 and root-absolute Markdown links (`[catalog](/contracts)`) are prefixed at build
-time, so write them without the base path.
+time, so write them without the base path. Page URLs end in `/`
+(`trailingSlash: "always"`): Pages serves each page from `<route>/index.html`
+and redirects the slashless URL, so `withBase()` adds the slash too.
 
 ## Verify before opening a PR
 

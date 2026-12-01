@@ -25,7 +25,9 @@ const repoRoot = path.resolve(
 export default defineConfig({
   site: SITE,
   base: BASE,
-  trailingSlash: "never",
+  // Pages serves `<route>/index.html` and redirects `<route>` to `<route>/`,
+  // so every page URL is generated with the slash. See src/lib/site.ts.
+  trailingSlash: "always",
   integrations: [
     starlight({
       title: "ContractsLibrary",
