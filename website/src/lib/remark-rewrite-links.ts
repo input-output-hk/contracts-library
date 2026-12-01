@@ -20,6 +20,8 @@
 
 import path from "node:path";
 
+import { withBase } from "./site";
+
 export interface RepoLinkOptions {
   /** Absolute path to the repository root. */
   repoRoot: string;
@@ -74,7 +76,7 @@ export function resolveRepoLink(
   if (relative.startsWith("..") || path.isAbsolute(relative)) return undefined;
 
   const mapped = options.routes.get(relative);
-  if (mapped) return `${mapped}${options.routeSuffix ?? ""}${hash}`;
+  if (mapped) return withBase(`${mapped}${options.routeSuffix ?? ""}${hash}`);
 
   // Anything else that lives in the repo is served by GitHub: code, tests,
   // blueprints, PDFs, and docs the site does not render yet.
@@ -89,7 +91,13 @@ export function remarkRewriteLinks(options: RepoLinkOptions) {
     if (!filePath) return;
 
     const rewrite = (node: AnyNode) => {
-      if (node.type !== "link" || !node.url) return;
+      if ((node.type !== "link" && node.type !== "definition") || !node.url)
+        return;
+      // Site routes written by hand (`/contracts/dao`) need the base path too.
+      if (node.url.startsWith("/")) {
+        node.url = withBase(node.url);
+        return;
+      }
       const resolved = resolveRepoLink(node.url, filePath, {
         repoRoot,
         routes,

@@ -24,13 +24,11 @@ import {
   REPO_URL,
 } from "../lib/manifest";
 import { repoRoot } from "../lib/repo";
+import { SITE_URL } from "../lib/site";
 
 export const prerender = true;
 
-const SITE = (import.meta.env.SITE || "https://contracts-library.io").replace(
-  /\/$/,
-  "",
-);
+const SITE = SITE_URL;
 
 /**
  * Documents in `docs/` that the site does not render yet. They are still worth

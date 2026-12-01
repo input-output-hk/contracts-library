@@ -2,5 +2,5 @@ User-agent: *
 Allow: /
 
 # Agent-readable index of this site (https://llmstxt.org).
-# See https://contracts-library.io/llms.txt
-Sitemap: https://contracts-library.io/sitemap-index.xml
+# See https://input-output-hk.github.io/contracts-library/llms.txt
+Sitemap: https://input-output-hk.github.io/contracts-library/sitemap-index.xml
