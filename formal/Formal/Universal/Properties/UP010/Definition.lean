@@ -41,17 +41,27 @@ def statement {A : Type} (valid accepts : ScriptContext → Prop) (intent : Inte
        eligible valid ctx → accepts ctx →
          covers intent ctx.scriptContextTxInfo.txInfoInputs ctx.scriptContextTxInfo.txInfoOutputs = true
 
-/-- Two different consumed references owe positive payments to a common recipient in the same asset. -/
-def sharedObligation (intent : Intent) (inputs : List TxInInfo) : Bool :=
+/-- Two distinct input references owe positive amounts at a common key satisfying `atKey`. -/
+def sharedObligation (intent : Intent) (inputs : List TxInInfo)
+    (atKey : PaymentKey → Bool := fun _ => true) : Bool :=
   inputs.any fun i => inputs.any fun j =>
     i.txInInfoOutRef != j.txInInfoOutRef &&
     (intent i).any fun a => (intent j).any fun b =>
-      0 < a.quantity && 0 < b.quantity && decide (a.key = b.key)
+      0 < a.quantity && 0 < b.quantity && decide (a.key = b.key) && atKey a.key
 
-/-- Witness that the action family permits an eligible accepted transaction with competing payments. -/
+def sharedUnderpayment (intent : Intent) (inputs : List TxInInfo) (outputs : List TxOut) : Bool :=
+  let obligations := inputs.flatMap intent
+  sharedObligation intent inputs fun key => decide (paid key outputs < (owed key obligations : Int))
+
+/-- One family includes an accepted funded batch and a batch that underpays a shared key. -/
 def applicability {A : Type} (valid accepts : ScriptContext → Prop) (intent : Intent)
     (context : A → ScriptContext) : Prop :=
-  ∃ a, let ctx := context a
-       eligible valid ctx ∧ accepts ctx ∧ sharedObligation intent ctx.scriptContextTxInfo.txInfoInputs = true
+  (∃ a, let ctx := context a
+        let tx := ctx.scriptContextTxInfo
+        eligible valid ctx ∧ accepts ctx ∧ covers intent tx.txInfoInputs tx.txInfoOutputs = true ∧
+          sharedObligation intent tx.txInfoInputs = true) ∧
+  (∃ a, let ctx := context a
+        let tx := ctx.scriptContextTxInfo
+        eligible valid ctx ∧ sharedUnderpayment intent tx.txInfoInputs tx.txInfoOutputs = true)
 
 end Formal.Universal.Properties.UP010

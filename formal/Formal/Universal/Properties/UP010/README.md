@@ -10,8 +10,10 @@ family. An empty list means that input owes nothing. For every eligible
 accepted context, it sums amounts owed and paid by full recipient address,
 policy and token name. Multiple outputs may jointly fund a group. Eligibility
 requires the supplied validity predicate and distinct input references.
-Applicability requires an eligible accepted context with two distinct inputs
-owing positive amounts to the same group.
+Applicability requires two eligible batches from the same action family.
+One is accepted and fully funds its obligations, including a payment group
+shared by two inputs. The other underpays a group shared by two inputs.
+Either evaluator outcome is allowed for the underpaid batch.
 
 The caller must justify its obligation function independently of the outputs
 and validator result, and supply the relevant validity and acceptance predicates.
@@ -22,7 +24,8 @@ Per-order output indices, datum constraints and continuing state need their
 own specifications.
 
 The [Lean controls](Tests/Payments.lean) check shared and split payments,
-underpayment, address and asset separation, and the distinct-input witness.
+underpayment, address and asset separation, and both applicability witnesses.
+They exclude families where the only shortfall concerns an unshared payment.
 Two balanced examples satisfy the pinned ledger model's context-validity check.
 The results concern the payment specification. A compiled-validator verdict
 requires a justified model, an applicability witness and a separate execution
