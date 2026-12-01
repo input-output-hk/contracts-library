@@ -34,6 +34,9 @@ private def actionTag (branches : Array Json) (name : String) : Except String Na
     (← (← branch.getObjVal? "fields").getArr?).isEmpty do throw "expected a fieldless constructor"
   branch.getObjValAs? Nat "index"
 
+/-- V3 hash of the reviewed action_gate fixture, built with the compiler in Fixture/aiken.toml. -/
+private def reviewedHash := "0a58caf3c321f5e46ce2283bee6a23eb83823bc009cf53b6a2bf857f"
+
 def prepare (fixture : String) (out : System.FilePath) : IO Unit := do
   let input ← IO.ofExcept ((← Input.read fixture "action_gate.action_gate").mapError toString)
   let target := input.target
@@ -53,6 +56,7 @@ def prepare (fixture : String) (out : System.FilePath) : IO Unit := do
   | _ => throw (IO.userError "unsupported action control failed")
 
   let hex ← IO.ofExcept (Preparation.Program.scriptHashHex target.compiledCode)
+  unless hex == reviewedHash do throw (IO.userError "compiled fixture differs from the reviewed action_gate program")
   let some chars := PlutusCore.UPLC.ScriptEncoding.Internal.hexStringToString hex.data []
     | throw (IO.userError "invalid computed hash")
   unless chars.length == 28 && spend.declaredHash == some hex do throw (IO.userError "script hash mismatch")

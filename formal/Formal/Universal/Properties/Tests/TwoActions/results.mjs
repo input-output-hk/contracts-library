@@ -7,7 +7,8 @@ const directory = process.argv[2];
 const read = file => fs.readFileSync(path.join(directory, file), 'utf8');
 const triggers = ['UP000_allow', 'UP004_allow', 'UP000_deny', 'UP004_deny'];
 function classify(name, code) {
-  if (['124', '137'].includes(code)) return {observation: 'TIMEOUT', axioms: ''};
+  if (code === '124') return {observation: 'TIMEOUT', axioms: ''};
+  if (code === '137') return {observation: 'ERROR', axioms: '', problem: 'Exit 137 alone does not establish that the deadline expired.'};
   const source = read(name + '.lean').split('\n');
   const tacticLine = source.findIndex(s => s.trim() === 'blaster') + 1;
   const auditLine = source.findIndex(s => s.startsWith('#print axioms ')) + 1;

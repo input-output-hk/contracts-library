@@ -27,10 +27,10 @@ lake env bash Formal/Universal/Properties/Tests/TwoActions/run.sh
 
 Each invocation prints its evidence directory under `.lake/`, including the
 generated Lean, input blueprint, precheck, four compiler logs, and `results.json`.
-Each obligation has one attempt with a 120-second wall limit. The fixture
+Each obligation has one attempt with a 120-second wall limit. A deadline exit (124) records TIMEOUT. An ambiguous kill (137) records ERROR. Run `node --test Formal/Universal/Properties/Tests/TwoActions/results.test.mjs` from `formal/` to check the diagnostic reader. The fixture
 experiments do not register a new model in the CLI.
 
 Aiken v1.1.21+42babe5 with stdlib v3.0.0 built [the fixture](Fixture/validators/action_gate.ak).
 Running `aiken build` in `Fixture/` produced [blueprint.json](blueprint.json)
-byte-for-byte. Its V3 script hash is
+byte-for-byte. Preparation verifies the computed V3 script hash against this reviewed value:
 `0a58caf3c321f5e46ce2283bee6a23eb83823bc009cf53b6a2bf857f`.
