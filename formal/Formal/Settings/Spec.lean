@@ -7,7 +7,7 @@ open CardanoLedgerApi.V1.Value (lovelaceOf withoutLovelace)
 open CardanoLedgerApi.V2.Tx (TxOut)
 open PlutusCore.Data (Data)
 
-/-- Decoded datum for the reference Settings validator at IO commit `42048b7`. -/
+/-- Decoded datum for the reference Settings validator at IO commit `edf4628`. -/
 structure SettingsDatum where
   current : Data
   next : Option Data
@@ -20,7 +20,9 @@ def datumData (datum : SettingsDatum) : Data :=
 /--
 The transaction fields used by `Apply` after decoding. The caller resolves
 the own input and the output at the redeemer index and evaluates the applier
-credential. The value helpers assume canonical ledger output values.
+credential. Agreement with the script assumes the ledger binds the resolved
+input's payment credential to the Settings script. The value helpers assume
+canonical ledger output values.
 -/
 structure ApplyContext where
   validityLowerBound : Option Int
@@ -32,8 +34,8 @@ structure ApplyContext where
 def applyAccepts (datum : Option SettingsDatum) (ctx : ApplyContext) : Bool :=
   match datum, ctx.validityLowerBound, ctx.spendingOutput, ctx.continuation with
   | some state, some now, some spent, some next =>
-    match state.next, state.nextApply, spent.txOutAddress.addressCredential with
-    | some pending, some readyAt, .ScriptCredential _ =>
+    match state.next, state.nextApply with
+    | some pending, some readyAt =>
       let applied : SettingsDatum := { current := pending, next := none, nextApply := none }
       ctx.applierAuthorized &&
         decide (readyAt ≤ now) &&
@@ -42,7 +44,7 @@ def applyAccepts (datum : Option SettingsDatum) (ctx : ApplyContext) : Bool :=
         decide (lovelaceOf spent.txOutValue ≤ lovelaceOf next.txOutValue) &&
         next.txOutDatum == .OutputDatum (datumData applied) &&
         next.txOutReferenceScript.isNone
-    | _, _, _ => false
+    | _, _ => false
   | _, _, _, _ => false
 
 end Formal.Settings.Spec
