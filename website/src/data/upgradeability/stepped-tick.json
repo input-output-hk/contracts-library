@@ -1,0 +1,53 @@
+{
+  "name": "upgradeability-stepped-tick",
+  "title": "Forced spend after a repoint",
+  "inputs": [
+    {
+      "name": "Counter UTxO",
+      "address": "forwarder_addr",
+      "redeemer": "Tick",
+      "value": {
+        "ADA": "x",
+        "counter": "1"
+      },
+      "datum": {
+        "Unstepped": {
+          "count": "n",
+          "owner": "Credential",
+          "prev_input": "Maybe OutputReference"
+        }
+      }
+    },
+    {
+      "name": "Registry (Settings UTxO)",
+      "address": "settings_addr",
+      "reference": true,
+      "value": {
+        "settingsNFT": "1"
+      },
+      "datum": {
+        "current": "{ forwarder ↦ counter_logic_stepped }"
+      }
+    }
+  ],
+  "withdrawals": ["counter_logic_stepped (0 ada)"],
+  "outputs": [
+    {
+      "name": "Counter UTxO",
+      "address": "forwarder_addr",
+      "value": {
+        "ADA": "≥ x",
+        "counter": "1"
+      },
+      "datum": {
+        "Stepped": {
+          "count": "n + 1",
+          "owner": "",
+          "prev_input": "Some(own_ref)",
+          "step": "1"
+        }
+      }
+    }
+  ],
+  "notes": "• Same address, same UTxO, new logic: the repoint moved no funds.\n• Convert on touch: the new logic decodes both shapes and writes only Stepped. An Unstepped counter converts with step 1; a Stepped one adds its own step.\n• A forced logic must keep decoding every shape ever written, or the UTxOs still holding an old shape are bricked."
+}

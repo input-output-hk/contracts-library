@@ -1,0 +1,118 @@
+{
+  "name": "upgradeability-forced-lifecycle",
+  "title": "Forced upgrade: one counter across a repoint",
+  "transactions": [
+    {
+      "block": "Genesis",
+      "name": "genesis",
+      "title": "Genesis",
+      "inputs": [
+        {
+          "name": "Registry (Settings UTxO)",
+          "address": "settings_addr",
+          "reference": true,
+          "datum": {
+            "current": "{ forwarder ↦ counter_logic }"
+          }
+        }
+      ],
+      "mint": [
+        {
+          "token": "counter (forwarder policy)",
+          "amount": "1"
+        }
+      ],
+      "withdrawals": ["counter_logic (0 ada)"],
+      "outputs": [
+        {
+          "id": "counter-0",
+          "name": "Counter UTxO",
+          "address": "forwarder_addr",
+          "value": {
+            "ADA": "x",
+            "counter": "1"
+          },
+          "datum": {
+            "count": "0",
+            "owner": "Credential",
+            "prev_input": "None"
+          }
+        }
+      ]
+    },
+    {
+      "block": "Tick (v1 logic)",
+      "name": "tick",
+      "title": "Tick",
+      "inputs": [
+        {
+          "id": "counter-0",
+          "name": "Counter UTxO",
+          "redeemer": "Tick"
+        },
+        {
+          "name": "Registry (Settings UTxO)",
+          "address": "settings_addr",
+          "reference": true,
+          "datum": {
+            "current": "{ forwarder ↦ counter_logic }"
+          }
+        }
+      ],
+      "withdrawals": ["counter_logic (0 ada)"],
+      "outputs": [
+        {
+          "id": "counter-1",
+          "name": "Counter UTxO",
+          "address": "forwarder_addr",
+          "value": {
+            "ADA": "≥ x",
+            "counter": "1"
+          },
+          "datum": {
+            "count": "1",
+            "owner": "",
+            "prev_input": "Some(own_ref)"
+          }
+        }
+      ]
+    },
+    {
+      "block": "Tick (after repoint)",
+      "name": "tick-stepped",
+      "title": "Tick, stepped logic",
+      "inputs": [
+        {
+          "id": "counter-1",
+          "name": "Counter UTxO",
+          "redeemer": "Tick"
+        },
+        {
+          "name": "Registry (Settings UTxO)",
+          "address": "settings_addr",
+          "reference": true,
+          "datum": {
+            "current": "{ forwarder ↦ counter_logic_stepped }"
+          }
+        }
+      ],
+      "withdrawals": ["counter_logic_stepped (0 ada)"],
+      "outputs": [
+        {
+          "name": "Counter UTxO",
+          "address": "forwarder_addr",
+          "value": {
+            "ADA": "≥ x",
+            "counter": "1"
+          },
+          "datum": {
+            "count": "2",
+            "owner": "",
+            "prev_input": "Some(own_ref)",
+            "step": "1"
+          }
+        }
+      ]
+    }
+  ]
+}

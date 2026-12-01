@@ -1,0 +1,47 @@
+{
+  "name": "upgradeability-genesis",
+  "title": "Genesis (forced)",
+  "inputs": [
+    {
+      "name": "Funding UTxO",
+      "address": "creator_addr",
+      "value": {
+        "ADA": "x"
+      }
+    },
+    {
+      "name": "Registry (Settings UTxO)",
+      "address": "settings_addr",
+      "reference": true,
+      "value": {
+        "settingsNFT": "1"
+      },
+      "datum": {
+        "current": "{ forwarder ↦ counter_logic }"
+      }
+    }
+  ],
+  "mint": [
+    {
+      "token": "counter (forwarder policy)",
+      "amount": "1"
+    }
+  ],
+  "withdrawals": ["counter_logic (0 ada)"],
+  "outputs": [
+    {
+      "name": "Counter UTxO",
+      "address": "forwarder_addr",
+      "value": {
+        "ADA": "x",
+        "counter": "1"
+      },
+      "datum": {
+        "count": "0",
+        "owner": "Credential",
+        "prev_input": "None"
+      }
+    }
+  ],
+  "notes": "• The forwarder doubles as the minting policy: it runs for the mint and checks only that the registered logic runs.\n• The logic admits the mint only as exactly one state token paid to a fresh counter (count 0, prev_input None) at the forwarder address, with no stake credential and no reference script.\n• The state token is what tells a genuine counter from a look-alike paid straight to the address."
+}

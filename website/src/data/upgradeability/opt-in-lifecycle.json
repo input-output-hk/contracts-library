@@ -1,0 +1,121 @@
+{
+  "name": "upgradeability-opt-in-lifecycle",
+  "title": "Opt-in upgrade: one counter migrates from V1 to V2",
+  "transactions": [
+    {
+      "block": "Lock at V1",
+      "name": "lock",
+      "title": "Lock",
+      "inputs": [
+        {
+          "name": "Owner UTxO"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "v1-0",
+          "name": "Counter UTxO",
+          "address": "v1_addr",
+          "value": {
+            "ADA": "x"
+          },
+          "datum": {
+            "count": "0",
+            "owner": "Credential",
+            "prev_input": "None"
+          }
+        }
+      ]
+    },
+    {
+      "block": "Tick (V1)",
+      "name": "tick-v1",
+      "title": "Tick",
+      "inputs": [
+        {
+          "id": "v1-0",
+          "name": "Counter UTxO",
+          "redeemer": "Tick"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "v1-1",
+          "name": "Counter UTxO",
+          "address": "v1_addr",
+          "value": {
+            "ADA": "≥ x"
+          },
+          "datum": {
+            "count": "1",
+            "owner": "",
+            "prev_input": "Some(own_ref)"
+          }
+        }
+      ]
+    },
+    {
+      "block": "Upgrade",
+      "name": "upgrade",
+      "title": "Upgrade",
+      "inputs": [
+        {
+          "id": "v1-1",
+          "name": "Counter UTxO",
+          "redeemer": "Upgrade"
+        },
+        {
+          "name": "Registry (Settings UTxO)",
+          "address": "settings_addr",
+          "reference": true,
+          "datum": {
+            "current": "{ counter_v1 ↦ counter_migration }"
+          }
+        }
+      ],
+      "withdrawals": ["counter_migration (0 ada)"],
+      "signatures": ["owner"],
+      "outputs": [
+        {
+          "id": "v2-1",
+          "name": "Counter UTxO",
+          "address": "v2_addr",
+          "value": {
+            "ADA": "≥ x"
+          },
+          "datum": {
+            "count": "1",
+            "owner": "",
+            "prev_input": "Some(own_ref)"
+          }
+        }
+      ]
+    },
+    {
+      "block": "Tick (V2)",
+      "name": "tick-v2",
+      "title": "Tick",
+      "inputs": [
+        {
+          "id": "v2-1",
+          "name": "Counter UTxO",
+          "redeemer": "Tick"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Counter UTxO",
+          "address": "v2_addr",
+          "value": {
+            "ADA": "≥ x"
+          },
+          "datum": {
+            "count": "2",
+            "owner": "",
+            "prev_input": "Some(own_ref)"
+          }
+        }
+      ]
+    }
+  ]
+}

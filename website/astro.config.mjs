@@ -78,6 +78,20 @@ export default defineConfig({
               ],
             },
             {
+              label: "Upgradeability",
+              items: [
+                { label: "Overview", link: "/contracts/upgradeability" },
+                {
+                  label: "Transactions",
+                  link: "/contracts/upgradeability/transactions",
+                },
+                {
+                  label: "Specification & usage",
+                  link: "/contracts/upgradeability/guide",
+                },
+              ],
+            },
+            {
               label: "Linear Vesting",
               items: [
                 { label: "Overview", link: "/contracts/vesting" },

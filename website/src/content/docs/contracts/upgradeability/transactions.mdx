@@ -1,0 +1,101 @@
+---
+title: Transactions in detail
+description: Every transaction the Upgradeability protocol relies on, with the UTxOs, redeemers, withdrawals and datums each one needs.
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 3
+---
+
+import TxDiagram from "../../../../components/TxDiagram.astro";
+import apply from "../../../../data/upgradeability/apply.json";
+import forcedTick from "../../../../data/upgradeability/forced-tick.json";
+import genesis from "../../../../data/upgradeability/genesis.json";
+import propose from "../../../../data/upgradeability/propose.json";
+import registerDelegate from "../../../../data/upgradeability/register-delegate.json";
+import steppedTick from "../../../../data/upgradeability/stepped-tick.json";
+import upgrade from "../../../../data/upgradeability/upgrade.json";
+import { docUrl } from "../../../../lib/manifest";
+
+The [overview](/contracts/upgradeability) follows one counter through each
+mechanism. Here is every transaction, drawn. The <a href={docUrl("upgradeability/spec.md")}>specification §5</a> owns the exact constraints.
+
+## Step by step
+
+A few conventions make the cards easier to read:
+
+- **Addresses are roles**, not real addresses: `settings_addr`,
+  `forwarder_addr`, `v1_addr`, `v2_addr`.
+- **The registry is drawn as a map** in the Settings UTxO's `current` value:
+  `{ forwarder ↦ counter_logic }` means the forwarder's hash maps to the logic
+  script's hash.
+- **Withdrawals are delegates.** A zero-ada withdrawal from a script's reward
+  account is how a forwarder or V1 proves the registered delegate ran.
+- **The datum shows types at creation**, then leaves unchanged fields blank and
+  shows only what the transaction changes.
+- **The counter is the reference protocol**, a non-normative demo. A real
+  protocol keeps the forwarding and migration predicates and replaces the
+  counter's rules with its own.
+- **Fee and collateral UTxOs are not drawn.** The predicates assert only about
+  their own credential, the registry reference input and the withdrawals
+  (invariant I9).
+
+## Setting up a delegate
+
+### Register a delegate
+
+A logic or migration script runs as a zero withdrawal, and the ledger rejects a
+withdrawal from an unregistered stake credential. Register each delegate before
+the registry points at it.
+
+<TxDiagram data={registerDelegate} />
+
+## Changing the registry
+
+The registry lives in a Settings UTxO, so changing it is exactly the
+[Settings](/contracts/settings/transactions) `Propose` / `Apply` pair. The
+proposer stages a new registry, and the applier commits it once `apply_delay`
+has passed.
+
+### Propose
+
+<TxDiagram data={propose} />
+
+### Apply
+
+<TxDiagram data={apply} />
+
+## Forced (beacon indirection)
+
+The forwarder is one script that serves as the address, the minting policy,
+the stake credential and the voter. Whatever it runs for, it checks only that
+the logic the registry names for it runs too.
+
+### Genesis
+
+Mints the state token that marks a genuine counter.
+
+<TxDiagram data={genesis} />
+
+### Spend
+
+Ticks a counter through the registered logic.
+
+<TxDiagram data={forcedTick} />
+
+### Spend after a repoint
+
+The same UTxO, after the registry points the forwarder at
+`counter_logic_stepped`. The new logic converts the datum as it goes.
+
+<TxDiagram data={steppedTick} />
+
+## Opt-in (migration)
+
+V1 runs its own logic for normal actions; a V1 tick is an ordinary spend that
+needs no registry. Only `Upgrade` goes through the registry.
+
+### Upgrade
+
+Moves one owner's counter from V1 to V2.
+
+<TxDiagram data={upgrade} />
