@@ -2,7 +2,7 @@
 
 #show: report
 
-Reference Settings at IO commit `42048b7`. The figures show withdrawals for
+Reference Settings at IO commit `edf4628`. The figures show withdrawals for
 script authorization. Key authorization uses an extra signer.
 
 = Launch settings

@@ -1,6 +1,6 @@
 # Settings Protocol Specification
 
-This specification describes [the Settings snapshot at `42048b7`](https://github.com/input-output-hk/contracts-library/tree/42048b7af58ca12a6c5bbeb1e152079048ffa460) used for formal verification.
+This specification describes [the Settings snapshot at `edf4628`](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708) used for formal verification.
 
 ## 1. Summary
 
@@ -79,7 +79,7 @@ both parameterized by the constants of §3.b and sharing the same dispatch logic
 - **`settings`** (`settings.ak`) — reference validator. Its `validate_datum`
   predicate is the constant `True`, so any well-formed value is admissible
   (§6.a).
-- **`settings_typed`** (`settings_typed.ak`) — typed fork. Admissible values are
+- **`settings_typed`** (`settings_typed.ak`) — typed variant. Admissible values are
   exactly `Constr(0, [_])`: a single-field constructor whose field may be any
   `Data` (`onchain/lib/settings/typed.ak`; §6.d R7).
 
@@ -254,13 +254,15 @@ Attacks the protocol defends against, each backed by the invariants of §6.b:
 - **Genuine Settings input.** Lifecycle proofs start at launch and follow accepted
   continuations. A single-transition proof may assume the spent input comes from
   that lifecycle. Use the ledger-supplied spending datum for that input.
+  Ledger spending validation binds the input’s payment credential to the
+  invoked script.
 - **Ledger validation.** Claims about authorization, real time, and NFT supply
   rely on ledger validation of witnesses, validity ranges, asset balance, and
   one-time consumption of inputs.
 - **The validator variant fixes `validate_datum`.** The reference `settings`
   validator uses a `True` stub; `settings_typed` ships a concrete predicate
-  (`Constr(0, [_])`, §3.d). Deployers who need other admissible values must fork
-  the validator; nothing here validates the setting's _meaning_.
+  (`Constr(0, [_])`, §3.d). A custom validator can pass its own predicate to
+  `reference_spend` and `reference_mint`. The predicate is part of the script code.
 - **`apply_delay` is trusted at deployment.** The reference validator does not
   constrain it (a negative delay would admit immediate applies); it is part of
   the script hash, so all parties can see it. A nonnegative waiting-period guarantee assumes `apply_delay ≥ 0`.
@@ -351,10 +353,10 @@ Returns `True` if **all** of:
 - **P1 (auth).** `propose_auth` is satisfied.
 - **P2 (input datum).** The spent input carries a resolvable
   `SettingsDatum { current, .. }` (its `next`/`next_apply` are unconstrained).
-- **P3 (continuation form).** The own input exists and has a script payment
-  credential. The output at `out_ix` has the same full address and non-ADA
-  assets as the input, at least its lovelace, and an inline datum with no
-  reference script. NFT custody follows from the genuine-input premise (§6.a).
+- **P3 (continuation form).** The input lookup resolves the own input. The
+  output at `out_ix` has the same full address and non-ADA assets as the input,
+  at least its lovelace, and an inline datum with no reference script. NFT
+  custody follows from the genuine-input premise (§6.a).
 - **P4 (continuation datum).** That datum is
   `SettingsDatum { current, next: Some(d), next_apply: Some(t) }` with
   `t ≥ upper + apply_delay`, `validate_datum(d)` and `d ≠ current`.

@@ -12,14 +12,14 @@ one-shot **Settings NFT**, whose inline datum holds the active configuration
 
 > **Source of truth.** Behavior, threat model, and invariants are specified in
 > [`spec.md`](spec.md).
-> The examples use [IO commit `42048b7`](https://github.com/input-output-hk/contracts-library/commit/42048b7af58ca12a6c5bbeb1e152079048ffa460).
+> The examples use [IO commit `edf4628`](https://github.com/input-output-hk/contracts-library/commit/edf462893d0b766640fe80b8e1ca6726b3dd1708).
 
 | Part | Where |
 |---|---|
-| On-chain validators | [`onchain/validators/settings/`](https://github.com/input-output-hk/contracts-library/tree/42048b7af58ca12a6c5bbeb1e152079048ffa460/onchain/validators/settings) (`settings.ak`, `settings_typed.ak`) (+ composable predicates in [`onchain/lib/settings/`](https://github.com/input-output-hk/contracts-library/tree/42048b7af58ca12a6c5bbeb1e152079048ffa460/onchain/lib/settings)) |
-| MeshJS builders | [`offchain/meshjs/lib/src/settings/`](https://github.com/input-output-hk/contracts-library/tree/42048b7af58ca12a6c5bbeb1e152079048ffa460/offchain/meshjs/lib/src/settings) |
-| Tx3 protocol + client | [`offchain/tx3/settings/`](https://github.com/input-output-hk/contracts-library/tree/42048b7af58ca12a6c5bbeb1e152079048ffa460/offchain/tx3/settings) |
-| Compiled blueprint | [`onchain/plutus.json`](https://github.com/input-output-hk/contracts-library/blob/42048b7af58ca12a6c5bbeb1e152079048ffa460/onchain/plutus.json) |
+| On-chain validators | [`onchain/validators/settings/`](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/validators/settings) (`settings.ak`, `settings_typed.ak`) (+ composable predicates in [`onchain/lib/settings/`](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/lib/settings)) |
+| MeshJS builders | [`offchain/meshjs/lib/src/settings/`](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/meshjs/lib/src/settings) |
+| Tx3 protocol + client | [`offchain/tx3/settings/`](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/tx3/settings) |
+| Compiled blueprint | [`onchain/plutus.json`](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/plutus.json) |
 
 ## Contents
 
@@ -73,7 +73,7 @@ stateDiagram-v2
 Both `propose_auth` and `apply_auth` are pluggable `Credential`s: a key
 (required signer) or a script (the credential appears in the withdrawals). The builders use a zero withdrawal for script authorization.
 A multisig, DAO, or smart wallet can fill either role — see
-[offchain/meshjs/lib/src/authorization.ts](https://github.com/input-output-hk/contracts-library/blob/42048b7af58ca12a6c5bbeb1e152079048ffa460/offchain/meshjs/lib/src/authorization.ts)
+[offchain/meshjs/lib/src/authorization.ts](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/meshjs/lib/src/authorization.ts)
 and ARCHITECTURE.md §3.
 
 ## Deploying an instance
@@ -91,9 +91,10 @@ payment credential of the Settings address:
 | `settingsTokenName` | Asset name of the instance NFT (default `"settings"` hex-encoded) |
 
 The setting value itself is arbitrary `Data`. The reference validator accepts
-anything (`validate_datum` is a `True` stub); the `settings_typed` fork
+anything (`validate_datum` is a `True` stub); the `settings_typed` variant
 requires `Constr(0, [_])` — a single-field constructor whose field may be any
-`Data`. If you need a different predicate, fork the validator (§6.a of the spec).
+`Data`. A custom validator can supply its own predicate through
+`reference_spend` and `reference_mint` (§6.a of the spec).
 
 ## Reading the settings (consumers)
 
@@ -101,7 +102,7 @@ The main protocol never spends the Settings UTxO — it reads `current` by
 adding the Settings UTxO to its transactions as a **reference input**:
 
 - **On-chain (Aiken):** use
-  [`onchain/lib/settings/utils.ak`](https://github.com/input-output-hk/contracts-library/blob/42048b7af58ca12a6c5bbeb1e152079048ffa460/onchain/lib/settings/utils.ak) →
+  [`onchain/lib/settings/utils.ak`](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/lib/settings/utils.ak) →
 
   ```aiken
   let settings = get_settings_datum(tx, policy, token_name)
@@ -142,8 +143,8 @@ const script = settingsScript(params);
 const scriptAddr = settingsScriptAddress(script, networkId);
 ```
 
-Use `settingsTypedScript(params)` instead if you deploy the `settings_typed`
-fork with its constructor-shape check.
+For the typed variant, use `settingsTypedScript(params)` with values shaped
+as `Constr(0, [_])`.
 
 ### 2. Launch
 
@@ -249,10 +250,10 @@ authorizer: { scriptCbor: daoScriptCbor },            // redeemer defaults to un
 ## Off-chain usage: Tx3 client
 
 The Tx3 implementation lives in
-[`offchain/tx3/settings/`](https://github.com/input-output-hk/contracts-library/tree/42048b7af58ca12a6c5bbeb1e152079048ffa460/offchain/tx3/settings) with a generated
+[`offchain/tx3/settings/`](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/tx3/settings) with a generated
 TypeScript client in
 `codegen/ts-client/config-parameter-management`
-(regenerate it from [`main.tx3`](https://github.com/input-output-hk/contracts-library/blob/42048b7af58ca12a6c5bbeb1e152079048ffa460/offchain/tx3/settings/main.tx3) with
+(regenerate it from [`main.tx3`](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/tx3/settings/main.tx3) with
 `trix codegen`; do not edit by hand).
 
 Install the runtime SDK in the directory that consumes the client:
@@ -352,7 +353,7 @@ and invoked via a withdraw-0 keyed by its reward address
 
 > Note: the generated parameter types may name fields in camelCase while the
 > Tx3 template's runtime arguments are snake_case (see
-> [`offchain/tx3/settings/tests/devnet.test.ts`](https://github.com/input-output-hk/contracts-library/blob/42048b7af58ca12a6c5bbeb1e152079048ffa460/offchain/tx3/settings/tests/devnet.test.ts)
+> [`offchain/tx3/settings/tests/devnet.test.ts`](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/tx3/settings/tests/devnet.test.ts)
 > for the exact call shapes used in CI).
 
 ## Gotchas and safety notes
@@ -387,9 +388,9 @@ and invoked via a withdraw-0 keyed by its reward address
 - [Spec](spec.md) — full behavior,
   threat model (§6), invariants, and the formal must-accept/must-reject
   characterization.
-- [On-chain code](https://github.com/input-output-hk/contracts-library/tree/42048b7af58ca12a6c5bbeb1e152079048ffa460/onchain/validators/settings) — reference
-  validator; composable predicates in [`onchain/lib/settings/`](https://github.com/input-output-hk/contracts-library/tree/42048b7af58ca12a6c5bbeb1e152079048ffa460/onchain/lib/settings).
-- [Devnet e2e test](https://github.com/input-output-hk/contracts-library/blob/42048b7af58ca12a6c5bbeb1e152079048ffa460/offchain/tx3/settings/tests/devnet.test.ts) —
+- [On-chain code](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/validators/settings) — reference
+  validator; composable predicates in [`onchain/lib/settings/`](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/lib/settings).
+- [Devnet e2e test](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/tx3/settings/tests/devnet.test.ts) —
   end-to-end usage of both key- and script-authorized paths, including the
   negative (must-reject) cases.
 - [Architecture](../ARCHITECTURE.md) — composability conventions shared by
