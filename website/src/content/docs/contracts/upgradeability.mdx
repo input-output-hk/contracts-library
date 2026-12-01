@@ -32,8 +32,8 @@ that changes protocol behaviour.
 ## Forced: one counter across a repoint
 
 The reference protocol is a counter. Its state token is minted through the
-forwarder, it ticks under `counter_logic`, and after the registry is repointed
-to `counter_logic_stepped` the same UTxO, at the same address, ticks under the
+forwarder, it ticks under the logic `protocol_v1`, and after the registry is
+repointed to `protocol_v2` the same UTxO, at the same address, ticks under the
 new logic, converting its datum to the new shape on the way. Scroll
 horizontally to follow the whole cycle.
 
@@ -41,8 +41,9 @@ horizontally to follow the whole cycle.
 
 ## Opt-in: one counter migrates to V2
 
-A V1 counter ticks natively. Once the registry maps `counter_v1` to
-`counter_migration`, its owner can sign an `Upgrade` that moves it to V2.
+A counter at `protocol_v1` ticks natively. Once the registry maps `protocol_v1`
+to a `migration` script, its owner can sign an `Upgrade` that moves it to
+`protocol_v2`.
 
 <TxChain data={optIn} />
 

@@ -34,5 +34,5 @@
   "validRange": {
     "upper": "upper"
   },
-  "notes": "• The Settings Propose transaction, with a registry as the value.\n• R′ maps a protocol's own hash to its new delegate, e.g. forwarder ↦ counter_logic_stepped.\n• Write R′ with keys in strictly ascending byte order; a malformed registry makes every consumer reject.\n• R keeps governing every forwarded UTxO until Apply."
+  "notes": "• The Settings Propose transaction, with a registry as the value.\n• R′ maps a protocol's own hash to its new delegate, e.g. forwarder ↦ protocol_v2.\n• Write R′ with keys in strictly ascending byte order; a malformed registry makes every consumer reject.\n• R keeps governing every forwarded UTxO until Apply."
 }

@@ -24,11 +24,11 @@
         "settingsNFT": "1"
       },
       "datum": {
-        "current": "{ forwarder ↦ counter_logic }"
+        "current": "{ forwarder ↦ protocol_v1 }"
       }
     }
   ],
-  "withdrawals": ["counter_logic (0 ada)"],
+  "withdrawals": ["protocol_v1 (0 ada)"],
   "outputs": [
     {
       "name": "Counter UTxO",

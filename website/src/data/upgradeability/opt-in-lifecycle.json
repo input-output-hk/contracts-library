@@ -15,7 +15,7 @@
         {
           "id": "v1-0",
           "name": "Counter UTxO",
-          "address": "v1_addr",
+          "address": "protocol_v1_addr",
           "value": {
             "ADA": "x"
           },
@@ -42,7 +42,7 @@
         {
           "id": "v1-1",
           "name": "Counter UTxO",
-          "address": "v1_addr",
+          "address": "protocol_v1_addr",
           "value": {
             "ADA": "≥ x"
           },
@@ -69,17 +69,17 @@
           "address": "settings_addr",
           "reference": true,
           "datum": {
-            "current": "{ counter_v1 ↦ counter_migration }"
+            "current": "{ protocol_v1 ↦ migration }"
           }
         }
       ],
-      "withdrawals": ["counter_migration (0 ada)"],
+      "withdrawals": ["migration (0 ada)"],
       "signatures": ["owner"],
       "outputs": [
         {
           "id": "v2-1",
           "name": "Counter UTxO",
-          "address": "v2_addr",
+          "address": "protocol_v2_addr",
           "value": {
             "ADA": "≥ x"
           },
@@ -105,7 +105,7 @@
       "outputs": [
         {
           "name": "Counter UTxO",
-          "address": "v2_addr",
+          "address": "protocol_v2_addr",
           "value": {
             "ADA": "≥ x"
           },

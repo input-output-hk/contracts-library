@@ -12,7 +12,7 @@
           "address": "settings_addr",
           "reference": true,
           "datum": {
-            "current": "{ forwarder ↦ counter_logic }"
+            "current": "{ forwarder ↦ protocol_v1 }"
           }
         }
       ],
@@ -22,7 +22,7 @@
           "amount": "1"
         }
       ],
-      "withdrawals": ["counter_logic (0 ada)"],
+      "withdrawals": ["protocol_v1 (0 ada)"],
       "outputs": [
         {
           "id": "counter-0",
@@ -55,11 +55,11 @@
           "address": "settings_addr",
           "reference": true,
           "datum": {
-            "current": "{ forwarder ↦ counter_logic }"
+            "current": "{ forwarder ↦ protocol_v1 }"
           }
         }
       ],
-      "withdrawals": ["counter_logic (0 ada)"],
+      "withdrawals": ["protocol_v1 (0 ada)"],
       "outputs": [
         {
           "id": "counter-1",
@@ -92,11 +92,11 @@
           "address": "settings_addr",
           "reference": true,
           "datum": {
-            "current": "{ forwarder ↦ counter_logic_stepped }"
+            "current": "{ forwarder ↦ protocol_v2 }"
           }
         }
       ],
-      "withdrawals": ["counter_logic_stepped (0 ada)"],
+      "withdrawals": ["protocol_v2 (0 ada)"],
       "outputs": [
         {
           "name": "Counter UTxO",

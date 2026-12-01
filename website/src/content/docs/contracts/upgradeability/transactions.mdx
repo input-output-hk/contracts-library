@@ -24,10 +24,15 @@ mechanism. Here is every transaction, drawn. The <a href={docUrl("upgradeability
 A few conventions make the cards easier to read:
 
 - **Addresses are roles**, not real addresses: `settings_addr`,
-  `forwarder_addr`, `v1_addr`, `v2_addr`.
+  `forwarder_addr`, `protocol_v1_addr`, `protocol_v2_addr`.
 - **The registry is drawn as a map** in the Settings UTxO's `current` value:
-  `{ forwarder ↦ counter_logic }` means the forwarder's hash maps to the logic
-  script's hash.
+  `{ forwarder ↦ protocol_v1 }` means the forwarder's hash maps to the hash of
+  the logic script it currently delegates to.
+- **Scripts have generic names.** `protocol_v1` and `protocol_v2` are the old
+  and new code: logic scripts under forced, the V1 and V2 validators under
+  opt-in. In the reference demo they are `counter_logic` and
+  `counter_logic_stepped` (forced), and `counter_v1`, `counter_migration` and
+  `counter_v2` (opt-in).
 - **Withdrawals are delegates.** A zero-ada withdrawal from a script's reward
   account is how a forwarder or V1 proves the registered delegate ran.
 - **The datum shows types at creation**, then leaves unchanged fields blank and
@@ -85,7 +90,7 @@ Ticks a counter through the registered logic.
 ### Spend after a repoint
 
 The same UTxO, after the registry points the forwarder at
-`counter_logic_stepped`. The new logic converts the datum as it goes.
+`protocol_v2`. The new logic converts the datum as it goes.
 
 <TxDiagram data={steppedTick} />
 
