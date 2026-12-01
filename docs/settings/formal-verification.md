@@ -3,10 +3,10 @@
 Milestone 1.3 develops the Settings property catalogue, Lean proofs for the
 selected properties, and a tutorial with reproducible examples.
 
-Prepare against the Settings implementation at IO commit `42048b7`.
+Prepare against the Settings implementation at IO commit `edf4628`.
 Record the exact source commit, compiler, Plutus version, and script hash with
 each validator artifact. Record the parameter values when proofs use a
-parameterized instance. [Settings source and specification](https://github.com/input-output-hk/contracts-library/blob/42048b7af58ca12a6c5bbeb1e152079048ffa460/docs/settings/spec.md)
+parameterized instance. [Settings source and specification](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/docs/settings/spec.md)
 
 Use the existing schemas as the source of truth for the catalogue records.
 Validate each record against its schema before adding it to the catalogue.
