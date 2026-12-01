@@ -1,6 +1,5 @@
 import Formal.Universal.Properties.UP000.Run
-import Formal.Universal.TxModels.Definitions.TxM007
-import Formal.Universal.TxModels.Definitions.TxM008
+import Formal.Universal.Properties.Tests.Existence
 import Formal.Universal.Workflow.Declarative.Catalogue
 import Formal.Universal.Workflow.Input
 
@@ -21,11 +20,7 @@ def catalogue : IO Catalogue := do
     run := Formal.Universal.Properties.UP000.run
     runModule := "Formal.Universal.Properties.UP000.Run"
     definitionModule := "Formal.Universal.Properties.UP000.Definition"
-    metadataPath := "Formal/Universal/Properties/UP000/metadata.json" }] #[
-    { moduleName := "Formal.Universal.TxModels.Definitions.TxM007"
-      runnable := Formal.Universal.TxModels.TxM007.runnable },
-    { moduleName := "Formal.Universal.TxModels.Definitions.TxM008"
-      runnable := Formal.Universal.TxModels.TxM008.runnable }])
+    metadataPath := "Formal/Universal/Properties/UP000/metadata.json" }] Formal.Universal.Properties.Tests.Existence.models)
 
 def input : IO InputResult := do
   IO.ofExcept ((← Input.read blueprint selector).mapError toString)

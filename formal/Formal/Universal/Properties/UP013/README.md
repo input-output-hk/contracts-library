@@ -84,6 +84,8 @@ source correspondence, or funds safety. The CEK bound is separate from ledger
 CPU and memory budgets and the CLI's wall-clock timeout. A timeout or
 compiler/solver error leaves the affected claim unresolved.
 
+The [lower-bound variant](LowerBound.lean) checks that the supplied interval matches the baseline context and has a finite start. It removes only that start, keeping the upper bound and closure. Claim and Cancel have no upper bound, so the variant recovers both registered formulas there. A finite upper bound gives a different changed range and would need its own validator evidence. [Domain checks](Tests/Domains.lean)
+
 ## Tests and provenance
 
 The [validation record](VALIDATION.md) records execution evidence and its limits.

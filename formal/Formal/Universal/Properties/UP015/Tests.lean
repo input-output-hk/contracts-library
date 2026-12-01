@@ -1,3 +1,4 @@
+import Formal.Universal.Properties.UP015.Tests.Domains
 import Formal.Universal.Properties.UP015.Run
 import Formal.Universal.Properties.UP015.Tests.Controls
 import Formal.Universal.Properties.UP012.Run

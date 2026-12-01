@@ -18,7 +18,7 @@ TxModels/
   Definitions/
     TxM001.lean
     ...
-    TxM009.lean
+    TxM011.lean
 ```
 
 | File | Contents |
@@ -43,6 +43,8 @@ The model IDs and constructors below belong to the `Formal.Universal.TxModels` n
 | TxM-007 | `TxM007.claim` | [TxM007.lean](Definitions/TxM007.lean) |
 | TxM-008 | `TxM008.cancel` | [TxM008.lean](Definitions/TxM008.lean) |
 | TxM-009 | `TxM009.spend` | [TxM009.lean](Definitions/TxM009.lean) |
+| TxM-010 | `TxM010.boundSpend` | [TxM010.lean](Definitions/TxM010.lean) |
+| TxM-011 | `TxM011.widerSpend` | [TxM011.lean](Definitions/TxM011.lean) |
 
 Each model maintains four metadata fields: `id`, `title`, `plutus_version`, and
 `description`. Its `metadata` declaration stays in the same file as its constructor.
@@ -78,6 +80,12 @@ one key-recipient output containing input ADA minus the fee, a fixed
 `Constr 0 []` redeemer, and one signer. Owner, signer, and recipient vary
 independently. This native structural model is separate from the executable
 reusable preparation path in `Formal.Universal.Workflow.Preparation.TxM009`; it does not imply ledger reachability.
+
+TxM-010 and TxM-011 use the same datum and redeemer encodings as TxM-009.
+Both request the actual validator hash through `Runnable.bindTargetHash`.
+TxM-010 fixes the script credential of its single input to that hash. TxM-011
+also permits a second ADA input held by the signer, returning total input ADA
+minus the fee to the recipient. Each pairing has its own result.
 
 [Requirements.lean](Requirements.lean) defines `DataShape.bytes`,
 `DataShape.constr`, and `SpendingInputs`. `TxM009.inputs` declares its datum and

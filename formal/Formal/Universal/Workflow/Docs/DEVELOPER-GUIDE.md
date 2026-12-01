@@ -226,8 +226,12 @@ ambiguous unions, and traversal beyond depth 128 are unsupported. Descriptive
 [Program.support](../Preparation/Program.lean) validates the complete CBOR/Flat
 program and computes the V3-tagged Blake2b-224 hash, canonicalizing lowercase
 hex rather than trusting a declared hash. [TxM009 preparation](../Preparation/TxM009.lean)
-emits native-model aliases. New compatible programs need no code allowlist edit;
-other models/properties retain their declared artifact restrictions.
+emits native-model aliases.
+
+TxM-010 and TxM-011 reuse TxM-009's input requirements. Their builders take the
+computed 28-byte script hash as an argument. The generator supplies this value
+as the payment credential for the script input. TxM-011 also admits a second
+input at a key address. Each pairing retains its own model ID and limitations.
 
 Structural compatibility does not identify required signers or protocol roles,
 prove ledger reachability, or establish authorization correctness. General typed

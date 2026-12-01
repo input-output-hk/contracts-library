@@ -20,50 +20,52 @@ available, run from `formal/`:
 ./plutus-upv run Formal/Universal/Workflow/Tests/UP012/Inputs/plutus.json --check UP-004
 ```
 
-[Run.lean](Run.lean) selects TxM-007 for Claim and TxM-008 for Cancel. Each
-combination generates one primary obligation, `someRejected_claim` or
-`someRejected_cancel`. Each asks for a model-valid context that the validator
-explicitly rejects within 1,000,000 CEK steps. Rejection means an error or a
-non-unit halt; fuel exhaustion does not count. The existential statement includes
-validity and rejection of the same witness, so these checks need no separate
-applicability obligation.
+The vesting fixture exercises TxM-007 (Claim) and TxM-008 (Cancel).
+Each admitted model gets one existence check within 1,000,000 CEK steps.
 
-Open the terminal's `Review` path to inspect the generated Lean, check results,
-and logs. Under its run folder, each combination has a directory:
+## Run the reusable spending checks
 
-```text
-validators/linear_vesting.linear_vesting/UP-004-v1-TxM-007/
-validators/linear_vesting.linear_vesting/UP-004-v1-TxM-008/
+From `formal/`, select the same property on the reusable preparation fixture:
+
+```sh
+./plutus-upv run Formal/Universal/Workflow/Tests/UP012/Inputs/reusable.json --check UP-004
 ```
 
-Each contains `Generated/Types.lean`, `Generated/Tx.lean`, and
-`Generated/Checks.lean`, plus retained result and execution files. The reference
-scenario expects two PASS results. Inspect fresh execution evidence to confirm
-the outcome; a zero app exit alone does not mean that both checks passed.
+The workflow selects the models listed in [Run.lean](Run.lean). The terminal
+counts each property/model pairing. Open the printed `Review` path to see each
+result and its limitations. Each executed pairing retains the generated Lean
+statement in its own `Generated/Checks.lean` and the evaluator in `Generated/Types.lean`.
 
 ## Scope and admission
 
-The run declaration admits only the original compiled linear-vesting artifact in
-`Formal/Universal/Workflow/Tests/UP012/Inputs/plutus.json`. Native model admission also recognizes
-a second Aiken 1.1.21/stdlib 3.0.0 artifact, but UP-004's property-owned skip rule
-excludes it. That combination produces no proof obligation or passing verdict.
-Unknown artifacts remain unsupported by native admission.
+| Model | Family | Admission |
+| --- | --- | --- |
+| TxM-007 | Claim, two inputs and two outputs | Original vesting artifact |
+| TxM-008 | Cancel, two inputs and one output | Original vesting artifact |
+| TxM-010 | One script input and one key output | Compatible spending schemas |
+| TxM-011 | The TxM-010 shape, optionally adding one key input locked to the signer | Compatible spending schemas |
 
-Claim has two inputs and two outputs; Cancel has two inputs and one output.
-Both native models use one vested asset under fixed `policyA`, key credentials,
-one signer, and a validity range with a finite lower bound and no upper bound.
-They exclude reference inputs, minting, and withdrawals. The script credential
-remains symbolic; neither model ties it to the supplied program's hash.
-The check uses `validScriptContext` from the Lean ledger model over these shapes.
+The vesting models use one vested asset under fixed `policyA` and a symbolic
+script credential. This property skips the other compiler artifact admitted
+by those models. See the [model bank](../../TxModels/README.md).
 
-PASS establishes bounded model-valid rejection existence under Blaster's SMT
-trust boundary. It does not establish deployed-ledger reachability, arbitrary
-action coverage, correct authorization, rejection of every invalid transaction,
-or funds safety. FAIL does not establish that the program accepts every context.
-A workflow timeout or compiler/solver error leaves the claim unresolved; a script
-error is an explicit rejection. The CEK-step allowance is separate from ledger CPU
-and memory budgets and the CLI's wall-clock timeout.
-This route adds no minimum ADA requirement and prints no rejected transaction witness.
+The reusable models require an unparameterized Plutus V3 validator with one
+declared spending handler and compatible datum/redeemer schemas. The own input
+uses the payment script hash computed from the supplied code. Both families
+use only ADA, one signer, an inline constructor carrying one key, and an empty
+constructor redeemer. The datum key, signer, and recipient vary independently.
+
+A PASS means the program rejects some context in the selected family with an error or a non-unit halt. Fuel exhaustion cannot supply that witness. A program may reject solely because of the number of inputs. The witness therefore need not exercise authorization.
+
+A solver-confirmed FAIL calls for review of that transaction family. On the
+`missing_signature` fixture, the one-input check failed and the wider check passed.
+The extra input activates the validator’s input-count rejection. A timeout leaves
+the question unresolved. [Family equivalence](Tests/Families.lean)
+
+Each check requires `validScriptContext` and uses the same example for validity
+and rejection. Blaster's SMT trust assumption and the selected transaction shape
+limit its conclusion. Ledger reachability, a minimum of 1 ADA per output, and a
+printed witness remain open under [issue #25](https://github.com/no-witness-labs/contracts-library/issues/25).
 
 ## Tests and provenance
 

@@ -1,5 +1,7 @@
+import Formal.Universal.Properties.Tests.Existence
 import Formal.Universal.Properties.UP004.Run
 import Formal.Universal.Properties.UP004.Tests.Parity
+import Formal.Universal.Properties.UP004.Tests.Families
 import Formal.Universal.Workflow.Declarative.Catalogue
 import Formal.Universal.Workflow.Input
 import Formal.Universal.Workflow.Tests.Support
@@ -8,9 +10,7 @@ namespace Formal.Universal.Properties.UP004.Tests
 
 open Lean Formal.Universal.Workflow Formal.Universal.Workflow.Declarative Formal.Universal.Workflow.Tests.Support
 
-private def models : Array Model := #[
-  { moduleName := "Formal.Universal.TxModels.Definitions.TxM007", runnable := TxModels.TxM007.runnable },
-  { moduleName := "Formal.Universal.TxModels.Definitions.TxM008", runnable := TxModels.TxM008.runnable }]
+open Formal.Universal.Properties.Tests.Existence (models ids checkBoundPlans)
 
 private def property (run : PropertyRun := UP004.run) : Property := {
   run
@@ -28,10 +28,10 @@ private def expectError (label : String) (kind : Generator.ErrorKind)
 
 def unit : IO Unit := do
   let catalogue ← IO.ofExcept (← Catalogue.load #[property] models)
-  let ids : Array CheckId := #[
-    { propertyId := "UP-004", definitionVersion := 1, modelId := "TxM-007" },
-    { propertyId := "UP-004", definitionVersion := 1, modelId := "TxM-008" }]
-  check "UP-004 registers exactly Claim and Cancel" (catalogue.checks == ids)
+  let vestingIds := ids "UP-004" #["TxM-007", "TxM-008"]
+  let reusableIds := ids "UP-004" #["TxM-010", "TxM-011"]
+  check "UP-004 registers two vesting and two reusable families" (catalogue.checks == (vestingIds ++ reusableIds))
+  checkBoundPlans catalogue "UP-004" "rejects"
   check "each existential uses the original bound and no applicability obligation"
     (UP004.run.fuel == 1000000 && UP004.run.applicability.isNone)
   let metadata ← IO.ofExcept (← PropertyDefinition.readRecord (property).metadataPath)
@@ -61,7 +61,7 @@ def unit : IO Unit := do
     "vault.vault").mapError toString)
   let parameter : ArgumentDescription := {
     schema := Json.mkObj [("dataType", .str "integer")], title := none, description := none }
-  for (id, action) in ids.zip #["claim", "cancel"] do
+  for (id, action) in vestingIds.zip #["claim", "cancel"] do
     let configured ← IO.ofExcept (catalogue.loadCheck id)
     let some selected := UP004.run.models.find? (·.id == id.modelId)
       | throw (IO.userError "missing selected model")
@@ -104,7 +104,7 @@ def unit : IO Unit := do
     check s!"{id.modelId}: the other admitted artifact produces no executable obligations"
       (skipped.status == .noObligations && skipped.jobs.isEmpty && skipped.modules.isEmpty &&
        skipped.propertyDefinition == some metadata &&
-       skipped.notes.any (contains · "reference linear-vesting compiled artifact"))
+       skipped.notes.contains s!"UP-004 with {id.modelId} requires the reference linear-vesting compiled artifact.")
     for unsupported in #[vault.target,
         { input.target with compiledCode := input.target.compiledCode ++ "00" },
         { input.target with plutusVersion := "v2" },

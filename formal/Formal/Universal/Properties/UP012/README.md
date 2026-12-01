@@ -47,6 +47,8 @@ keep the previous expanded formulas as independent equivalence/negative-control
 fixtures. Model applications stay in the binding/test layer rather than separate
 Claim and Cancel property definitions.
 
+The [signer-position rule](SignerPosition.lean) removes one signer at a chosen list index and requires that index to exist. Index zero recovers the registered statement and applicability predicate. In each registered one-signer model, that mutation clears the signer list. An always-unsigned family cannot witness any signer removal. [Domain checks](Tests/Domains.lean)
+
 ## Property-owned execution
 
 [Run.lean](Run.lean) owns the run instructions and enabled model entries. Each

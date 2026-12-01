@@ -1,3 +1,4 @@
+import Formal.Universal.Properties.UP012.Tests.Domains
 import Formal.Universal.Properties.UP012.Run
 import Formal.Universal.TxModels.Definitions.TxM007
 import Formal.Universal.TxModels.Definitions.TxM008
