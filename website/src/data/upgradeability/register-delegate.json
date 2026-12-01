@@ -1,0 +1,24 @@
+{
+  "name": "upgradeability-register-delegate",
+  "title": "Register a delegate",
+  "inputs": [
+    {
+      "name": "Funding UTxO",
+      "address": "anyone_addr",
+      "value": {
+        "ADA": "x"
+      }
+    }
+  ],
+  "certificates": ["RegisterCredential (delegate script)"],
+  "outputs": [
+    {
+      "name": "Change",
+      "address": "anyone_addr",
+      "value": {
+        "ADA": "x - deposit"
+      }
+    }
+  ],
+  "notes": "• The delegate is a logic script (forced) or a migration script (opt-in).\n• Its publish handler accepts RegisterCredential and refuses every other certificate, so it can never be deregistered or delegated (invariant I10).\n• Anyone may submit this; the stake deposit stays locked for good.\n• Register before repointing the registry: a withdraw-0 from an unregistered credential is rejected by the ledger."
+}

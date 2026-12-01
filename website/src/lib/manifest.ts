@@ -74,6 +74,29 @@ export const contracts: Contract[] = [
     ],
   },
   {
+    slug: "upgradeability",
+    name: "Upgradeability",
+    summary:
+      "Evolve a deployed protocol through a governed registry: repoint its logic for everyone, or let each user migrate to new code.",
+    category: "Infrastructure",
+    docs: [
+      {
+        file: "upgradeability/spec.md",
+        slug: "spec",
+        title: "Specification",
+        summary:
+          "Defines the registry, the forwarding and migration predicates, and the forced and opt-in upgrade transactions.",
+      },
+      {
+        file: "upgradeability/usage.md",
+        slug: "usage",
+        title: "Usage guide",
+        summary:
+          "How to deploy a forwarder and logic or a V1, migration and V2 set, change the registry, and evolve the datum.",
+      },
+    ],
+  },
+  {
     slug: "vesting",
     name: "Linear Vesting",
     summary:

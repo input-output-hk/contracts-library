@@ -1,0 +1,84 @@
+---
+title: Upgradeability
+description: "Evolve a deployed protocol: repoint its logic for everyone, or let each user migrate."
+tableOfContents: false
+---
+
+import TxChain from "../../../components/TxChain.astro";
+import forced from "../../../data/upgradeability/forced-lifecycle.json";
+import optIn from "../../../data/upgradeability/opt-in-lifecycle.json";
+import { docUrl } from "../../../lib/manifest";
+
+A Cardano validator can never change in place: its address _is_ the hash of its
+code. Fixing a bug or adding a feature means new code at a new address, and
+someone has to decide what happens to the funds sitting at the old one.
+
+**Upgradeability** gives you the two eUTxO-native answers, both governed by one
+**registry**: a map, held in a [Settings](/contracts/settings) UTxO, from a
+validator's own hash to the script that currently does its work.
+
+- **Forced (beacon indirection).** Users interact with a thin **forwarder**
+  that delegates every check to the **logic** script the registry names for it.
+  Repointing that entry changes the logic for everyone at once, and no funds
+  move.
+- **Opt-in (migration).** A **V1** validator keeps its own logic and forwards
+  only its `Upgrade` path to a registered **migration** script. Each owner signs
+  to move their own UTxO to **V2**; V1 and V2 coexist.
+
+Changing the registry is a Settings `Propose` / `Apply`: it takes the proposer,
+a wait of at least `apply_delay`, and the applier. That is the only transaction
+that changes protocol behaviour.
+
+## Forced: one counter across a repoint
+
+The reference protocol is a counter. Its state token is minted through the
+forwarder, it ticks under the logic `protocol_v1`, and after the registry is
+repointed to `protocol_v2` the same UTxO, at the same address, ticks under the
+new logic, converting its datum to the new shape on the way. Scroll
+horizontally to follow the whole cycle.
+
+<TxChain data={forced} />
+
+## Opt-in: one counter migrates to V2
+
+A counter at `protocol_v1` ticks natively. Once the registry maps `protocol_v1`
+to a `migration` script, its owner can sign an `Upgrade` that moves it to
+`protocol_v2`.
+
+<TxChain data={optIn} />
+
+## When to use which
+
+| Mechanism | Upgrade step                                     | Who is affected        | Funds move? |
+| --------- | ------------------------------------------------ | ---------------------- | ----------- |
+| Forced    | Repoint `registry[forwarder]` to a new logic     | Everyone, at once      | No          |
+| Opt-in    | Deploy V2, repoint `registry[V1]` to a migration | Only users who migrate | Yes         |
+
+- Use **forced** for shared state with no single owner (a pool, an order book,
+  a treasury), or when every user must run the same rules.
+- Use **opt-in** when each UTxO has one owner who should consent to new code,
+  and old and new versions can live side by side.
+
+**When not to:** if the protocol must never change, deploy it without either:
+immutability is the strongest guarantee Cardano gives you.
+
+## What this does not protect
+
+The full list is in <a href={docUrl("upgradeability/spec.md")}>§6.a of the specification</a>. The ones that change how you deploy:
+
+- **A registered logic script is trusted.** The forwarder only checks that the
+  registered script ran. A malicious forced repoint installs arbitrary logic;
+  `apply_delay` is the users' window to react.
+- **The delay is an exit window only if the current logic has an exit.** Ship
+  one in a forced protocol; the counter demo has none.
+- **Closing the registry bricks everything.** `Close` burns the one-shot
+  Settings NFT, so forwarders become unspendable for good. Use a Settings fork
+  without `Close`, or forbid it in governance.
+- **Old datum shapes must stay readable.** A forced logic that stops decoding a
+  shape some UTxO still holds strands that UTxO, and so does a rollback.
+- **Register delegates first.** A logic or migration script runs as a zero
+  withdrawal, which the ledger rejects until its stake credential is
+  registered.
+
+Next: [specification & usage](/contracts/upgradeability/guide) ·
+[transactions in detail](/contracts/upgradeability/transactions).

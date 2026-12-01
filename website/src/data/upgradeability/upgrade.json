@@ -1,0 +1,47 @@
+{
+  "name": "upgradeability-upgrade",
+  "title": "Opt-in upgrade",
+  "inputs": [
+    {
+      "name": "Counter UTxO",
+      "address": "protocol_v1_addr",
+      "redeemer": "Upgrade",
+      "value": {
+        "ADA": "x"
+      },
+      "datum": {
+        "count": "n",
+        "owner": "Credential",
+        "prev_input": "Maybe OutputReference"
+      }
+    },
+    {
+      "name": "Registry (Settings UTxO)",
+      "address": "settings_addr",
+      "reference": true,
+      "value": {
+        "settingsNFT": "1"
+      },
+      "datum": {
+        "current": "{ protocol_v1 ↦ migration }"
+      }
+    }
+  ],
+  "withdrawals": ["migration (0 ada)"],
+  "signatures": ["owner"],
+  "outputs": [
+    {
+      "name": "Counter UTxO",
+      "address": "protocol_v2_addr",
+      "value": {
+        "ADA": "≥ x"
+      },
+      "datum": {
+        "count": "n",
+        "owner": "",
+        "prev_input": "Some(own_ref)"
+      }
+    }
+  ],
+  "notes": "• V1 enforces consent itself: Upgrade needs the owner's credential (a signature, or a script run as a withdrawal) and the registered migration script.\n• The migration script checks each forwarded V1 input was spent with Upgrade and reappears at protocol_v2_addr with count, owner and non-ADA assets preserved.\n• A malicious repoint can change the migration rules but cannot move a UTxO without its owner.\n• Tick stays native in V1; V1 and V2 coexist."
+}

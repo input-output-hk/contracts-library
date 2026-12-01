@@ -1,0 +1,87 @@
+---
+title: Specification & usage
+description: The Upgradeability specification summarized, followed by the complete usage guide.
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 2
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+import { docUrl } from "../../../../lib/manifest";
+
+This page summarizes the Upgradeability specification and includes the complete
+usage guide. The canonical documents live in the repository.
+
+<Aside type="note" title="Read the specification">
+  The <a href={docUrl("upgradeability/spec.md")}>canonical specification</a> has
+  the exact predicates, invariants and threat model. The [transactions in
+  detail](/contracts/upgradeability/transactions) page draws the UTxOs,
+  redeemers, withdrawals and datums each action needs.
+</Aside>
+
+## What it is
+
+A registry, held as the `current` value of a [Settings](/contracts/settings)
+instance, maps a validator's own script hash to the script hash of its current
+delegate. Two mechanisms read it:
+
+- **Forced**: a forwarder delegates _every_ path of every script purpose to the
+  registered **logic** script. Repointing the entry changes the logic for all
+  users at once; funds stay where they are.
+- **Opt-in**: a V1 validator keeps its native logic and delegates only its
+  `Upgrade` path to the registered **migration** script, which moves the user's
+  UTxO to V2. The user's own authorization is required.
+
+Both build on Settings without changing it: storage, propose/apply, the
+`apply_delay` timelock and the pluggable credentials all come from there.
+
+## Model
+
+| Part             | Meaning                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------- |
+| Registry         | `Map<ScriptHash, ScriptHash>` in the Settings UTxO, keys in strictly ascending order. |
+| Forwarder        | Forced: the address, policy and credential users interact with; holds no logic.       |
+| Logic script     | Forced: a staking script that validates everything delegated to it.                   |
+| V1 / V2          | Opt-in: the old and new versions, each with its own native logic.                     |
+| Migration script | Opt-in: a staking script that validates V1 → V2 moves to a fixed `v2_address`.        |
+
+Delegates run under the withdraw-zero convention: a forwarder or V1 checks that
+a zero withdrawal from the registered script's reward account is in the
+transaction, and the ledger runs that script. Every validator is parameterized
+by the Settings policy and token name, so its hash pins the registry it reads.
+
+## Who does what
+
+| Role         | Credential     | Can do                                                   |
+| ------------ | -------------- | -------------------------------------------------------- |
+| **Governor** | `propose_auth` | Stage a new registry                                     |
+| **Governor** | `apply_auth`   | Commit it after `apply_delay`                            |
+| **User**     | `owner`        | Authorize the migration of their own V1 UTxO (opt-in)    |
+| **Anyone**   | None           | Register a delegate's stake credential; build forced txs |
+
+The governor is typically a DAO, a multisig or a key; see
+[Architecture](/project/architecture) for how credentials plug in.
+
+## What each predicate checks
+
+| Predicate          | Returns `True` when                                                                                                              |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `validate_forward` | The registry, read from the NFT-carrying Settings UTxO, maps the forwarder's own hash to a logic hash that runs as a withdrawal. |
+| `validate_upgrade` | The registry maps V1's hash to a migration hash that runs as a withdrawal, **and** the owner's credential is satisfied.          |
+| `delegated_to`     | Gives the logic every input, mint, withdrawal, certificate and vote mapped to it; fails if there are none.                       |
+| `forwarded_by`     | Gives the migration every input mapped to it; fails if there are none.                                                           |
+
+## Invariants and assumptions
+
+- Only the Settings `Apply`, after `apply_delay`, changes which delegate runs.
+- Opt-in consent is enforced in V1 itself; a repoint cannot bypass it.
+- The forwarder requires the _exact_ registered hash, read from the
+  NFT-authenticated registry.
+- A delegate validates every item delegated to it, never just one.
+- A delegate's stake credential can be registered but never deregistered.
+- The registered logic is trusted: a forced repoint can install anything, so
+  `apply_delay` must give users time to react.
+- Closing the registry's Settings instance is a permanent brick.
+
+<CanonicalUsage file="upgradeability/usage.md" />
