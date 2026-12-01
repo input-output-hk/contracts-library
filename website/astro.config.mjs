@@ -30,6 +30,8 @@ export default defineConfig({
     starlight({
       title: "ContractsLibrary",
       routeMiddleware: "./src/route-data.ts",
+      // The alwaystrue mark, as served at https://alwaystrue.io/favicon.ico.
+      favicon: "/favicon.ico",
       description:
         "Standardized, reusable smart contracts for Cardano: on-chain, off-chain, and formally specified.",
       customCss: [
