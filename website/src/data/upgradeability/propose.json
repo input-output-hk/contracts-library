@@ -1,0 +1,38 @@
+{
+  "name": "upgradeability-propose",
+  "title": "Propose a repoint",
+  "inputs": [
+    {
+      "name": "Registry (Settings UTxO)",
+      "address": "settings_addr",
+      "redeemer": "Propose",
+      "value": {
+        "settingsNFT": "1"
+      },
+      "datum": {
+        "current": "R",
+        "next": "",
+        "next_apply": ""
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "Registry (Settings UTxO)",
+      "address": "settings_addr",
+      "value": {
+        "settingsNFT": "1"
+      },
+      "datum": {
+        "current": "",
+        "next": "R′",
+        "next_apply": "≥ upper + apply_delay"
+      }
+    }
+  ],
+  "signatures": ["proposer"],
+  "validRange": {
+    "upper": "upper"
+  },
+  "notes": "• The Settings Propose transaction, with a registry as the value.\n• R′ maps a protocol's own hash to its new delegate, e.g. forwarder ↦ protocol_v2.\n• Write R′ with keys in strictly ascending byte order; a malformed registry makes every consumer reject.\n• R keeps governing every forwarded UTxO until Apply."
+}

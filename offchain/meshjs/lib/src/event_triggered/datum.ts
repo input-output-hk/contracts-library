@@ -1,7 +1,7 @@
 /**
  * Datum/redeemer/parameter encoding for the event-triggered assets (tokenized
  * bond) substandard. Mirrors the Aiken constructor layout in
- * `onchain/lib/event_triggered/types.ak`.
+ * `contracts_library/event_triggered/types.ak`.
  *
  *   MintingAction     = Constr 0 Register | 1 Deposit | 2 Advance | 3 Retire
  *   TransferAction    = Constr 0 [] (Move)
@@ -16,15 +16,14 @@
  */
 
 import {
-  deserializeAddress,
+  type Data,
   mConStr0,
   mConStr1,
   mConStr2,
   mConStr3,
-  type Data,
 } from "@meshsdk/core";
 
-import { credentialToData, type Credential } from "../common";
+import { addressToData, credentialToData } from "../common.js";
 import type {
   CertificateDatum,
   CouponParams,
@@ -37,7 +36,7 @@ import type {
   VaultDatum,
   VaultNftParams,
   VaultParams,
-} from "./types";
+} from "./types.js";
 
 // ------------------------------------------------------------- redeemers
 
@@ -83,26 +82,7 @@ export function payoutToData(p: Payout): Data {
   return mConStr0([addressToData(p.address), p.amount]);
 }
 
-/** Encode a bech32 address as Aiken's `Address` (`payment` + `Option<Inline<stake>>`). */
-export function addressToData(address: string): Data {
-  const a = deserializeAddress(address);
-  const payment: Credential =
-    a.pubKeyHash !== ""
-      ? { kind: "key", hash: a.pubKeyHash }
-      : { kind: "script", hash: a.scriptHash };
-  const stake: Credential | null =
-    a.stakeCredentialHash !== ""
-      ? { kind: "key", hash: a.stakeCredentialHash }
-      : a.stakeScriptCredentialHash !== ""
-        ? { kind: "script", hash: a.stakeScriptCredentialHash }
-        : null;
-  return mConStr0([
-    credentialToData(payment),
-    stake === null
-      ? mConStr1([])
-      : mConStr0([mConStr0([credentialToData(stake)])]),
-  ]);
-}
+export { addressToData };
 
 // --------------------------------------------------------------- datums
 

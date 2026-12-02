@@ -3,7 +3,7 @@
  * See docs/vesting/spec.md §3.
  */
 
-import type { Credential } from "../common";
+import type { Credential } from "../common.js";
 
 export type { Credential };
 

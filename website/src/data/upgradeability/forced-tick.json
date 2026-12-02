@@ -1,0 +1,48 @@
+{
+  "name": "upgradeability-forced-tick",
+  "title": "Forced spend",
+  "inputs": [
+    {
+      "name": "Counter UTxO",
+      "address": "forwarder_addr",
+      "redeemer": "Tick",
+      "value": {
+        "ADA": "x",
+        "counter": "1"
+      },
+      "datum": {
+        "count": "n",
+        "owner": "Credential",
+        "prev_input": "Maybe OutputReference"
+      }
+    },
+    {
+      "name": "Registry (Settings UTxO)",
+      "address": "settings_addr",
+      "reference": true,
+      "value": {
+        "settingsNFT": "1"
+      },
+      "datum": {
+        "current": "{ forwarder ↦ protocol_v1 }"
+      }
+    }
+  ],
+  "withdrawals": ["protocol_v1 (0 ada)"],
+  "outputs": [
+    {
+      "name": "Counter UTxO",
+      "address": "forwarder_addr",
+      "value": {
+        "ADA": "≥ x",
+        "counter": "1"
+      },
+      "datum": {
+        "count": "n + 1",
+        "owner": "",
+        "prev_input": "Some(own_ref)"
+      }
+    }
+  ],
+  "notes": "• The forwarder ignores its redeemer; it requires only that the script the registry names for it runs as a zero withdrawal.\n• The logic validates every input, mint, withdrawal, certificate and vote delegated to it, reading each input's own redeemer: here, only Tick is accepted.\n• The continuation is tagged with prev_input = own_ref, so several counters can tick in one transaction.\n• Non-ADA assets are preserved exactly; no reference script."
+}

@@ -1,4 +1,4 @@
-# Settings Protocol — Usage Guide
+# Settings Protocol: Usage Guide
 
 How to deploy, operate, and consume an instance of the **settings protocol**:
 a delayed-apply governance contract for the configuration parameters of
@@ -47,18 +47,18 @@ stateDiagram-v2
     Proposed --> [*]: close (applier)<br/>burns the NFT
 ```
 
-- **launch** — the applier mints exactly one Settings NFT under the script's
+- **launch**: the applier mints exactly one Settings NFT under the script's
   own policy and locks it (with the initial value) in the Settings UTxO.
   Minting requires spending the parameterized `seed_utxo`, which makes the
   instance one-shot: at most one Settings UTxO can ever exist per script.
-- **propose** — the proposer writes a pending pair
+- **propose**: the proposer writes a pending pair
   `(next, next_apply ≥ upper + apply_delay)` into the datum, where `upper` is
   the propose transaction's validity **upper** bound (the reference builders
   bound the validity window and use the minimum). It cannot touch `current`,
   and a new proposal **supersedes** any pending one.
-- **apply** — once `now >= next_apply` (`now` being the transaction's validity
+- **apply**: once `now >= next_apply` (`now` being the transaction's validity
   lower bound), the applier promotes `next` to `current` and clears the pair.
-- **close** — the applier burns the NFT and recovers the locked lovelace.
+- **close**: the applier burns the NFT and recovers the locked lovelace.
   Closing is irreversible: the seed nonce is spent and the NFT is burned, so
   no instance can ever exist again at that script address.
 
@@ -68,13 +68,12 @@ stateDiagram-v2
 |---|---|---|
 | **Applier** | `apply_auth` | Launch, apply a matured proposal, close |
 | **Proposer** | `propose_auth` | Propose (write / overwrite) the pending pair |
-| **Consumer** | — | Reads `current` from the Settings UTxO as a reference input |
+| **Consumer** | None | Reads `current` from the Settings UTxO as a reference input |
 
-Both `propose_auth` and `apply_auth` are pluggable `Credential`s: a key
-(required signer) or a script (the credential appears in the withdrawals). The builders use a zero withdrawal for script authorization.
-A multisig, DAO, or smart wallet can fill either role — see
-[offchain/meshjs/lib/src/authorization.ts](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/meshjs/lib/src/authorization.ts)
-and ARCHITECTURE.md §3.
+Both `propose_auth` and `apply_auth` are credentials. For a key, the hash must
+appear in the transaction's extra signatories. For a script, the credential
+must appear in the withdrawals. The reference builders use a zero withdrawal.
+A multisig, DAO, or smart wallet can fill either role. [Authorization builder](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/meshjs/lib/src/authorization.ts) · [Architecture, §3](../ARCHITECTURE.md)
 
 ## Deploying an instance
 
@@ -90,15 +89,15 @@ payment credential of the Settings address:
 | `applyDelay` | Minimum delay (milliseconds) between propose and earliest apply |
 | `settingsTokenName` | Asset name of the instance NFT (default `"settings"` hex-encoded) |
 
-The setting value itself is arbitrary `Data`. The reference validator accepts
-anything (`validate_datum` is a `True` stub); the `settings_typed` variant
-requires `Constr(0, [_])` — a single-field constructor whose field may be any
-`Data`. A custom validator can supply its own predicate through
-`reference_spend` and `reference_mint` (§6.a of the spec).
+The reference validator accepts any Plutus `Data` as the setting value. Its
+`validate_datum` always returns `True`. The `settings_typed` variant requires
+`Constr(0, [_])`, a constructor with one field that can hold any `Data`. A
+custom validator can supply its own predicate to `reference_spend` and
+`reference_mint` (§6.a of the spec).
 
 ## Reading the settings (consumers)
 
-The main protocol never spends the Settings UTxO — it reads `current` by
+The main protocol never spends the Settings UTxO. It reads `current` by
 adding the Settings UTxO to its transactions as a **reference input**:
 
 - **On-chain (Aiken):** use
@@ -112,6 +111,8 @@ adding the Settings UTxO to its transactions as a **reference input**:
 - **Off-chain:** look up the UTxO at the script address whose value contains
   exactly one asset with unit `policyId + settingsTokenName`, then decode its
   inline datum into `{ current, next, nextApply }`.
+
+<!-- tab: MeshJS -->
 
 ## Off-chain usage: MeshJS builders
 
@@ -169,7 +170,7 @@ The builder sets a **bounded validity window** for the propose transaction:
 `invalidBefore` is the enclosing slot of `now`, `invalidHereafter` is
 `validityWindowSlots` slots later (default `PROPOSE_WINDOW_SLOTS` = 30, ~30s on
 1s-slot networks). The validator anchors `next_apply` to the window's upper
-bound — the ledger only includes a tx whose range covers the actual slot, so
+bound. The ledger only includes a tx whose range covers the actual slot, so
 the delay is measured from the proposal landing on-chain. The builder computes
 `nextApply` from the exclusive upper bound (the start of the slot after the
 window) with the same slot-start conversion the validator uses.
@@ -182,7 +183,7 @@ await buildProposeTx({
   script,
   settingsUtxo,
   datum: spentDatum,            // the Settings UTxO's current datum
-  newValue,                     // proposed value (Data) — must differ from `current`
+  newValue,                     // proposed value (Data); must differ from `current`
   now: Date.now(),
   outputIndex: 0,
   utxos: proposerUtxos,
@@ -190,7 +191,7 @@ await buildProposeTx({
   collateralUtxo,
   proposeAuth: params.proposeAuth,
   applyDelay: params.applyDelay,
-  // validityWindowSlots: 30,   // optional — default PROPOSE_WINDOW_SLOTS
+  // validityWindowSlots: 30,   // optional; default PROPOSE_WINDOW_SLOTS
   network: "preprod",
 });
 ```
@@ -230,7 +231,7 @@ await buildCloseTx({
   utxos: applierUtxos,
   changeAddress: applierAddress,
   collateralUtxo,
-  applyAuth: params.applyAuth,  // irreversible — burn the NFT
+  applyAuth: params.applyAuth,  // irreversible: burns the NFT
   network: "preprod",
 });
 ```
@@ -246,6 +247,8 @@ proposeAuth: { kind: "script", hash: daoScriptHash },
 authorizer: { scriptCbor: daoScriptCbor },            // redeemer defaults to unit
 // or reference-based: authorizer: { reference: utxoCarryingTheScript, scriptHash: daoScriptHash }
 ```
+
+<!-- tab: Tx3 -->
 
 ## Off-chain usage: Tx3 client
 
@@ -274,7 +277,7 @@ const client = new Client({ endpoint: "http://localhost:8164" }, "local")
   .withSettings(Party.address(scriptAddr)); // holder of the Settings UTxO
 ```
 
-Bind the protocol environment once per instance — the parameterized script
+Bind the protocol environment once per instance: the parameterized script
 (flat single-CBOR, as accepted by the mint/spend witness), its hash, and the
 delay:
 
@@ -356,10 +359,12 @@ and invoked via a withdraw-0 keyed by its reward address
 > [`offchain/tx3/settings/tests/devnet.test.ts`](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/tx3/settings/tests/devnet.test.ts)
 > for the exact call shapes used in CI).
 
+<!-- /tabs -->
+
 ## Gotchas and safety notes
 
 - **Proposals supersede each other.** A new `propose` overwrites the pending
-  pair and resets the deadline — there is no proposal queue.
+  pair and resets the deadline. There is no proposal queue.
 - **The delay anchor is the propose tx's validity upper bound.** The validator
   requires `next_apply ≥ upper + apply_delay`, where `upper` is the propose
   transaction's validity upper bound. The ledger only includes a tx whose range
@@ -369,7 +374,7 @@ and invoked via a withdraw-0 keyed by its reward address
   default) and compute exactly `upper + apply_delay`; a proposer can delay an
   apply further but never accelerate it.
 - **The apply timing check includes equality.** A finite lower bound at `next_apply` meets the timing check.
-- **Closing is irreversible.** The seed nonce is spent and the NFT burned —
+- **Closing is irreversible.** The seed nonce is spent and the NFT burned, so
   the same script hash can never host a second instance. Re-deploy with a new
   seed to start over (new script hash).
 - **The staking credential is frozen at launch.** Every continuation must
@@ -385,13 +390,11 @@ and invoked via a withdraw-0 keyed by its reward address
 
 ## Where to go next
 
-- [Spec](spec.md) — full behavior,
+- [Spec](spec.md): full behavior,
   threat model (§6), invariants, and the formal must-accept/must-reject
   characterization.
-- [On-chain code](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/validators/settings) — reference
-  validator; composable predicates in [`onchain/lib/settings/`](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/lib/settings).
-- [Devnet e2e test](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/tx3/settings/tests/devnet.test.ts) —
-  end-to-end usage of both key- and script-authorized paths, including the
-  negative (must-reject) cases.
-- [Architecture](../ARCHITECTURE.md) — composability conventions shared by
+- The reference validator and its predicates implement the frozen protocol. [Validator source](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/validators/settings) · [Settings helpers](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/lib/settings)
+- End-to-end tests cover key and script authorization and transactions that must
+  reject. [Devnet test](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/tx3/settings/tests/devnet.test.ts)
+- [Architecture](../ARCHITECTURE.md): composability conventions shared by
   every contract in the library.

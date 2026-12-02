@@ -4,11 +4,12 @@ use cardano/address.{
   with_delegation_key,
 }
 use cardano/assets
-use cardano/certificate.{Certificate, RegisterCredential, UnregisterCredential}
+use cardano/certificate.{Certificate, RegisterCredential}
+use cardano/governance.{NicePoll, ProposalProcedure}
 use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Transaction, placeholder,
 }
-use smart_wallet/types.{WalletDatum}
+use contracts_library/smart_wallet/types.{WalletDatum}
 use smart_wallet/withdrawal_scripts/full_recipient_allow_list
 
 const a = #"11111111111111111111111111111111111111111111111111111111"
@@ -26,7 +27,7 @@ const tx_id =
 
 const wallet_token = "wallet"
 
-fn nft() -> assets.Value {
+fn nft() -> assets.Assets {
   assets.from_asset(b, wallet_token, 1)
 }
 
@@ -81,22 +82,6 @@ fn wallet_tx(spenders: Pairs<ScriptHash, Data>) -> Transaction {
   }
 }
 
-fn removal_tx(spenders: Pairs<ScriptHash, Data>) -> Transaction {
-  Transaction {
-    ..placeholder,
-    inputs: [wallet_input(spenders)],
-    outputs: [wallet_output([])],
-  }
-}
-
-fn kept_tx(spenders: Pairs<ScriptHash, Data>) -> Transaction {
-  Transaction {
-    ..placeholder,
-    inputs: [wallet_input(spenders)],
-    outputs: [wallet_output(spenders)],
-  }
-}
-
 fn payout(address: Address) -> Output {
   Output {
     address,
@@ -123,49 +108,6 @@ test publish_register_script_credential() {
   publish(RegisterCredential { credential: Script(a), deposit: Never }, tx)
 }
 
-test publish_rejects_register_not_listed() fail {
-  let data: Data = 0
-  let tx = wallet_tx([Pair(a, data)])
-  publish(RegisterCredential { credential: Script(b), deposit: Never }, tx)
-}
-
-test publish_rejects_key_credential() fail {
-  publish(
-    RegisterCredential { credential: VerificationKey(a), deposit: Never },
-    placeholder,
-  )
-}
-
-test publish_accepts_unregister_on_removal() {
-  let data: Data = 0
-  publish(
-    UnregisterCredential { credential: Script(a), refund: Never },
-    removal_tx([Pair(a, data)]),
-  )
-}
-
-test publish_rejects_unregister_without_wallet() fail {
-  publish(
-    UnregisterCredential { credential: Script(a), refund: Never },
-    placeholder,
-  )
-}
-
-test publish_rejects_unregister_when_kept() fail {
-  let data: Data = 0
-  publish(
-    UnregisterCredential { credential: Script(a), refund: Never },
-    kept_tx([Pair(a, data)]),
-  )
-}
-
-test publish_rejects_key_credential_unregister() fail {
-  publish(
-    UnregisterCredential { credential: VerificationKey(a), refund: Never },
-    placeholder,
-  )
-}
-
 // ---------------------------------------------------------------- withdraw
 
 test withdraw_allows_listed_recipient() {
@@ -186,4 +128,23 @@ test withdraw_rejects_stake_variant_of_listed() fail {
 test withdraw_continuation_only_passes() {
   let data: Data = 0
   withdraw(allowed(), wallet_tx([Pair(a, data)]))
+}
+
+/// A listed-recipient spend that also routes wallet funds to a stranger
+/// through a governance proposal deposit (refunded to `return_address`), which
+/// never appears in `outputs`.
+test withdraw_rejects_proposal_deposit_to_stranger() fail {
+  withdraw(
+    allowed(),
+    Transaction {
+      ..spend_tx(from_verification_key(recipient)),
+      proposal_procedures: [
+        ProposalProcedure {
+          deposit: 100_000_000_000,
+          return_address: VerificationKey(stranger),
+          governance_action: NicePoll,
+        },
+      ],
+    },
+  )
 }

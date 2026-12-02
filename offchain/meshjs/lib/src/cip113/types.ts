@@ -11,7 +11,7 @@
 
 import type { PlutusScript, UTxO } from "@meshsdk/core";
 
-import type { Credential } from "../common";
+import type { Credential } from "../common.js";
 
 export type { Credential };
 

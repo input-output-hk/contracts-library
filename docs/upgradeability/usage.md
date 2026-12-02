@@ -18,13 +18,13 @@ Two mechanisms share this registry:
 
 | Part | Where |
 |---|---|
-| Registry + predicates | [`onchain/lib/upgradeability/`](../../onchain/lib/upgradeability/) |
+| Registry + predicates | [`contracts_library/upgradeability/`](https://github.com/input-output-hk/contracts-library-aiken/tree/v0.1.0/lib/contracts_library/upgradeability) |
 | Forced reference validators | [`onchain/validators/upgradeability/counter_forwarder.ak`](../../onchain/validators/upgradeability/counter_forwarder.ak), [`counter_logic.ak`](../../onchain/validators/upgradeability/counter_logic.ak), [`counter_logic_stepped.ak`](../../onchain/validators/upgradeability/counter_logic_stepped.ak) |
 | Demo helpers | [`onchain/validators/upgradeability/counter.ak`](../../onchain/validators/upgradeability/counter.ak), [`stepped_counter.ak`](../../onchain/validators/upgradeability/stepped_counter.ak) |
 | Opt-in reference validators | [`onchain/validators/upgradeability/counter_v1.ak`](../../onchain/validators/upgradeability/counter_v1.ak), [`counter_migration.ak`](../../onchain/validators/upgradeability/counter_migration.ak), [`counter_v2.ak`](../../onchain/validators/upgradeability/counter_v2.ak) |
 | MeshJS library | [`offchain/meshjs/lib/src/upgradeability/`](../../offchain/meshjs/lib/src/upgradeability/) (registry, `addDelegateInvocation`) |
 | MeshJS demo builders | [`offchain/meshjs/lib/src/examples/upgradeability/`](../../offchain/meshjs/lib/src/examples/upgradeability/) (`@contracts-library/meshjs/examples/upgradeability`) |
-| On-chain unit tests | Library: [`onchain/lib/upgradeability/upgradeability.test.ak`](../../onchain/lib/upgradeability/upgradeability.test.ak). Demo: [`counter.test.ak`](../../onchain/validators/upgradeability/counter.test.ak), [`forwarding.test.ak`](../../onchain/validators/upgradeability/forwarding.test.ak), [`delegates.test.ak`](../../onchain/validators/upgradeability/delegates.test.ak) |
+| On-chain unit tests | Library: [`contracts_library/upgradeability/upgradeability.test.ak`](https://github.com/input-output-hk/contracts-library-aiken/blob/v0.1.0/lib/contracts_library/upgradeability/upgradeability.test.ak). Demo: [`counter.test.ak`](../../onchain/validators/upgradeability/counter.test.ak), [`forwarding.test.ak`](../../onchain/validators/upgradeability/forwarding.test.ak), [`delegates.test.ak`](../../onchain/validators/upgradeability/delegates.test.ak) |
 | Unit tests (MeshJS) | [`offchain/meshjs/lib/test/upgradeability.test.ts`](../../offchain/meshjs/lib/test/upgradeability.test.ts) |
 | e2e (Yaci devnet) | [`offchain/meshjs/e2e/test/upgradeability.e2e.test.ts`](../../offchain/meshjs/e2e/test/upgradeability.e2e.test.ts) |
 | Tx3 reference + tests | [`offchain/tx3/upgradeability/`](../../offchain/tx3/upgradeability/) |
@@ -245,6 +245,11 @@ The action is whatever the transaction builder put in the redeemer: treat it
 as a claim and validate the transition it names, as any validator does with
 its own redeemer.
 
+The counter demo's forced logic supports only `CounterRedeemer.Tick` for a
+forwarded counter spend. The forwarder does not inspect the redeemer, but both
+counter logic versions check each input's redeemer and reject `Upgrade` or any
+other action.
+
 ## Off-chain usage (MeshJS)
 
 The package root exports the reusable part: the registry codec and builders,
@@ -310,7 +315,7 @@ await buildRegistryApplyTx(settingsApplyArgs);
 
 ```ts
 // Genesis: one state token under the forwarder's policy, into a fresh
-// count-0 counter at the forwarder address.
+// count-0 counter at the forwarder address with no stake credential.
 await buildForwardMintTx({
   txBuilder,
   forwarderScript: forwarder,

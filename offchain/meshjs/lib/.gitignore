@@ -1,3 +1,5 @@
 node_modules/
 dist/
 *.tsbuildinfo
+# Copied from the repository root by `prepack` (scripts/copy-license.mjs).
+/LICENSE

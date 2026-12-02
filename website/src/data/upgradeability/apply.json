@@ -1,0 +1,38 @@
+{
+  "name": "upgradeability-apply",
+  "title": "Apply the repoint",
+  "inputs": [
+    {
+      "name": "Registry (Settings UTxO)",
+      "address": "settings_addr",
+      "redeemer": "Apply",
+      "value": {
+        "settingsNFT": "1"
+      },
+      "datum": {
+        "current": "R",
+        "next": "R′",
+        "next_apply": "t"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "Registry (Settings UTxO)",
+      "address": "settings_addr",
+      "value": {
+        "settingsNFT": "1"
+      },
+      "datum": {
+        "current": "R′",
+        "next": "None",
+        "next_apply": "None"
+      }
+    }
+  ],
+  "signatures": ["applier"],
+  "validRange": {
+    "lower": "t"
+  },
+  "notes": "• The only transaction that changes protocol behaviour.\n• From here on every forwarder or V1 named in R′ runs its new delegate. No funds move."
+}

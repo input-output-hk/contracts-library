@@ -3,9 +3,9 @@ use cardano/address.{Address, Credential}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/certificate.{Certificate}
 use cardano/transaction.{Transaction}
+use contracts_library/upgradeability/delegate.{forwarded_by}
+use contracts_library/withdraw_zero.{accept_registration}
 use upgradeability/counter.{spent_with_upgrade, validate_counter_migrate}
-use upgradeability/delegate.{forwarded_by}
-use withdraw_zero.{accept_registration}
 
 /// Opt-in migration script for the counter demo.
 ///
