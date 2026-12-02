@@ -1,5 +1,7 @@
 # Settings Protocol Specification
 
+This specification describes [the Settings snapshot at `edf4628`](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708) used for formal verification.
+
 ## 1. Summary
 
 This protocol is meant to manage the settings of another (a.k.a., "main") protocol.
@@ -43,7 +45,7 @@ out-of-scope items is §6.a.
 ### 3.a Roles
 
 - **Applier** (`apply_auth`): Launches the instance, applies a pending proposal once `now >= next_apply`, and closes the instance.
-- **Proposer** (`propose_auth`): Proposes a new value. Its only power is to write (or overwrite) the pending pair `(next, next_apply)`. It cannot apply, close, or touch `current`.
+- **Proposer** (`propose_auth`): Writes or replaces the pending pair `(next, next_apply)` while preserving `current`. The proposer and applier roles may share a credential.
 - **Consumer**: Any party that reads `current` from the Settings UTxO as a reference input.
 
 ### 3.b Constants
@@ -55,9 +57,8 @@ Baked into the script hash (the validator is parameterized by them):
 | `seed_utxo`           | `OutputReference`    | One-shot nonce; must be spent to mint.                                                 |
 | `propose_auth`        | `Credential`         | Who may `Propose`.                                                                     |
 | `apply_auth`          | `Credential`         | Who may launch, `Apply`, and `Close`.                                                  |
-| `apply_delay`         | `Int` (milliseconds) | Minimum delay between a proposal's on-chain inclusion (its validity upper bound, §5.b) and the earliest apply. |
+| `apply_delay`         | `Int` (milliseconds) | Delay added to the proposal’s finite validity upper bound (§5.b) to determine the earliest allowed deadline. |
 | `settings_token_name` | `AssetName`          | Name of the instance NFT under the script's policy.                                    |
-| `validate_datum`      | `fn(Data) -> Bool`   | Predicate admissible setting values must satisfy: `True` in `settings`, `Constr(0, [_])` in `settings_typed` (§3.d). |
 
 The **policy id** `policy_id ≜ hash(validator params)` is the minting policy of
 the Settings NFT and the payment credential of the Settings address; it is
@@ -78,14 +79,17 @@ both parameterized by the constants of §3.b and sharing the same dispatch logic
 - **`settings`** (`settings.ak`) — reference validator. Its `validate_datum`
   predicate is the constant `True`, so any well-formed value is admissible
   (§6.a).
-- **`settings_typed`** (`settings_typed.ak`) — typed variant. Admissible values are
-  exactly `Constr(0, [_])`: a single-field constructor whose field may be any
-  `Data` (`contracts_library/settings/typed.ak`; §6.d R7).
+- **`settings_typed`** (`settings_typed.ak`) accepts exactly `Constr(0, [_])`,
+  a constructor with one field that can hold any `Data` (§6.d R7). [Pinned predicate](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/lib/settings/typed.ak)
 
-Both validators delegate their handlers to the shared `reference_spend` /
-`reference_mint` dispatchers in `contracts_library/settings/reference.ak`, which pass
-the selected `validate_datum` predicate through to the mint, propose and apply
-rules. Each validator exposes the same two endpoints.
+Both validators expose the same two endpoints. The shared `reference_spend`
+and `reference_mint` dispatchers pass each validator's `validate_datum` to
+the mint, propose and apply rules. [Pinned dispatchers](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/lib/settings/reference.ak)
+
+Both current wrappers import `contracts_library/settings/reference` from the
+`contracts-library-aiken` package. The typed wrapper also imports its predicate
+from `contracts_library/settings/typed`.
+[Reference wrapper](../../onchain/validators/settings/settings.ak) · [Typed wrapper](../../onchain/validators/settings/settings_typed.ak)
 
 **Spend** (on the Settings UTxO):
 
@@ -123,7 +127,7 @@ The Settings UTxO is uniquely identified by the Settings NFT (§3.c) and locked 
 | `next`       | `Option<Data>` | The proposed next value (if any).                                           |
 | `next_apply` | `Option<Int>`  | POSIX time (milliseconds) at or after which `next` may be applied (if any). |
 
-A datum is **well-formed** when `next` and `next_apply` are both `None` or both `Some`. The protocol checks maintain this: launch produces both `None`; `Propose` produces both `Some`; `Apply` returns both `None`. State transitions:
+A genuine Settings output has `next` and `next_apply` either both `None` or both `Some`. The lifecycle establishes this pairing: launch produces both `None`; `Propose` produces both `Some`; `Apply` returns both `None`. State transitions:
 
 ```
 Mint (Launch)    ⊥  ─────────────────────────────────► (d, None, None)
@@ -137,7 +141,7 @@ Apply            (d, Some(d′), Some(t)), now ≥ t ────► (d′, None
 Close + Burn     (·, ·, ·) ──────────────────────────► ⊥
 ```
 
-**Value.** The Settings UTxO carries exactly `1` of `(policy_id, settings_token_name)` and no other non-ADA asset. Launch may fund it with any ADA amount. On every Propose or Apply continuation, the non-ADA assets must match the spent input exactly and the lovelace must be at least the input's amount; a continuation may add ADA but cannot remove it.
+**Value.** Launch creates a genuine Settings output with the named NFT as its only non-ADA asset. On `Propose` and `Apply`, the continuation preserves the input's non-ADA assets and carries at least its lovelace. Starting from a genuine Settings input, these checks preserve the NFT and its custody.
 
 ## 5. Transactions
 
@@ -206,7 +210,7 @@ earliest apply time to `upper + apply_delay`; the proposer may choose a later
 | **Mint**           | The NFT is burned: the minted bundle under `policy_id` is exactly one pair with quantity `-1` (the spend side demands a negative quantity under the policy; the `Burn` mint side demands exactly `-1`). |
 | **Redeemer**       | spend `Close` **and** mint `Burn`.                                                                                                                                                                      |
 | **Authorization**  | `apply_auth` satisfied.                                                                                                                                                                                 |
-| **Validity range** | Unconstrained. The datum is not read.                                                                                                                                                                   |
+| **Validity range** | Unconstrained. The close helper reads no datum fields.                                                                                                                                                                   |
 
 Closing is irreversible: the NFT is gone and the seed nonce is already spent, so
 no instance can ever exist again at this script address.
@@ -215,10 +219,9 @@ no instance can ever exist again at this script address.
 
 Attacks the protocol defends against, each backed by the invariants of §6.b:
 
-- **Unauthorized propose / apply / close.** Distinct credentials per action; the
-  NFT cannot be burned by anyone but the applier (with `Close`), because the NFT
-  can only leave the settings UTxO by spending it, and the only redeemer that
-  does not require carrying it onward is `Close`. (I1)
+- **Action authorization.** Each action checks the credential configured for
+  its role. `Close` checks the applier credential. The combined close and burn
+  guarantee relies on genuine Settings state and ledger validation. (I1)
 - **Premature apply.** `now >= next_apply` with `now` read from the validity
   lower bound (§5). A proposal cannot be committed before its deadline. (I4)
 - **Backdated proposals.** The delay anchors to the propose transaction's
@@ -251,26 +254,27 @@ Attacks the protocol defends against, each backed by the invariants of §6.b:
 
 ### 6.a Assumptions / out of scope
 
-- **`validate_datum` semantics are deployer-chosen.** The reference `settings`
+- **Genuine Settings input.** Lifecycle proofs start at launch and follow accepted
+  continuations. A single-transition proof may assume the spent input comes from
+  that lifecycle. Use the ledger-supplied spending datum for that input.
+  Ledger spending validation binds the input’s payment credential to the
+  invoked script.
+- **Ledger validation.** Claims about authorization, real time, and NFT supply
+  rely on ledger validation of witnesses, validity ranges, asset balance, and
+  one-time consumption of inputs.
+- **The validator variant fixes `validate_datum`.** The reference `settings`
   validator uses a `True` stub; `settings_typed` ships a concrete predicate
-  (`Constr(0, [_])`, §3.d). Deployers who need other admissible values write
-  their own validator that calls `reference_spend` / `reference_mint` from
-  `settings/reference` with their own predicate, as `settings_typed` does. The
-  predicate is a function, not `Data`, so it cannot be a validator parameter:
-  each choice yields a distinct script hash. Nothing here validates the
-  setting's _meaning_.
+  (`Constr(0, [_])`, §3.d). A custom validator can pass its own predicate to
+  `reference_spend` and `reference_mint`. The predicate is part of the script code.
 - **`apply_delay` is trusted at deployment.** The reference validator does not
   constrain it (a negative delay would admit immediate applies); it is part of
-  the script hash, so all parties can see it.
-- **The delay anchor is the propose transaction's validity upper bound.** The
-  continuation's `next_apply` must satisfy `t ≥ upper + apply_delay`, where
-  `upper` is the propose transaction's validity upper bound (§5.b). The ledger
-  only includes a transaction whose range covers the actual slot, so `upper`
-  cannot predate the proposal's inclusion: the enforced minimum delay is
-  measured from the proposal landing on-chain, not from a proposer-chosen
-  instant. The reference builders bound the validity window to a small number
-  of slots past `now` and use the minimum, `t = upper + apply_delay`; a
-  proposer can only push an apply later, never earlier.
+  the script hash, so all parties can see it. A nonnegative waiting-period guarantee assumes `apply_delay ≥ 0`.
+- **Each proposal sets its own deadline floor.** The continuation's
+  `next_apply` must be at least `upper + apply_delay`, using that proposal's
+  finite validity upper bound (§5.b). Replacing a proposal writes a new
+  pending pair with a deadline that meets this floor. The reference builders
+  use `upper + apply_delay`. The ledger requires the proposal's inclusion
+  time to fall within its validity range.
 - **Closing is irreversible.** After `Close`, no instance can be relaunched at
   this script hash (seed spent, NFT burned).
 - **The staking credential is frozen at launch.** The launch output may pick any
@@ -287,24 +291,21 @@ Attacks the protocol defends against, each backed by the invariants of §6.b:
 
 ### 6.b Invariants
 
-- **I1 — Action authorization.** `Propose` requires `propose_auth`; launch,
-  `Apply`, and `Close` require `apply_auth`; the `Burn` mint runs only alongside
-  `Close`.
-- **I2 — Single instance.** At most one settings NFT (hence one settings UTxO)
-  can ever exist: minting requires spending the one-shot `seed_utxo`, and a burn
-  can never be re-minted.
-- **I3 — NFT custody.** Every continuation and the launch output carry exactly
-  the NFT and no other multi-asset; the NFT cannot be separated from the state,
-  duplicated, or joined by smuggled tokens.
+- **I1 — Action authorization.** `Propose` requires `propose_auth`. Launch,
+  `Apply`, and `Close` require `apply_auth`. The authorized burn claim concerns
+  the combined lifecycle transition under §6.a.
+- **I2 — Single instance.** At most one genuine Settings UTxO is live at a time
+  for a parameterized script. Launch spends the one-shot `seed_utxo`.
+- **I3 — NFT custody.** Launch places the configured NFT in the Settings UTxO.
+  Each genuine continuation preserves the NFT and the full address.
 - **I4 — Delayed apply.** An `Apply` is valid only when `now >= next_apply` for
   a pending pair, so a proposal is never committed before its delay has elapsed
   relative to the proposal's reference time: the validity **upper** bound that
   anchors the delay (I7), which the ledger forces to cover the inclusion slot.
-- **I5 — Datum well-formedness.** `next` and `next_apply` are always both `None`
+- **I5 — Datum well-formedness.** In genuine Settings outputs, `next` and `next_apply` are both `None`
   or both `Some`: launch and `Apply` produce the `None` pair and `Propose`
   produces the `Some` pair required by `Apply`.
-- **I6 — No no-op proposals.** A `Propose` whose `d == current` is rejected; the
-  setting can only be _changed_, never rewritten.
+- **I6 — No no-op proposals.** `Propose` rejects a pending value equal to `current`.
 - **I7 — State integrity.** `Propose` preserves `current` and writes
   `next_apply ≥ upper + apply_delay` (the reference builders use
   `upper + apply_delay`, where `upper` is the propose transaction's bounded
@@ -318,7 +319,7 @@ Attacks the protocol defends against, each backed by the invariants of §6.b:
   preserve the spent input's non-ADA assets exactly and carry at least its
   lovelace. They may add lovelace, but cannot remove it.
 
-### 6.c Completeness — when the validator returns `True` (must-accept)
+### 6.c Completeness (must accept)
 
 > For formal verification. Per redeemer, a **sufficient** condition: a
 > conjunction Φ such that `accepts(...) ⇐ Φ`. Proving it rules out _false
@@ -355,10 +356,10 @@ Returns `True` if **all** of:
 - **P1 (auth).** `propose_auth` is satisfied.
 - **P2 (input datum).** The spent input carries a resolvable
   `SettingsDatum { current, .. }` (its `next`/`next_apply` are unconstrained).
-- **P3 (continuation form).** The output at `out_ix` exists; its address equals
-  the spent input's address exactly; its non-ADA assets match the spent input
-  exactly and its lovelace is at least the input's (therefore it contains exactly
-  the NFT and no other multi-asset); its datum is **inline**; no reference script.
+- **P3 (continuation form).** The input lookup resolves the own input. The
+  output at `out_ix` has the same full address and non-ADA assets as the input,
+  at least its lovelace, and an inline datum with no reference script. NFT
+  custody follows from the genuine-input premise (§6.a).
 - **P4 (continuation datum).** That datum is
   `SettingsDatum { current, next: Some(d), next_apply: Some(t) }` with
   `t ≥ upper + apply_delay`, `validate_datum(d)` and `d ≠ current`.
@@ -390,72 +391,66 @@ Returns `True` if **all** of:
   is used to look up the burn; for any spend of this validator it equals
   `policy`).
 
-No validity-range, datum, or output constraints.
+The `Close` helper imposes no validity-range, datum-field, or output conditions. The spending entry still receives `Option<SettingsDatum>`.
 
 > **Boundary note.** A3 is _non-strict_: an apply whose lower bound is exactly
 > `next_apply` is accepted. A formalization should model the `Apply`
 > precondition as `now ≥ next_apply`, not `>`.
 
-### 6.d Soundness — when the validator returns `False` (must-reject)
+### 6.d Soundness (must reject)
 
-> The `⇒` direction: `accepts(...) ⇒ Φ`, stated as its contrapositive so each
-> clause is a separate _must-reject_ obligation. Proving these rules out _false
-> positives_ (a malicious or malformed spend slipping through). Each is the
-> negation of a completeness clause above; they are enumerated separately
-> because each corresponds to a distinct attack.
-
-The endpoint returns `False` (the transaction is rejected) whenever **any** of
-the following holds:
+An applicable condition below rules out acceptance. Rejection includes failed
+decoding and failed `expect` checks. Record evaluator bounds separately in
+formal verification results.
 
 - **R1 (unauthorized `Propose`).** Redeemer is `Propose` and `propose_auth` is
   **not** satisfied. _(¬P1, I1)_
 - **R2 (unauthorized launch/`Apply`/`Close`).** Redeemer is `Mint`, `Apply`, or
   `Close` and `apply_auth` is **not** satisfied. _(¬M5, ¬A1, ¬C1, I1)_
-- **R3 (premature apply).** Redeemer is `Apply`, the pending pair exists with
-  `next_apply = Some(t)`, and `now < t` (including the unbounded-below range).
-  _(¬A3, I4)_
-- **R4 (apply without a pending pair).** Redeemer is `Apply` and the spent datum
-  has `next = None` or `next_apply = None`. _(¬A2, I5)_
-- **R5 (tampered continuation datum).** Redeemer is `Propose` or `Apply` and the
-  continuation datum differs from the expected one — e.g. a changed `current` on
-  propose, a different `next`, or a `next_apply < upper + apply_delay`. _(¬P4,
-  ¬A5, I7)_
+- **R3 (apply timing).** `Apply` requires a finite lower validity bound at
+  or after the pending deadline. _(¬A0, ¬A3, I4)_
+- **R4 (apply without a pending pair).** `Apply` requires both pending fields.
+  _(¬A2, I5)_
+- **R5 (incorrect continuation datum).** `Propose` requires the continuation to
+  preserve `current` and satisfy the pending-pair conditions in `P4`. `Apply`
+  requires exactly the promoted datum from `A5`. _(¬P4, ¬A5, I7)_
 - **R6 (no-op proposal).** Redeemer is `Propose` and the proposed value equals
   `current`. _(¬P4's `d ≠ current`, I6)_
 - **R7 (invalid setting value).** Redeemer is `Mint`, `Propose`, or `Apply` and
   `validate_datum` is false for the `current` (launch) or proposed `next`.
   _(¬M4, ¬P4, ¬A5)_
-- **R8 (NFT detachment, duplication, stuffing, or value reduction).** The launch
-  or continuation output's non-ADA value does not contain exactly the NFT and no
-  other multi-asset; or a Propose/Apply continuation has less lovelace than its
-  spent input; or the mint is not exactly `(settings_token_name, 1)` at launch /
-  `-1` at close; or the continuation address does not match the spent input's
-  address (launch: payment credential not `Script(policy)`).
-  _(¬M1, ¬M3, ¬P3, ¬A4, ¬C2, I2, I3, I9)_
+- **R8 (output value or address).** Launch requires the script payment
+  credential and exactly one named NFT as the only non-ADA asset. `Propose`
+  and `Apply` require the full input address, exact non-ADA preservation, and
+  at least the input's lovelace. _(¬M3, ¬P3, ¬A4, I3, I9)_
 - **R9 (non-inline datum or reference script on the output).** The launch or
   continuation output's datum is not inline, or the output carries a reference
   script. _(¬M3, ¬P3, ¬A4, §6)_
 - **R10 (second launch).** Redeemer is `Mint` and `seed_utxo` is not among the
   inputs — which, once the seed is spent, is the only possible state, so a
   re-launch can never satisfy M2. _(¬M2, I2)_
-- **R11 (malformed mint bundle).** The mint under `policy` does not consist of
-  exactly one pair (more than one token minted/burned, or a burn with the wrong
-  name/quantity). _(¬M1, ¬C2)_
+- **R11 (mint or burn bundle).** `Mint` requires one named asset entry of
+  quantity `1` under the policy. `Close` requires one negative entry under
+  the policy, and `Burn` requires one entry of quantity `-1`. The configured
+  NFT's identity at close follows from the lifecycle premises (§6.a).
+  _(¬M1, ¬C2)_
+- **R12 (unbounded proposal).** `Propose` requires a finite upper validity
+  bound. _(¬P0, I4)_
+- **R13 (missing selected output).** `Mint`, `Propose`, and `Apply` require an
+  existing output at the index `out_ix`. _(¬M3, ¬P3, ¬A4)_
 
 #### Scope of the formalization
 
 What is an **axiom** (assumed, not proven on-chain) versus a **proof
 obligation**:
 
-- **Launch is validated on-chain** (unlike `vesting/linear`'s lock): the mint
-  endpoint fully checks the initial datum and output. What is delegated is the
-  _meaning_ of the setting value, via `validate_datum`, which is the constant
-  `True` in the reference (§6.a).
-- **Time is modeled as the validity lower bound** `now`, not a true clock
-  (§5). The ledger guarantee `real_slot ≥ now` and the slot-start millisecond
-  interpretation are axioms.
+- **Launch checks its output and initial datum.** The reference validator
+  uses the constant `True` predicate for the setting payload (§6.a).
+- **Time uses validity bounds.** `Propose` reads the finite upper bound and
+  `Apply` reads the finite lower bound. The link to inclusion time relies on
+  the ledger and slot-start conversion (§5, §6.a).
 - **The one-shot NFT property** is a lemma about the seed nonce: inputs cannot
   be double-spent (ledger axiom), so `Mint` can pass at most once (R10).
-- **Composability** (I8): the validator quantifies only over its own input, the
-  seed input, its own policy's mint, and the `out_ix` output. Soundness proofs
-  must therefore hold for an arbitrary number of unrelated inputs and outputs.
+- **Composability (I8).** Compiled-script proofs state the transaction shapes
+  and execution bounds under which varying unrelated inputs or outputs
+  preserves the validator's acceptance result.
