@@ -79,14 +79,17 @@ both parameterized by the constants of §3.b and sharing the same dispatch logic
 - **`settings`** (`settings.ak`) — reference validator. Its `validate_datum`
   predicate is the constant `True`, so any well-formed value is admissible
   (§6.a).
-- **`settings_typed`** (`settings_typed.ak`) — typed variant. Admissible values are
-  exactly `Constr(0, [_])`: a single-field constructor whose field may be any
-  `Data` (`onchain/lib/settings/typed.ak`; §6.d R7).
+- **`settings_typed`** (`settings_typed.ak`) accepts exactly `Constr(0, [_])`,
+  a constructor with one field that can hold any `Data` (§6.d R7). [Pinned predicate](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/lib/settings/typed.ak)
 
-Both validators delegate their handlers to the shared `reference_spend` /
-`reference_mint` dispatchers in `onchain/lib/settings/reference.ak`, which pass
-the selected `validate_datum` predicate through to the mint, propose and apply
-rules. Each validator exposes the same two endpoints.
+Both validators expose the same two endpoints. The shared `reference_spend`
+and `reference_mint` dispatchers pass each validator's `validate_datum` to
+the mint, propose and apply rules. [Pinned dispatchers](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/lib/settings/reference.ak)
+
+Both current wrappers import `contracts_library/settings/reference` from the
+`contracts-library-aiken` package. The typed wrapper also imports its predicate
+from `contracts_library/settings/typed`.
+[Reference wrapper](../../onchain/validators/settings/settings.ak) · [Typed wrapper](../../onchain/validators/settings/settings_typed.ak)
 
 **Spend** (on the Settings UTxO):
 

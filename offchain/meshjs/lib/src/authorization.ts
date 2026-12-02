@@ -1,6 +1,6 @@
 /**
  * Off-chain side of the pluggable authorization in
- * `onchain/lib/authorization.ak`. An action is authorized by satisfying a
+ * `contracts_library/authorization.ak`. An action is authorized by satisfying a
  * `Credential`:
  *
  *   - a **key** credential  → a required signer (the library adds it for you);
@@ -16,16 +16,16 @@
  */
 
 import {
+  type Data,
+  type LanguageVersion,
+  type MeshTxBuilder,
   mConStr0,
   resolveScriptHash,
   serializeRewardAddress,
-  type Data,
-  type MeshTxBuilder,
   type UTxO,
-  type LanguageVersion,
 } from "@meshsdk/core";
 
-import type { Credential } from "./common";
+import type { Credential } from "./common.js";
 
 /**
  * How to satisfy a **script** credential: invoke its approving script as a
@@ -129,7 +129,7 @@ export function applyAuthorization(
   if (authorizer.manual) return;
 
   const version = authorizer.version ?? "V3";
-  const hash = authorizerScriptHash(credential, authorizer)!;
+  const hash = authorizerScriptHash(credential, authorizer);
   if (hash !== credential.hash) {
     throw new Error(
       `Authorizer script hash (${hash}) does not match the credential in the ` +

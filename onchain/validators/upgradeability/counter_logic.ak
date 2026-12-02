@@ -3,11 +3,12 @@ use cardano/address.{Credential}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/certificate.{Certificate}
 use cardano/transaction.{Transaction}
+use contracts_library/upgradeability/delegate.{Delegated, delegated_to}
+use contracts_library/withdraw_zero.{accept_registration}
 use upgradeability/counter.{
-  carries_state_token, validate_counter_genesis, validate_counter_tick,
+  carries_state_token, spent_with_tick, validate_counter_genesis,
+  validate_counter_tick,
 }
-use upgradeability/delegate.{Delegated, delegated_to}
-use withdraw_zero.{accept_registration}
 
 /// Forced logic for the counter demo (withdraw-0). Validates everything
 /// delegated to it: genuine counters tick, mints are genesis only, and any
@@ -27,10 +28,10 @@ validator counter_logic(
       list.all(
         inputs,
         fn(input) {
-          carries_state_token(input) && validate_counter_tick(
+          carries_state_token(input) && spent_with_tick(
             self,
             input.output_reference,
-          )
+          ) && validate_counter_tick(self, input.output_reference)
         },
       ),
       list.all(mints, fn(policy) { validate_counter_genesis(self, policy) }),

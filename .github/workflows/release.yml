@@ -1,0 +1,160 @@
+name: Release
+
+# Pushing a tag v<version> releases the whole library at that version:
+# verify the tag, run the full CI suite, publish @contracts-library/meshjs to
+# npm under the `next` dist-tag, then create a GitHub prerelease with
+# plutus.json and the npm tarball attached. Cut the version with
+# `just release-version <version>` first (see CHANGELOG.md).
+#
+# npm auth is trusted publishing (GitHub OIDC), with no long-lived npm token,
+# and every publish carries a provenance attestation. A trusted publisher can
+# only be added to a package that already exists, so the first release
+# bootstraps with a token:
+#   1. Own the scope: create the npm organization `contracts-library`.
+#   2. Create a granular npm access token with read and write access to the
+#      @contracts-library scope. Store it as the `NPM_TOKEN` secret of the
+#      `release` environment and push the first tag.
+#   3. npmjs.com → @contracts-library/meshjs → Settings → Trusted Publisher →
+#      GitHub Actions: owner input-output-hk, repository contracts-library,
+#      workflow file release.yml, environment release. Under allowed actions,
+#      tick "npm publish" (configs created since Sep 2026 allow only
+#      `npm stage publish` by default). The config expires unless a publish
+#      uses it within 2 days, so set it up when the next release is ready.
+#   4. Delete the NPM_TOKEN secret and revoke the token. From then on: bump,
+#      merge, push the tag.
+# Optionally add required reviewers to the `release` environment, so a pushed
+# tag waits for approval before it publishes.
+#
+# Re-running is safe: a version that is already on npm is not published
+# again, and the GitHub release job runs either way.
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      # Same version in aiken.toml, package.json and the lockfiles; the tag is
+      # v<that version>; CHANGELOG.md has notes for it.
+      - name: Tag matches the library version
+        run: node scripts/release.mjs check "$GITHUB_REF_NAME"
+      - name: Tagged commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+  ci:
+    name: CI
+    needs: verify
+    uses: ./.github/workflows/ci.yml
+
+  publish-npm:
+    name: Publish to npm (next)
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      # Trusted publishing needs npm >= 11.5.1 (and Node >= 22.14).
+      - name: Check npm supports trusted publishing
+        run: |
+          have="$(npm --version)"
+          if [ "$(printf '%s\n' 11.5.1 "$have" | sort -V | head -n1)" != 11.5.1 ]; then
+            echo "::error::npm $have < 11.5.1"
+            exit 1
+          fi
+          echo "npm $have"
+      - name: Build & pack smoke test
+        run: |
+          just build
+          just pack-smoke
+      - name: Pack the release tarball
+        working-directory: offchain/meshjs/lib
+        # npm pack does not create the destination directory.
+        run: |
+          mkdir -p "$RUNNER_TEMP/npm"
+          npm pack --pack-destination "$RUNNER_TEMP/npm"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-tarball
+          path: ${{ runner.temp }}/npm/*.tgz
+          if-no-files-found: error
+      # prepublishOnly rebuilds dist/ and refuses any dist-tag but `next`.
+      # OIDC is used when no NPM_TOKEN is set (after the bootstrap release);
+      # --provenance makes the token-authenticated bootstrap attest too.
+      - name: Publish
+        working-directory: offchain/meshjs/lib
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          name="$(node -p 'require("./package.json").name')"
+          version="$(node -p 'require("./package.json").version')"
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "::notice::$name@$version is already on npm; skipping publish."
+            exit 0
+          fi
+          if [ -n "$NPM_TOKEN" ]; then export NODE_AUTH_TOKEN="$NPM_TOKEN"; fi
+          npm publish --tag next --provenance
+
+  github-release:
+    name: GitHub release
+    needs: publish-npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-tarball
+          path: ${{ runner.temp }}/npm
+      # Marked prerelease until the contracts are audited (PRD §9).
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          node scripts/release.mjs notes "$version" > "$RUNNER_TEMP/notes.md"
+          assets=(
+            "onchain/plutus.json#plutus.json (CIP-57 blueprint)"
+            "$RUNNER_TEMP"/npm/*.tgz
+          )
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --clobber "${assets[@]}"
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --verify-tag \
+              --prerelease \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file "$RUNNER_TEMP/notes.md" \
+              "${assets[@]}"
+          fi
+      # The Aiken package is released from its own repository
+      # (input-output-hk/contracts-library-aiken); `verify` checks that
+      # onchain/aiken.toml pins it at this same version.

@@ -6,81 +6,71 @@
  *     M-of-N config from a settings UTxO (reference input), carries empty
  *     `spenders` / `depositors` maps (deposits are open), and exercises adding
  *     and invoking a depositor script through `UpdatePermissions`;
- *   - the delegated spender scripts (`spending_limit`, `spending_window`),
+ *   - the delegated spender scripts (`lovelace_spending_limit`, `spending_window`),
  *     which exercise the CIP-69 `publish` lifecycle: register on mint, invoke
  *     (withdraw-0) on spend, deregister on close.
  */
 
 import {
-  buildWalletMintTx,
-  buildWalletDepositTx,
-  buildWalletSpendTx,
-  buildWalletUpdatePermissionsTx,
-  buildWalletCloseTx,
-  smartWalletScript,
-  smartWalletScriptAddress,
-  spendingLimitScript,
-  spendingWindowScript,
-  spendingWindowStateToData,
-  spendingPeriodLimitScript,
-  spendingPeriodStateToData,
-  fullRecipientAllowListScript,
-  fullRecipientDenyListScript,
-  paymentStakingAllowListScript,
-  paymentStakingDenyListScript,
   assetAllowListScript,
   assetDenyListScript,
   assetDepositAllowListScript,
   assetDepositDenyListScript,
-  walletConfigToData,
-  SETTINGS_TOKEN_NAME,
-  settingsScript,
-  settingsScriptAddress,
   buildLaunchTx,
+  buildWalletCloseTx,
+  buildWalletDepositTx,
+  buildWalletMintTx,
+  buildWalletSpendTx,
+  buildWalletUpdatePermissionsTx,
   type Credential,
+  fullRecipientAllowListScript,
+  fullRecipientDenyListScript,
+  lovelaceSpendingLimitScript,
+  lovelaceSpendingPeriodLimitScript,
+  paymentStakingAllowListScript,
+  paymentStakingDenyListScript,
+  SETTINGS_TOKEN_NAME,
   type SettingsDatum,
   type SettingsParams,
+  type SpendingWindowState,
+  settingsScript,
+  settingsScriptAddress,
+  smartWalletScript,
+  smartWalletScriptAddress,
+  spendingPeriodStateToData,
+  spendingWindowScript,
+  spendingWindowStateToData,
   type WalletConfig,
   type WalletDatum,
   type WalletParams,
-  type SpendingWindowState,
+  walletConfigToData,
 } from "@contracts-library/meshjs";
 import {
-  deserializeAddress,
-  mConStr0,
-  resolveScriptHash,
-  unixTimeToEnclosingSlot,
   type Asset,
+  deserializeAddress,
   type PlutusScript,
+  resolveScriptHash,
   type SlotConfig,
   type UTxO,
+  unixTimeToEnclosingSlot,
 } from "@meshsdk/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  type Account,
   chainNowMs,
   collateralOf,
-  devnetReachable,
   devnetSlotConfig,
   fundedAccount,
   lovelaceOf,
   makeProvider,
   NETWORK_ID,
   newTxBuilder,
+  REACHABLE,
   scriptOutputOf,
   signAndSubmit,
-  STORE_URL,
   waitForTx,
-  type Account,
 } from "../src/devnet";
-import { ALWAYS_TRUE, REJECT_WITHDRAW } from "../src/fixtures";
-
-const reachable = await devnetReachable();
-if (!reachable) {
-  console.warn(
-    `[e2e] Skipping all e2e tests: no Yaci devnet at ${STORE_URL}. ` +
-      `Run \`npm run test:devnet\` (or start one and set INDEXER_URL / YACI_STORE_URL).`,
-  );
-}
+import { ALWAYS_TRUE, mintTestToken, REJECT_WITHDRAW } from "../src/fixtures";
 
 const WALLET_TOKEN_NAME = "57414c4c4554"; // hex "WALLET"
 const ADA = 1_000_000n;
@@ -195,7 +185,7 @@ async function setup(provider: ReturnType<typeof makeProvider>): Promise<{
   };
 }
 
-describe.skipIf(!reachable)("smart wallet e2e (Yaci devnet)", () => {
+describe.skipIf(!REACHABLE)("smart wallet e2e (Yaci devnet)", () => {
   let provider: ReturnType<typeof makeProvider>;
 
   beforeAll(async () => {
@@ -383,7 +373,7 @@ describe.skipIf(!reachable)("smart wallet e2e (Yaci devnet)", () => {
   });
 });
 
-describe.skipIf(!reachable)("smart wallet spender scripts e2e", () => {
+describe.skipIf(!REACHABLE)("smart wallet spender scripts e2e", () => {
   let provider: ReturnType<typeof makeProvider>;
   let slotConfig: SlotConfig;
 
@@ -392,10 +382,10 @@ describe.skipIf(!reachable)("smart wallet spender scripts e2e", () => {
     slotConfig = await devnetSlotConfig();
   });
 
-  it("spending_limit: register on mint, spend under bound, reject over bound, close", async () => {
+  it("lovelace_spending_limit: register on mint, spend under bound, reject over bound, close", async () => {
     const ctx = await setup(provider);
 
-    const limit = spendingLimitScript({
+    const limit = lovelaceSpendingLimitScript({
       wallet: { kind: "script", hash: ctx.walletHash },
       walletTokenName: WALLET_TOKEN_NAME,
       bound: 5_000_000,
@@ -629,12 +619,12 @@ describe.skipIf(!reachable)("smart wallet spender scripts e2e", () => {
     ).rejects.toThrow();
   });
 
-  it("spending_period_limit: under the cap ok, over the cap rejected in-period", async () => {
+  it("lovelace_spending_period_limit: under the cap ok, over the cap rejected in-period", async () => {
     const ctx = await setup(provider);
 
     const interval = Math.round(1_000_000 * slotConfig.slotLength); // fixed grid
     const maxSpend = 1_500_000n; // 1.5 ADA per period
-    const script = spendingPeriodLimitScript({
+    const script = lovelaceSpendingPeriodLimitScript({
       wallet: { kind: "script", hash: ctx.walletHash },
       walletTokenName: WALLET_TOKEN_NAME,
       interval,
@@ -749,7 +739,7 @@ describe.skipIf(!reachable)("smart wallet spender scripts e2e", () => {
   });
 });
 
-describe.skipIf(!reachable)(
+describe.skipIf(!REACHABLE)(
   "smart wallet recipient & asset scripts e2e",
   () => {
     let provider: ReturnType<typeof makeProvider>;
@@ -767,24 +757,8 @@ describe.skipIf(!reachable)(
     const tokenUnit = tokenPolicy + TOKEN_NAME;
     const OTHER_POLICY = "ff".repeat(28);
 
-    async function mintToken(account: Account): Promise<void> {
-      const col = (await account.wallet.getCollateral())[0];
-      const mintTx = await newTxBuilder(provider)
-        .mintPlutusScriptV3()
-        .mint(TOKEN_QTY.toString(), tokenPolicy, TOKEN_NAME)
-        .mintRedeemerValue(mConStr0([]))
-        .mintingScript(ALWAYS_TRUE.cbor)
-        .txInCollateral(
-          col.input.txHash,
-          col.input.outputIndex,
-          col.output.amount,
-          col.output.address,
-        )
-        .changeAddress(account.address)
-        .selectUtxosFrom(await account.wallet.getUtxos())
-        .complete();
-      await waitForTx(provider, await signAndSubmit(account, mintTx));
-    }
+    const mintToken = (account: Account) =>
+      mintTestToken(provider, account, TOKEN_QTY, tokenPolicy, TOKEN_NAME);
 
     function statelessSpender(scriptHash: string): WalletDatum {
       return { spenders: [{ scriptHash, data: 0 }], depositors: [] };
@@ -1180,7 +1154,7 @@ describe.skipIf(!reachable)(
 
     async function walletWithToken(
       ctx: Ctx,
-      script: PlutusScript,
+      _script: PlutusScript,
       datum: WalletDatum,
       registerScripts: PlutusScript[],
     ): Promise<UTxO> {
@@ -1204,7 +1178,7 @@ describe.skipIf(!reachable)(
       const allowedDatum = statelessSpender(
         resolveScriptHash(allowed.code, allowed.version),
       );
-      let w = await walletWithToken(ctx, allowed, allowedDatum, [allowed]);
+      const w = await walletWithToken(ctx, allowed, allowedDatum, [allowed]);
 
       const moved = [
         { unit: tokenUnit, quantity: TOKEN_QTY.toString() },

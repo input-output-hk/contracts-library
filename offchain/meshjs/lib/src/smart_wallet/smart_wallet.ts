@@ -10,39 +10,35 @@
  */
 
 import {
+  type Asset,
   applyParamsToScript,
-  Network,
+  type MeshTxBuilder,
+  type Network,
+  type PlutusScript,
   resolveScriptHash,
   serializePlutusScript,
-  type Asset,
-  type MeshTxBuilder,
-  type PlutusScript,
   type UTxO,
 } from "@meshsdk/core";
 
-import { applyAuthorization, type ScriptAuthorizer } from "../authorization";
-import type { Credential } from "../common";
-import { smartWalletCode, plutusVersion } from "./blueprint";
+import { applyAuthorization, type ScriptAuthorizer } from "../authorization.js";
+import { type Credential, finalizeTx, networkIdOf } from "../common.js";
+import { plutusVersion, smartWalletCode } from "./blueprint.js";
 import {
   walletBurnRedeemer,
   walletCloseRedeemer,
+  walletDatumToData,
   walletDepositRedeemer,
   walletMintRedeemer,
+  walletParamsToData,
   walletSpendRedeemer,
   walletUpdatePermissionsRedeemer,
-  walletDatumToData,
-  walletParamsToData,
-} from "./datum";
-import type { DelegatedScript, WalletDatum, WalletParams } from "./types";
+} from "./datum.js";
+import type { DelegatedScript, WalletDatum, WalletParams } from "./types.js";
 import {
   deregisterWithdrawalScript,
   invokeWithdrawalScript,
   registerWithdrawalScript,
-} from "./withdrawal_scripts";
-
-function networkIdOf(network: Network): 0 | 1 {
-  return network === "mainnet" ? 1 : 0;
-}
+} from "./withdrawal_scripts.js";
 
 const DEFAULT_MIN_UTXO_LOVELACE = 1_500_000n;
 
@@ -143,7 +139,7 @@ export async function buildWalletMintTx(p: WalletMintParams): Promise<string> {
     registerWithdrawalScript(p.txBuilder, script, networkId);
   }
 
-  return await p.txBuilder
+  p.txBuilder
     .mintPlutusScriptV3()
     .mint("1", policyId, p.walletTokenName)
     .mintRedeemerValue(walletMintRedeemer(p.outputIndex))
@@ -158,16 +154,12 @@ export async function buildWalletMintTx(p: WalletMintParams): Promise<string> {
       { unit: "lovelace", quantity: DEFAULT_MIN_UTXO_LOVELACE.toString() },
       nft(policyId, p.walletTokenName),
     ])
-    .txOutInlineDatumValue(walletDatumToData(p.datum))
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+    .txOutInlineDatumValue(walletDatumToData(p.datum));
+  return finalizeTx(p.txBuilder, {
+    collateral: p.collateralUtxo,
+    changeAddress: p.changeAddress,
+    utxos: p.utxos,
+  });
 }
 
 // ---------------------------------------------------- Deposit
@@ -203,7 +195,7 @@ export async function buildWalletDepositTx(
 
   const contValue = addAssets(p.walletUtxo.output.amount, p.deposit);
 
-  return await p.txBuilder
+  p.txBuilder
     .spendingPlutusScriptV3()
     .txIn(
       p.walletUtxo.input.txHash,
@@ -215,16 +207,12 @@ export async function buildWalletDepositTx(
     .txInRedeemerValue(walletDepositRedeemer(p.outputIndex))
     .txInScript(p.script.code)
     .txOut(p.walletUtxo.output.address, contValue)
-    .txOutInlineDatumValue(walletDatumToData(p.datum))
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+    .txOutInlineDatumValue(walletDatumToData(p.datum));
+  return finalizeTx(p.txBuilder, {
+    collateral: p.collateralUtxo,
+    changeAddress: p.changeAddress,
+    utxos: p.utxos,
+  });
 }
 
 // ---------------------------------------------------- Spend
@@ -305,16 +293,11 @@ export async function buildWalletSpendTx(
     .txOut(scriptAddr, p.changeAmount)
     .txOutInlineDatumValue(walletDatumToData(p.datum));
 
-  return await p.txBuilder
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+  return finalizeTx(p.txBuilder, {
+    collateral: p.collateralUtxo,
+    changeAddress: p.changeAddress,
+    utxos: p.utxos,
+  });
 }
 
 // ---------------------------------------------------- UpdatePermissions
@@ -332,7 +315,13 @@ export interface WalletUpdatePermissionsParams {
   authorizer?: ScriptAuthorizer;
   /** Scripts added by this update, in either map (published here). */
   registerScripts?: PlutusScript[];
-  /** Scripts removed by this update, in either map (unregistered here). */
+  /**
+   * Scripts removed from both maps by this update (unregistered here). A script
+   * dropped from one map but still listed in the other must stay registered,
+   * so leave it out. To add back a script still listed in the other map, pass
+   * it here **and** in `registerScripts`: it is unregistered, then registered
+   * again so its `publish` validates the new entry.
+   */
   deregisterScripts?: PlutusScript[];
   /**
    * Optional ADA added to the continuation as an explicit top-up. All non-ADA
@@ -358,14 +347,17 @@ export async function buildWalletUpdatePermissionsTx(
         ]);
 
   applyAuthorization(p.txBuilder, p.admin, p.authorizer, networkId);
-  for (const script of p.registerScripts ?? []) {
-    registerWithdrawalScript(p.txBuilder, script, networkId);
-  }
+  // Unregistrations come first: re-adding a hash still listed in the other map
+  // passes it in both lists, and the ledger only accepts the registration once
+  // the credential has been unregistered earlier in the same transaction.
   for (const script of p.deregisterScripts ?? []) {
     deregisterWithdrawalScript(p.txBuilder, script, networkId);
   }
+  for (const script of p.registerScripts ?? []) {
+    registerWithdrawalScript(p.txBuilder, script, networkId);
+  }
 
-  return await p.txBuilder
+  p.txBuilder
     .spendingPlutusScriptV3()
     .txIn(
       p.walletUtxo.input.txHash,
@@ -377,16 +369,12 @@ export async function buildWalletUpdatePermissionsTx(
     .txInRedeemerValue(walletUpdatePermissionsRedeemer(p.outputIndex))
     .txInScript(p.script.code)
     .txOut(p.walletUtxo.output.address, continuationValue)
-    .txOutInlineDatumValue(walletDatumToData(p.newDatum))
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+    .txOutInlineDatumValue(walletDatumToData(p.newDatum));
+  return finalizeTx(p.txBuilder, {
+    collateral: p.collateralUtxo,
+    changeAddress: p.changeAddress,
+    utxos: p.utxos,
+  });
 }
 
 // ---------------------------------------------------- Close
@@ -417,7 +405,7 @@ export async function buildWalletCloseTx(
     deregisterWithdrawalScript(p.txBuilder, script, networkId);
   }
 
-  return await p.txBuilder
+  p.txBuilder
     .spendingPlutusScriptV3()
     .txIn(
       p.walletUtxo.input.txHash,
@@ -431,14 +419,10 @@ export async function buildWalletCloseTx(
     .mintPlutusScriptV3()
     .mint("-1", policyId, p.walletTokenName)
     .mintRedeemerValue(walletBurnRedeemer())
-    .mintingScript(p.script.code)
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+    .mintingScript(p.script.code);
+  return finalizeTx(p.txBuilder, {
+    collateral: p.collateralUtxo,
+    changeAddress: p.changeAddress,
+    utxos: p.utxos,
+  });
 }

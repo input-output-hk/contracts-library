@@ -55,7 +55,7 @@ A contract is a single use case (a vesting schedule, an auction, a token standar
 
 **It contains:**
 
-- **Reusable validation logic** as Aiken `lib/` modules: parameterized, composable functions that assert the contract's rules. These are the unit other contracts and the reference validator import.
+- **Reusable validation logic** as Aiken modules in the [`contracts-library-aiken`](https://github.com/input-output-hk/contracts-library-aiken) package (`contracts_library/<contract>/`): parameterized, composable functions that assert the contract's rules. These are the unit other contracts and the reference validator import.
 - **Datum and redeemer type definitions** for the contract's on-chain state and the actions performed on it.
 - **Optionally, a ready-to-deploy reference validator** under `validators/` that wires the logic together into a deployable script. A contract can also ship as pure logic for consumers to embed in their own validator.
 

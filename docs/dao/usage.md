@@ -1,9 +1,9 @@
-# DAO Protocol — Usage Guide
+# DAO Protocol: Usage Guide
 
 How to deploy and operate the **DAO governance protocol**: token-weighted
 governance of a protocol and its treasury. Token holders **stake** tokens
 into positions, **propose** actions, **vote** with weight proportional to
-their stake, and — once thresholds are met — a proposal resolves to an
+their stake, and, once thresholds are met, a proposal resolves to an
 **effect** script that executes the approved action.
 
 Three cooperating validators guard the state, each with its own
@@ -17,7 +17,7 @@ a consumed output reference):
 | **`vote`** | Vote artifact | One holder's vote on one proposal; destroyed at tally |
 
 Governance parameters (thresholds, timings, and the sibling validator
-hashes) are **not** compiled in — they are read at runtime from a
+hashes) are **not** compiled in. They are read at runtime from a
 [settings](#prerequisite-a-settings-instance) UTxO located by its NFT via
 reference input.
 
@@ -57,11 +57,11 @@ stateDiagram-v2
     Voting --> Voting: vote (vote_auth)<br/>mints a vote artifact
     Voting --> Tally: endVotingStage (after voting_end)
     Tally --> Tally: tally (anyone)<br/>consumes votes, counts stakes
-    Tally --> [*]: endProposal (after tally_end)<br/>executes the winner — or not
+    Tally --> [*]: endProposal (after tally_end)<br/>executes the winner, or nothing
 ```
 
 All deadlines derive from the proposal's immutable `start_time` (the create
-transaction's validity lower bound) and `timing_config`:
+transaction's validity upper bound) and `timing_config`:
 
 ```
 draft_end   = start_time + draft_length
@@ -73,7 +73,7 @@ tally_end   = voting_end + tally_length
   draft is rejected (burned) after it.
 - **Vote** must be included by `voting_end`; the vote's stake stays locked
   until then.
-- **Tally** must complete by `tally_end` — every `EndVotingStage` delay
+- **Tally** must complete by `tally_end`, and every `EndVotingStage` delay
   shrinks this window.
 - **EndProposal** closes the poll: the **strict winner** (unique highest
   total, no tie) is declared; its effect script runs as a withdraw-0 only if
@@ -96,7 +96,7 @@ any role.
 ## Prerequisite: a settings instance
 
 The DAO validators read `DaoSettings` from the settings contract's opaque
-`current` datum — the settings protocol governs the DAO's parameters. You
+`current` datum, so the settings protocol governs the DAO's parameters. You
 need a live settings instance (see the
 [settings usage guide](../settings/usage.md)) whose `current` is:
 
@@ -133,11 +133,11 @@ parameterized by the proposal validator's hash:
 | `settingsPolicy` / `settingsTokenName` | stake, proposal, vote | The settings NFT the DAO reads its parameters from |
 | `proposalPolicy` | `poll_effect` only | The proposal validator's hash, **pinned at compile time** on-chain |
 
-**Deploy in this order** — each step's output parameterizes the next:
+**Deploy in this order.** Each step's output parameterizes the next:
 
 1. **Settings script** (parameters include the settings seed; see the
    [settings guide](../settings/usage.md)) → yields `settingsPolicy`.
-2. **Stake / proposal / vote scripts** — parameterized with the governance
+2. **Stake / proposal / vote scripts**, parameterized with the governance
    token and settings policy/name:
 
    ```ts
@@ -157,7 +157,7 @@ parameterized by the proposal validator's hash:
    const vote = voteScript(params);
    ```
 
-3. **Effect scripts** — one per vote option, each parameterized by the
+3. **Effect scripts**, one per vote option, each parameterized by the
    proposal validator's hash (after step 2) and typically deployed as
    reference scripts. The reference candidate guards itself with
    `am_i_the_winner`:
@@ -173,6 +173,8 @@ The option list a proposal carries in `results` is `List<ScriptHash>`:
 index = option id, so a proposal with three options references three effect
 hashes.
 
+<!-- tab: MeshJS -->
+
 ## Stake positions (MeshJS)
 
 The MeshJS builders are the primary developer-facing API. Install:
@@ -182,12 +184,12 @@ npm install @contracts-library/meshjs @meshsdk/core
 ```
 
 A position's **frozen** stake is `max(lock.stake)` over its live locks (not
-the sum) — the same tokens can back several proposals at once. **Free**
+the sum): the same tokens can back several proposals at once. **Free**
 stake is `total − frozen`. A lock expires when `unlock_time <= now`.
 
 ### Create a position
 
-Ownership is established by proof-of-spend of the `seedUtxo` — no signature
+Ownership is established by proof-of-spend of the `seedUtxo`, with no signature
 check on-chain (though the builder adds the owner as a required signer for
 key credentials):
 
@@ -213,7 +215,7 @@ The position NFT name is derived automatically from the seed
 
 Deposit, withdraw, delegate, and close all spend the position UTxO and share
 the `StakeSpendParams` base (plus `owner`, `now`, wallets, collateral).
-**You supply the continuation datum** — including pruning expired locks —
+**You supply the continuation datum**, including pruning expired locks,
 while the builder sets the validity lower bound from `now`:
 
 ```ts
@@ -229,11 +231,11 @@ await buildDepositTx({
 });
 ```
 
-- `buildWithdrawTx` — takes `amount: bigint` and `stakeTokenUnit`; must not
+- `buildWithdrawTx`: takes `amount: bigint` and `stakeTokenUnit`; must not
   exceed the free stake.
-- `buildDelegateTx` — takes `delegatee: { keyHash } | null` (set, change, or
+- `buildDelegateTx`: takes `delegatee: { keyHash } | null` (set, change, or
   clear); locks pass through untouched.
-- `buildClosePositionTx` — burns the position NFT and returns everything;
+- `buildClosePositionTx`: burns the position NFT and returns everything;
   **all locks must already be expired**.
 
 ## Proposal lifecycle (MeshJS)
@@ -248,6 +250,12 @@ mints the proposal NFT. Requires the settings UTxO as a reference input
 const now = Date.now();
 const proposalTokenName = nftNameFromRef(position.input); // NFT name = hash of the position's ref
 
+// The builder pins `start_time` to the create transaction's validity upper
+// bound and the draft lock to `start_time + draft_length`;
+// `createProposalTiming` predicts both (same window) so the datums below
+// match what gets submitted.
+const timing = createProposalTiming({ now, slotConfig });
+
 await buildCreateProposalTx({
   txBuilder,
   proposalScript: proposal,
@@ -256,14 +264,15 @@ await buildCreateProposalTx({
   stakeDatum: {
     ...positionDatum,
     locks: [...positionDatum.locks,
-      { proposalId: proposalTokenName, unlockTime: now + settings.timings.draftLength,
+      { proposalId: proposalTokenName,
+        unlockTime: timing.startTime + settings.timings.draftLength,
         stake: positionStake }],
   },
   settingsUtxo,
   proposalDatum: {
-    thresholds: settings.thresholds,   // snapshotted — immutable hereafter
+    thresholds: settings.thresholds,   // snapshotted; immutable hereafter
     timingConfig: settings.timings,
-    startTime: now,
+    startTime: timing.startTime,
     status: { kind: "Draft", cosigningStake: positionStake },
     results: [effectHash],             // one effect hash per vote option
   },
@@ -273,7 +282,10 @@ await buildCreateProposalTx({
 ```
 
 The creator's staked amount must meet the `create` threshold at creation
-time.
+time. The create transaction must be included before its validity upper
+bound. The builder sets a bounded window upward from `now` (30 slots by
+default; override with `validityWindowSlots`) and pins `start_time` to that
+upper bound, so the timeline cannot be backdated.
 
 ### Draft phase: cosign, accept, reject
 
@@ -332,8 +344,8 @@ await buildVoteTx({
   stakeUtxo: voterPosition,
   stakeDatum: {
     ...voterDatum,
-    locks: pruneExpired([...voterDatum.locks,
-      { proposalId, unlockTime: votingEnd, stake: voterStake }], now),
+    locks: [...pruneExpired(voterDatum.locks, now),
+      { proposalId, unlockTime: votingEnd, stake: voterStake }],
   },
   proposalUtxo,                        // reference input
   proposalDatum,
@@ -354,7 +366,7 @@ voter's stake must meet the `vote` threshold and the inclusion deadline is
 `voting_end` (set by the builder from `proposalDatum`).
 
 **Cancel** (`VoteRedeemer::Cancel` + `BurnVotes`): the recorded
-`stake_owner` can burn an un-tallied vote at any time — there is no
+`stake_owner` can burn an un-tallied vote at any time. There is no
 deadline. The position's stake is freed only when the *lock* expires, not at
 cancel time. The Tx3 client exposes this as `client.cancel`; with MeshJS,
 assemble the transaction from the exported redeemer helpers
@@ -391,8 +403,8 @@ transaction without being counted).
 ### End the proposal
 
 After `tally_end`, anyone closes the poll. The builder derives the strict
-winner from the `EndProposal` redeemer you declare via `winnerEffect`
-— pass it only when the winning option's total meets the `execute`
+winner from the `EndProposal` redeemer you declare via `winnerEffect`.
+Pass it only when the winning option's total meets the `execute`
 threshold; otherwise omit it and the poll closes with nothing executed:
 
 ```ts
@@ -405,9 +417,11 @@ await buildEndProposalTx({
 ```
 
 The declared effect runs as a withdraw-0 in the same transaction. Losing
-effects are not blocked from running their own withdrawals — guarding
+effects are not blocked from running their own withdrawals. Guarding
 against an illegitimate victory claim is each effect script's own job
 (`am_i_the_winner`).
+
+<!-- tab: Tx3 -->
 
 ## Off-chain usage: Tx3 client
 
@@ -441,7 +455,7 @@ const client = (signer: Party) =>
     .withSettings(Party.address(settingsAddr));
 ```
 
-Bind the protocol environment once per instance — parameterized script
+Bind the protocol environment once per instance: parameterized script
 hashes and their flat single-CBOR forms, the governance token, and the
 effect authorizer's reference:
 
@@ -462,7 +476,7 @@ const env = {
 Every `tx` exposes the four-stage lifecycle `resolve → sign → submit → wait`
 (see the [Tx3 consuming guide](https://docs.txpipe.io/tx3/consuming/quick-start)).
 The template's runtime argument names are **snake_case** while the generated
-parameter types declare camelCase — cast past them at each call site, as the
+parameter types declare camelCase. Cast past them at each call site, as the
 reference harness does
 ([`offchain/tx3/dao/tests/devnet.test.ts`](../../offchain/tx3/dao/tests/devnet.test.ts)).
 
@@ -541,11 +555,13 @@ Notes:
   set); script-credential authorization would require script-authorized tx
   variants.
 - **Settings reference inputs.** Only `createProposal`, `cosign`, `vote`, and
-  `tally` take `settings_ref` — matching the on-chain validators. The other
+  `tally` take `settings_ref`, matching the on-chain validators. The other
   transactions carry none.
 - **Devnet kit only.** `devnetPay`, `devnetDeployAuthorizer`,
   `devnetMintStaked` (and the `Faucet`/`Publisher` parties) exist to
   bootstrap a trix devnet in tests; never use them in production builders.
+
+<!-- /tabs -->
 
 ## Gotchas and safety notes
 
@@ -553,20 +569,26 @@ Notes:
   other thresholds, the timings, and the sibling hashes are copied into the
   proposal and frozen. Settings updates only affect proposals created
   afterwards.
+- **`start_time` anchors to the validity upper bound.** The create
+  transaction must be included before that upper bound (the builders set a
+  bounded window upward from `now`; rebuild the tx if the window lapses), and
+  the draft window and the creator's lock derive from it, so the timeline
+  cannot be backdated.
 - **Settings authority is trusted.** Whoever can change the settings UTxO's
   `current` can change the DAO's thresholds, timings, and sibling script
   hashes; a malformed `current` halts Create Proposal, Cosign, Vote, and
   Tally until fixed.
-- **One proposal tally per transaction.** A tally's burned-vote count must
-  match the votes counted for that proposal, which precludes tallying two
-  proposals (or mixing in a `Cancel`) in one transaction. The Tx3 `tally`
-  takes exactly one vote per call; the MeshJS builder batches.
+- **One proposal tally per transaction.** Only votes spent with
+  `TallyVote { out_idx }` are counted; a `Cancel`-spent (or redeemer-less)
+  vote halts the tally, which precludes tallying two proposals or mixing in
+  a `Cancel` in one transaction. The Tx3 `tally` takes exactly one vote per
+  call; the MeshJS builder batches.
 - **Vote cancellation has no deadline.** A voter can retract a vote
   mid-voting; the position's stake is freed when the lock expires, not at
   cancel time.
 - **Effect scripts are untrusted.** Being in `results` proves nothing; each
   candidate must verify its own victory with `am_i_the_winner` (pin
-  `proposal_policy` at compile time — deriving it from transaction data would
+  `proposal_policy` at compile time, because deriving it from transaction data would
   let anyone forge an approving poll) and compose further business logic
   with `and`.
 - **Locks freeze the max, not the sum.** Free stake = total − the largest
@@ -575,12 +597,12 @@ Notes:
   `DelegateTo` make datum bloat temporary and revocable.
 - **Tally DoS budget.** Guaranteeing every vote can be tallied in time needs
   `vote_threshold ≥ (supply × avg_block_ms) / tally_length_ms`. Nothing
-  enforces the supply assumption — update settings **before** minting more
+  enforces the supply assumption: update settings **before** minting more
   governance tokens, and wait for proposals created under the old parameters
   to finish first.
 - **Delayed stage transitions shrink the tally window.** `EndVotingStage` is
   only lower-bounded (`now >= voting_end`), so someone must advance the poll
-  promptly — assume at least one honest actor (any voter wants their vote
+  promptly. Assume at least one honest actor (any voter wants their vote
   counted).
 - **Script credentials need manual wiring (MeshJS).** The DAO builders add
   required signers for key credentials only; to authorize by script
@@ -591,15 +613,15 @@ Notes:
 
 ## Where to go next
 
-- [Spec](spec.md) — full transaction tables (§5),
+- [Spec](spec.md): full transaction tables (§5),
   threat model, invariants, and assumptions (§6).
-- [On-chain code](../../onchain/validators/dao/) — the four validators;
+- [On-chain code](../../onchain/validators/dao/): the four validators;
   composable predicates and tests in [`onchain/lib/dao/`](../../onchain/lib/dao/).
-- [MeshJS e2e tests](../../offchain/meshjs/e2e/test/dao.e2e.test.ts) —
+- [MeshJS e2e tests](../../offchain/meshjs/e2e/test/dao.e2e.test.ts):
   the complete happy path against a Yaci devnet.
-- [Tx3 devnet test](../../offchain/tx3/dao/tests/devnet.test.ts) — the
+- [Tx3 devnet test](../../offchain/tx3/dao/tests/devnet.test.ts): the
   full lifecycle with the generated client, plus negative (must-reject) cases.
-- [Settings usage guide](../settings/usage.md) — operating the
+- [Settings usage guide](../settings/usage.md): operating the
   settings instance that governs this protocol's parameters.
-- [Architecture](../ARCHITECTURE.md) — composability conventions shared by
+- [Architecture](../ARCHITECTURE.md): composability conventions shared by
   every contract in the library.

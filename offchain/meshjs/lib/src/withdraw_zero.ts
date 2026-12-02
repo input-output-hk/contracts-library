@@ -6,15 +6,15 @@
  * script's `publish` handler; the older `stake_registration` cert needs no
  * script approval but is marked for removal. MeshJS only emits the older
  * forms, so these helpers rewrite them into the Conway forms at serialization.
- * Mirrors `onchain/lib/withdraw_zero.ak`.
+ * Mirrors `contracts_library/withdraw_zero.ak`.
  */
 
 import {
+  type MeshTxBuilder,
   mConStr0,
+  type PlutusScript,
   resolveScriptHash,
   serializeRewardAddress,
-  type MeshTxBuilder,
-  type PlutusScript,
 } from "@meshsdk/core";
 import { CredentialType, Serialization } from "@meshsdk/core-cst";
 

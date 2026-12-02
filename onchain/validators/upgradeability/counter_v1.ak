@@ -1,9 +1,9 @@
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
+use contracts_library/upgradeability/migrate.{validate_upgrade}
 use upgradeability/counter.{
   CounterDatum, CounterRedeemer, Tick, Upgrade, validate_counter_tick,
 }
-use upgradeability/migrate.{validate_upgrade}
 
 /// Opt-in V1 of the counter demo.
 ///

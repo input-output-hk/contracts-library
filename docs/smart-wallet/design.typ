@@ -396,7 +396,7 @@ the burn._
 
 = Example: stateful spending window (withdrawal script)
 _A stateful delegated withdrawal script that limits the wallet to at most one
-`Spend` per window. Unlike `spending_limit` (whose `bound` is fixed at compile
+`Spend` per window. Unlike `lovelace_spending_limit` (whose `bound` is fixed at compile
 time), this script carries mutable state — the upper bound of the previous
 spend's validity range — in the wallet datum's `spenders` map, and enforces its
 own state transition on every spend._
@@ -409,7 +409,7 @@ The script is parameterized by `wallet`, the wallet NFT's asset name, and
   `Data` from the NFT-bearing wallet output datum and requires
   `last_upper == 0` — an unspent wallet. Unregistering is only accepted while
   leaving the wallet (the same NFT-bearing input/output presence check as
-  `spending_limit`).
+  `lovelace_spending_limit`).
 - *Withdraw* (runs on every `Spend`): the handler requires both validity bounds
   to be finite, reads its current state from the NFT-bearing wallet *input*
   datum and the next state from the NFT-bearing wallet *output* datum, and
