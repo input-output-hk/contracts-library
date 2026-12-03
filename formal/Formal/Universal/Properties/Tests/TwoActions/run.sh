@@ -19,7 +19,6 @@ timeout --signal=TERM --kill-after=4s 116s bash -eu -c '
 cat "$out/precheck.log"
 printf 'Preparation: %ss\n' "$((SECONDS-start))"
 cp "$case_dir/blueprint.json" "$out/input.json"
-cp "$case_dir/Prepare.lean" "$out/model-source.lean"
 for action in allow deny; do
   for property in UP000 UP004; do
     predicate=accepts
