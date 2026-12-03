@@ -9,9 +9,9 @@ private def runApp (blueprint selector : String) (timeoutMs := 300000) : IO App.
   let catalogue ← Fixture.catalogue
   let leanPath := (← IO.getEnv "LEAN_PATH").getD ""
   check "UP004 app scenarios receive a prepared Lean search path" (!leanPath.trim.isEmpty)
-  check "native UP004 catalogue supplies exactly the requested Claim and Cancel combinations"
-    (catalogue.checks == Fixture.selection)
-  let run ← App.Run.runWith catalogue.checks (fun id => pure (catalogue.loadCheck id))
+  check "native UP004 catalogue supplies the selected vesting pairings"
+    (Fixture.selection.all fun id => catalogue.checks.contains id)
+  let run ← App.Run.runWith Fixture.selection (fun id => pure (catalogue.loadCheck id))
     { path := blueprint, validators := #[selector], timeoutMs }
     { executorOptions := { leanPath }, outputRoot := "output" }
   IO.print run.text

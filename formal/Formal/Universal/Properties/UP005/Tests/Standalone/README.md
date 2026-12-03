@@ -1,5 +1,7 @@
 # UP-005 standalone checks
 
+The [guarded rejection results](../../README.md) cover the original vesting validator on hash-bound TxM-007 spends. This record documents the earlier TxM-006 nonacceptance checks.
+
 **Command paths (2026-11-16).** Examples use the relocated M1.1 paths. See the
 [migration validation](../../../../../../MIGRATION.md) for the checks performed. Historical outcomes
 retain their original revisions, models, and bounds. Run commands from `formal/`
@@ -90,15 +92,24 @@ ignores the context and returns unit. It retains the same eight formulas and
 
 ## Relationship to the candidate
 
+From `formal/`, run the source comparison and Lean equivalences:
+
+```sh
+python3 -B Formal/Universal/tests/test_up005_vesting_parity.py
+lake build +Formal.Universal.Properties.UP005.Tests.Parity
+```
+
+The first command runs the legacy generator on `../onchain/plutus.json` and
+compares all eight theorem types with this fixture and the expanded side of each
+Lean equivalence. The second checks their proofs against the maintained UP-005
+statement. Both checks run without invoking a solver.
+
 [Checks.lean](Checks.lean) manually retains the unparameterized statements from
 `malformed_redeemer_checks` in `Formal/Universal/scripts/process_blueprint.py`: the quantifiers,
 `EverySpend` contexts, malformed terms, `ledgerFuel`, and negated acceptance are
 unchanged. The known constructor indices come from the pinned blueprint, whose
-schema the fixture checks. The standalone commands do not run a Python generator
-or the workflow app. The shared legacy generator now combines the UP-001,
-UP-005, and UP-006 families; its retained regression run passed all 47 tests.
-That reconciliation changes the generator, its tests, and shared documentation,
-but introduces no Python dependency into these standalone Lean commands.
+schema the fixture checks. The Lean proof commands use the embedded program directly.
+The Python parity test above independently regenerates the eight theorem types.
 
 Checkpoint 2 covers:
 
@@ -106,8 +117,9 @@ Checkpoint 2 covers:
 - Broader models in [issue #89](https://github.com/no-witness-labs/contracts-library/issues/89).
 - Parameters in [issue #88](https://github.com/no-witness-labs/contracts-library/issues/88).
 
-The differences from issue #26's ledger-validity and explicit-rejection wording,
-and broader malformed-form coverage, remain open under
+The [guarded TxM-007 proofs](VestingRejection.lean) establish explicit rejection
+on model-valid vesting contexts for the same eight encoding families.
+General ledger reachability and broader malformed-form coverage remain open under
 [issue #26](https://github.com/no-witness-labs/contracts-library/issues/26).
 
 ## Recorded validation
@@ -134,6 +146,3 @@ blueprint, toolchain, and dependency manifest byte-identical to standalone commi
 structural moves. Current files preserve the proof statements, bounds, and frozen
 fixture content with updated module references and paths. The historical solver
 outcomes are not a fresh proof run of the relocated modules or final combined build.
-
-Final shared-source compatibility and combined build checks remain delivery gates.
-App integration and broader model coverage remain checkpoint-2 work.

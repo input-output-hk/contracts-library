@@ -7,26 +7,28 @@
     "category": "universal"
   },
   "explanation": {
-    "summary": "Check that the reference linear-vesting program explicitly rejects at least one model-valid Claim and at least one model-valid Cancel within 1,000,000 CEK steps.",
-    "claim": "For each selected Claim or Cancel model, there exists a context satisfying validScriptContext that the supplied program explicitly rejects with an error or a non-unit halt within 1,000,000 CEK steps. Fuel exhaustion does not establish rejection. Each existential statement includes its own validity and rejection witness, so there is no separate applicability obligation.",
-    "purpose": "Check bounded model-valid rejection existence for the original pinned vesting action scenarios through the native property workflow."
+    "summary": "Check for a model-valid context explicitly rejected by the supplied program within 1,000,000 CEK steps.",
+    "claim": "For each selected transaction model, there exists a context satisfying validScriptContext that the supplied program explicitly rejects with an error or a non-unit halt within 1,000,000 CEK steps. Fuel exhaustion does not establish rejection. Each existential statement includes its own validity and rejection witness, so there is no separate applicability obligation.",
+    "purpose": "Check for bounded explicit rejection within each selected transaction family and record the result for that family."
   },
   "scope": {
     "relevance_conditions": [
-      "Relevant to the selected Claim and Cancel actions of the reference linear-vesting compiled artifact.",
+      "The selected spending model must cover the transaction shape of interest.",
       "The transaction families must represent the action scenarios being checked. The workflow does not discover or enumerate all actions from the blueprint."
     ],
     "preconditions": [
-      "The target is the exact reference compiled artifact in Formal.Universal.TxModels.Artifacts.LinearVesting.referenceCompiledCode and is an unparameterized Plutus V3 spending program."
+      "The supplied compiled program uses Plutus V3 and has no unapplied parameters.",
+      "TxM-007 and TxM-008 require the original reference linear-vesting artifact. TxM-010 and TxM-011 require one declared spending handler and datum/redeemer schemas compatible with the model."
     ],
     "limitations": [
       "The shared TxM-007 and TxM-008 models admit two compiler artifacts. UP-004 restricts this binding to the original reference artifact and skips the second artifact without generating proof obligations.",
       "Claim has two inputs and two outputs; Cancel has two inputs and one output. Both use one signer, one vested asset under fixed policyA, key credentials in the vesting datum, and a finite validity lower bound with no upper bound. Reference inputs, minting, and withdrawals are absent.",
-      "The script credential p.script remains symbolic and is not constrained to the supplied program's hash.",
+      "In the vesting models, the script credential p.script remains symbolic and is not constrained to the supplied program's hash.",
+      "TxM-010 and TxM-011 set the own input payment credential from the supplied program hash. Both model one signer, ADA only, an inline datum containing one key, and an empty constructor redeemer. TxM-010 has one script input. TxM-011 also permits a second key input locked to the signer.",
       "Model-valid rejection existence does not establish full ledger reachability, deployment exposure, arbitrary transaction coverage, or general validator safety. It does not show that every invalid transaction rejects or that authorization is correct.",
       "The check adds no requirement that every output contain at least 1 ADA and does not print a rejected transaction witness.",
       "Explicit rejection requires an error or a non-unit halt within the CEK bound. Fuel exhaustion does not count as rejection. The bound is not a ledger CPU or memory budget.",
-      "A FAIL means the rejection-existence obligation failed within the selected model and bound; it does not establish that the program accepts every context. A timeout or solver error leaves the result unresolved.",
+      "A solver-confirmed FAIL calls for review of the selected model: no model-valid example explicitly rejects within its execution bound. A timeout or solver error leaves the result unresolved.",
       "Successful generated Blaster checks retain the blasterProven SMT trust assumption. This metadata records the property definition and does not assert a target-specific proof result.",
       "The broader checkpoint 2 and workflow work in issues #25 and #96 remains open."
     ]
@@ -41,7 +43,7 @@
       "target": "formal/Formal/Universal/Properties/UP004/Definition.lean"
     },
     {
-      "label": "Property-owned model selection and reference-artifact restriction",
+      "label": "Property model selection and admission rules",
       "target": "formal/Formal/Universal/Properties/UP004/Run.lean"
     },
     {

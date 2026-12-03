@@ -32,6 +32,19 @@ exhaustion does not. Applicability requires a witness satisfying all five
 premises. The redirect guard tests a combined address-and-datum change, so its
 rejection alone does not establish independent reliance on the address.
 
+## Phase 2 scope
+
+Use the registered first-payment-credential mutation on actions that need a
+continuing output. Review falsifications against the action's permitted destinations.
+The redirect guard also changes the datum. Establishing payment-credential
+dependence requires independent evidence about the action and its matching output.
+
+[Family proofs](Tests/Domains.lean) transfer the universal statement to any
+restricted model, including Claim at a fixed hash. A positive applicability
+witness transfers in the reverse direction. TxM-008, TxM-010 and TxM-011 pay only
+to keys; redirecting their continuations leaves the context unchanged, ruling out
+the applicability guard at every CEK bound. [Shared domain lemmas](../Tests/ContinuationFamilies.lean)
+
 ## Run the reference check
 
 With the [workflow prerequisites](../../Workflow/Docs/USER-GUIDE.md#prepare-once)

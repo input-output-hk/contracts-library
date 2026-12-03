@@ -6,7 +6,7 @@ and the `universal` category. Category is metadata, not a directory level.
 The intended reuse does not establish that every property applies to every
 validator, model, or protocol.
 
-The ten maintained entries each have a primary `Definition.lean`, `metadata.json`,
+The ten CLI-registered entries each have a primary `Definition.lean`, `metadata.json`,
 README, `Run.lean`, and `Tests.lean`. The public CLI discovers their run declarations
 without a manual central registration entry.
 
@@ -38,10 +38,10 @@ IDs, versions, checked Lean names, and metadata paths. [Common.lean](Common.lean
 defines that reference type. The index contains no duplicate property statements
 and imports no workflow code.
 
-Other candidate folders hold retained tests and fixtures under `Tests/Standalone/`.
-Their presence does not register a runnable property or imply that a native
-definition or metadata record is ready. Their guides retain the standalone
-definition modules, model assumptions, and proof limits.
+UP-002, UP-005, UP-006 and UP-010 also have reusable Lean statements and
+property-owned checks. Their standalone fixtures retain the earlier model-specific
+evidence. UP-009 and UP-016 still have open proof obligations. The
+[phase 2 coverage table](PHASE2.md) lists the status of all 16 candidates.
 
 ## Test ownership
 
@@ -80,7 +80,7 @@ the verification-core contract.
 
 ## Metadata
 
-Each maintained property definition has one metadata file using the shared
+Each CLI-registered definition has one metadata file using the shared
 [record schema](property-definition.schema.json). Each file holds its property
 record as an object. Individual-field required/optional and list-cardinality
 policy remain open; runtime use still requires the registered identity and version.

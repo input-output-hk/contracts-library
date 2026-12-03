@@ -29,34 +29,13 @@ five-minute default; `--timeout-ms` can override it.
 The demo's blueprint, build cache, and optional generated artifacts stay ignored
 by Git. No automatic Aiken build is added to the app or aggregate workflow tests.
 
-The default command selects all three validators and all twenty registered
-property/model combinations. The expected terminal counts, when every supported
-check finishes conclusively, are:
-
-| Validator | PASS | FAIL | SKIPPED | ERROR | TIMEOUT |
-| --- | --- | --- | --- | --- | --- |
-| `vault.vault` | 6 | 0 | 14 | 0 | 0 |
-| `vault_buggy.vault_buggy` | 0 | 6 | 14 | 0 | 0 |
-| `linear_vesting.linear_vesting` | 8 | 0 | 12 | 0 | 0 |
-
-These are expected counts for 60 selected combinations, pending a complete run.
-UP-000, UP-004, and UP-013 each add two SKIPPED combinations per validator;
-UP-007, UP-008, UP-011, and UP-014 each add one Claim-only SKIPPED combination per validator. The vault
-artifacts are unsupported by their models; property-owned rules skip this second
-vesting artifact even though shared native admission recognizes it. All seven run only
-against the original fixture in `UP012/Inputs/plutus.json`.
-
-UP-007 and UP-008 each expect an official FAIL on that original artifact. This
-demo's Aiken 1.1.21 vesting artifact remains SKIPPED for both, so their added
-combinations do not change the expected FAIL or generated-file counts. These updated
-expectations do not record a fresh demo run.
-
-The declared spend-purpose UP-001 combination is SKIPPED with a not-applicable reason.
-UP-012's two vesting combinations and UP-015's one combination are SKIPPED for the
-vaults because their compiled artifacts are outside the vesting allowlist.
-TxM-009 adds one UP-012 signer-removal combination for each vault: normal PASS
-and buggy FAIL, each qualified by applicability. That combination is SKIPPED
-for vesting because its six-field datum is incompatible with TxM-009's one-field datum. The property does not establish correct-owner authorization.
+The default command plans 24 property/model combinations for each validator,
+72 in total. The terminal shows what completed for this build. For UP-000 and
+UP-004, inspect the results for the two spending models on each vault. TxM-010
+requires one input. TxM-011 also permits a key input. Each model binds the
+script input to the supplied validator's hash. The linear-vesting datum falls
+outside their supported schema. See the [property bank](../../../../Properties/README.md)
+for the limits of each check.
 
 ## Inspect the output
 
@@ -65,41 +44,19 @@ Lean, results, logs, and shared sources. `Index` points to `run.json`. Outputs
 remain under the app checkout's `formal/output/`, with separate folders for each
 invocation.
 
-For each validator, the five undeclared purposes produce five pairs of Lean
-files: `Types.lean` embeds the compiled script and its evaluation interface;
-`Checks.lean` applies UP-001 to one purpose model. Each pair lives under:
+For example, the one-input and wider UP-004 checks on the vault have separate
+evidence directories under the run folder:
 
 ```text
-validators/<validator>/UP-001-v1-<TxM-ID>/Generated/
+validators/vault.vault/UP-004-v1-TxM-010/
+validators/vault.vault/UP-004-v1-TxM-011/
 ```
 
-The models are TxM-001 (mint), TxM-002 (withdraw), TxM-003 (publish), TxM-004
-(vote), and TxM-005 (propose). TxM-006 selects the declared spend purpose and
-therefore produces no Lean check. The terminal calls this SKIPPED; the
-saved core assessment retains INCONCLUSIVE with a separate nonexecution reason.
-The fifteen UP-001 combinations with obligations generate 30 `.lean` files.
-The vesting validator's two UP-012 combinations and one UP-015 combination each
-add `Types.lean`, `Tx.lean`, and `Checks.lean`, for nine more files.
-The two supported TxM-009 vault combinations add three files each.
-Expect 45 generated `.lean` files across all three validators when generation succeeds,
-plus shared source snapshots, result JSON, execution manifests, input snapshots,
-and compiler logs.
-A timed-out check keeps its generated sources and displays TIMEOUT when no
-operational error takes precedence. The saved core status remains INCONCLUSIVE.
-
-UP-001 imports its models directly; the vesting combinations use `Tx.lean` aliases
-for native TxM-007 (Claim) and TxM-008 (Cancel). The vault UP-012
-combinations alias native TxM-009 through their own `Tx.lean`. The app captures and compiles
-transitive project imports once
-per run under `sources/`; `sources/index.json` records hashes, imports, compilation
-state, and environment identities. External compiled libraries still come from
-the installed environment, so the folder is not an independent replay bundle.
-The properties, native models, and artifact-specific adapters remain distinct.
-The vesting adapter recognizes two exact compiled artifacts: the original PR #55
-fixture and this reviewed Aiken 1.1.21/stdlib 3.0.0 build. Other compiled code stays
-unsupported for TxM-007/008. TxM-009 instead uses reusable structural admission.
-Admission does not establish general
-readiness of UP-000, UP-001, UP-004, UP-007, UP-008, UP-011, UP-012, UP-013, UP-014, UP-015, or their models.
+Open `check-result.json` in each directory to see the model ID, limits, and result.
+For an executed check, `Generated/Types.lean` contains the program and evaluator,
+`Generated/Tx.lean` connects the model to the validator, and `Generated/Checks.lean`
+contains the submitted obligation. `sources/index.json` at the run root identifies
+the captured imports. A skipped pairing records its reason in the run evidence.
 
 The app's exit code describes completion and retention. A deliberately failing
 vault check can therefore appear in a completed run with exit code 0; inspect

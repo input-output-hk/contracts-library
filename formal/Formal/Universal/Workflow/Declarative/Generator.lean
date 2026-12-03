@@ -52,13 +52,14 @@ def generate (propertyId : String) (property : Property) (model : Model) (target
   let suffix := run.theoremSuffix model
   unless identifier suffix do
     throw ⟨.invalidPlan, "invalid property theorem suffix"⟩
-  let types ← Preparation.Program.support target modulePrefix
+  let types ← Preparation.Program.support target modulePrefix model.runnable.bindTargetHash
     |>.mapError fun message => ⟨.invalidPlan, message⟩
+  let hashArgument := if model.runnable.bindTargetHash then " targetScriptHash" else ""
   let tx := String.intercalate "\n" [
     "-- Generated from the selected native model; no model-specific emitter.",
     s!"import {model.moduleName}", s!"import {modulePrefix}.Types", "",
     s!"namespace {modulePrefix}",
-    s!"abbrev {context} := {model.runnable.context}",
+    s!"abbrev {context} := {model.runnable.context}{hashArgument}",
     s!"end {modulePrefix}", ""]
   let name := s!"{run.theoremPrefix}_{suffix}"
   let moduleName := s!"{modulePrefix}.Checks"

@@ -30,7 +30,9 @@ describes context constructors and admission policies.
 Property folders sit directly under `Formal/Universal/Properties/UPxxx` and have
 adjacent Definition, Run, and metadata files. Discovery derives module/export
 names from these paths. Category remains in metadata. Models export one
-`runnable` description alongside their constructor and metadata.
+`runnable` description alongside their constructor and metadata. A spending model
+can request the actual validator's decoded script hash as its builder's first
+argument. See [model preparation](../Docs/DEVELOPER-GUIDE.md#reusable-txm-009-admission).
 
 [PropertyRun](Types.lean) declares:
 

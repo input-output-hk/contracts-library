@@ -15,6 +15,8 @@ structure Runnable where
   metadata : Metadata
   context : Lean.Name
   admission : Admission
+  /-- Supply the actual program hash as the first argument of this context builder. -/
+  bindTargetHash : Bool := false
   /-- A fixed script purpose, when the family has one. -/
   purpose : Option Formal.Universal.Workflow.Purpose := none
 

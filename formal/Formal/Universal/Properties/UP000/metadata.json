@@ -7,22 +7,24 @@
     "category": "universal"
   },
   "explanation": {
-    "summary": "Check that the reference linear-vesting program accepts at least one model-valid Claim and at least one model-valid Cancel within 1,000,000 CEK steps.",
-    "claim": "For each selected Claim or Cancel model, there exists a context satisfying validScriptContext that the supplied program accepts by returning unit within 1,000,000 CEK steps. Each existential statement includes its own validity and acceptance witness, so there is no separate applicability obligation.",
-    "purpose": "Check bounded model-valid existence for the original pinned vesting action scenarios through the native property workflow."
+    "summary": "Check for a model-valid context accepted by the supplied program within 1,000,000 CEK steps.",
+    "claim": "For each selected transaction model, there exists a context satisfying validScriptContext that the supplied program accepts by returning unit within 1,000,000 CEK steps. Each existential statement includes its own validity and acceptance witness, so there is no separate applicability obligation.",
+    "purpose": "Check for bounded acceptance within each selected transaction family and record the result for that family."
   },
   "scope": {
     "relevance_conditions": [
-      "Relevant to the selected Claim and Cancel actions of the reference linear-vesting compiled artifact.",
+      "The selected spending model must cover the transaction shape of interest.",
       "The transaction families must represent the action scenarios being checked. The workflow does not discover or enumerate all actions from the blueprint."
     ],
     "preconditions": [
-      "The target is the exact reference compiled artifact in Formal.Universal.TxModels.Artifacts.LinearVesting.referenceCompiledCode and is an unparameterized Plutus V3 spending program."
+      "The supplied compiled program uses Plutus V3 and has no unapplied parameters.",
+      "TxM-007 and TxM-008 require the original reference linear-vesting artifact. TxM-010 and TxM-011 require one declared spending handler and datum/redeemer schemas compatible with the model."
     ],
     "limitations": [
       "The shared TxM-007 and TxM-008 models admit two compiler artifacts. UP-000 restricts this binding to the original reference artifact and skips the second artifact without generating proof obligations.",
       "Claim has two inputs and two outputs; Cancel has two inputs and one output. Both use one signer, one vested asset under fixed policyA, key credentials in the vesting datum, and a finite validity lower bound with no upper bound. Reference inputs, minting, and withdrawals are absent.",
-      "The script credential p.script remains symbolic and is not constrained to the supplied program's hash.",
+      "In the vesting models, the script credential p.script remains symbolic and is not constrained to the supplied program's hash.",
+      "TxM-010 and TxM-011 set the own input payment credential from the supplied program hash. Both model one signer, ADA only, an inline datum containing one key, and an empty constructor redeemer. TxM-010 has one script input. TxM-011 also permits a second key input locked to the signer.",
       "Model-valid existence does not establish full ledger reachability, deployment exposure, arbitrary transaction coverage, or general validator safety.",
       "The check adds no requirement that every output contain at least 1 ADA and does not print an accepted transaction witness.",
       "Acceptance requires a unit-valued halt within the CEK bound. The bound is not a ledger CPU or memory budget.",
@@ -41,7 +43,7 @@
       "target": "formal/Formal/Universal/Properties/UP000/Definition.lean"
     },
     {
-      "label": "Property-owned model selection and reference-artifact restriction",
+      "label": "Property model selection and admission rules",
       "target": "formal/Formal/Universal/Properties/UP000/Run.lean"
     },
     {
