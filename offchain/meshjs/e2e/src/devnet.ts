@@ -17,6 +17,7 @@ import {
   type IFetcher,
   MeshTxBuilder,
   MeshWallet,
+  type PartsInput,
   type PlutusScript,
   pubKeyAddress,
   type SlotConfig,
@@ -411,6 +412,47 @@ export async function signAndSubmit(
 }
 
 /**
+ * A Mesh `TxBuilder` for the devnet: its slot clock (Yaci's genesis is not a
+ * public network's) on network id 0. Scripts are evaluated locally, with the
+ * devnet's cost models read through the provider.
+ */
+export async function devnetTxBuilder(
+  provider: YaciProvider,
+): Promise<TxBuilder> {
+  const slots = await devnetSlotConfig();
+  return new TxBuilder({
+    network: customNetwork({
+      networkId: NETWORK_ID,
+      systemStart: slots.zeroTime,
+      slotLengthMs: slots.slotLength,
+      epochLength: slots.epochLength,
+    }),
+    provider,
+  });
+}
+
+/**
+ * Build `parts` on the devnet with `payer` paying and taking the change, and
+ * return the unsigned transaction. `utxos` limits what the payer may spend
+ * (defaults to all of its UTxOs).
+ */
+export async function buildWith(
+  provider: YaciProvider,
+  payer: Account,
+  parts: PartsInput,
+  utxos?: UTxO[],
+): Promise<string> {
+  const builder = await devnetTxBuilder(provider);
+  const { tx } = await builder.build(parts, {
+    payer: {
+      changeAddress: payer.address,
+      utxos: utxos ?? (await payer.wallet.getUtxos()),
+    },
+  });
+  return tx;
+}
+
+/**
  * Register a (script) stake credential so its reward account exists and a
  * withdraw-0 against it is permitted by the ledger. Uses the legacy
  * `stake_registration` certificate (tag 0), which needs no script approval,
@@ -425,17 +467,7 @@ export async function registerStakeCredential(
   scriptHash: string,
   utxos?: UTxO[],
 ): Promise<void> {
-  const slots = await devnetSlotConfig();
-  const builder = new TxBuilder({
-    network: customNetwork({
-      networkId: NETWORK_ID,
-      systemStart: slots.zeroTime,
-      slotLengthMs: slots.slotLength,
-      epochLength: slots.epochLength,
-    }),
-    provider,
-    evaluator: null,
-  });
+  const builder = await devnetTxBuilder(provider);
   const { tx } = await builder.build(
     certificate.legacyStakeRegistration({
       stake: serializeRewardAddress(scriptHash, true, NETWORK_ID),
@@ -461,19 +493,7 @@ export async function registerScriptStakeCredential(
   payer: Account,
   script: PlutusScript,
 ): Promise<void> {
-  const builder = newTxBuilder(provider);
-  registerWithdrawalScript(builder, script, NETWORK_ID);
-  const collateral = await collateralOf(payer);
-  const tx = await builder
-    .txInCollateral(
-      collateral.input.txHash,
-      collateral.input.outputIndex,
-      collateral.output.amount,
-      collateral.output.address,
-    )
-    .changeAddress(payer.address)
-    .selectUtxosFrom(await payer.wallet.getUtxos())
-    .complete();
+  const tx = await buildWith(provider, payer, registerWithdrawalScript(script));
   await waitForTx(provider, await signAndSubmit(payer, tx));
 }
 

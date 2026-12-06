@@ -519,7 +519,7 @@ scope.
   with no further action from the holder. The validator cannot tell a script's
   language from its hash, so this is not enforced on-chain: `commit` must be a
   key, a native script or a Plutus V3 script that accepts a missing datum. The
-  MeshJS `buildAuthorizeTx` refuses a script commit unless the caller confirms
+  MeshJS `authorizeParts` refuses a script commit unless the caller confirms
   this (`scriptCommitSpendsWithoutDatum: true`). The owner's own claim and
   graduation paths are unaffected, since the owner picks those outputs.
   *Possible future improvement:* let the owner pin the payout datum alongside

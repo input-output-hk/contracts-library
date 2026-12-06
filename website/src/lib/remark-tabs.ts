@@ -3,7 +3,7 @@
  * comments that GitHub does not render:
  *
  *     <!-- tab: MeshJS -->
- *     ## Off-chain usage: MeshJS builders
+ *     ## Off-chain usage: MeshJS parts
  *     ...
  *     <!-- tab: Tx3 -->
  *     ## Off-chain usage: Tx3 client

@@ -5,7 +5,7 @@
  * `fixtures/aiken/validators/authorizers.ak` (Aiken v1.1.22, Plutus V3); the
  * raw compiled code is embedded below so CI needs no Aiken toolchain. The cbor
  * (double-CBOR-encoded, as MeshJS expects) and the script hash are derived here
- * so they always agree with what the library's `applyAuthorization` computes.
+ * so they always agree with what the library's `authorizationParts` computes.
  *
  * - `ALWAYS_TRUE`: approves every purpose (always-approving authorizer).
  * - `REJECT_WITHDRAW`: rejects withdrawals (so withdraw-0 auth fails) but

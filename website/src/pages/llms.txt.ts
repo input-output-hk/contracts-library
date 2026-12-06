@@ -157,7 +157,7 @@ export const GET: APIRoute = async () => {
     link(
       "Off-chain builders",
       `${REPO_URL}/tree/${REPO_BRANCH}/offchain/meshjs/lib`,
-      "MeshJS transaction builders and their tests.",
+      "MeshJS transaction parts and their tests.",
     ),
     link(
       "Compiled blueprint",

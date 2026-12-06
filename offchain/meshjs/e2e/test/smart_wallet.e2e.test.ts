@@ -16,15 +16,10 @@ import {
   assetDenyListScript,
   assetDepositAllowListScript,
   assetDepositDenyListScript,
-  buildLaunchTx,
-  buildWalletCloseTx,
-  buildWalletDepositTx,
-  buildWalletMintTx,
-  buildWalletSpendTx,
-  buildWalletUpdatePermissionsTx,
   type Credential,
   fullRecipientAllowListScript,
   fullRecipientDenyListScript,
+  launchParts,
   lovelaceSpendingLimitScript,
   lovelaceSpendingPeriodLimitScript,
   paymentStakingAllowListScript,
@@ -43,7 +38,12 @@ import {
   type WalletConfig,
   type WalletDatum,
   type WalletParams,
+  walletCloseParts,
   walletConfigToData,
+  walletDepositParts,
+  walletMintParts,
+  walletSpendParts,
+  walletUpdatePermissionsParts,
 } from "@contracts-library/meshjs";
 import {
   type Asset,
@@ -57,14 +57,13 @@ import {
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   type Account,
+  buildWith,
   chainNowMs,
-  collateralOf,
   devnetSlotConfig,
   fundedAccount,
   lovelaceOf,
   makeProvider,
   NETWORK_ID,
-  newTxBuilder,
   REACHABLE,
   scriptOutputOf,
   signAndSubmit,
@@ -139,17 +138,16 @@ async function setup(provider: ReturnType<typeof makeProvider>): Promise<{
     nextApply: null,
   };
 
-  const settingsLaunchTx = await buildLaunchTx({
-    txBuilder: newTxBuilder(provider),
-    script: settings,
-    seedUtxo: settingsSeed,
-    datum: settingsDatum,
-    outputIndex: 0,
-    utxos: await admin.wallet.getUtxos(),
-    changeAddress: admin.address,
-    collateralUtxo: await collateralOf(admin),
-    applyAuth: { kind: "key", hash: admin.keyHash },
-  });
+  const settingsLaunchTx = await buildWith(
+    provider,
+    admin,
+    launchParts({
+      script: settings,
+      seedUtxo: settingsSeed,
+      datum: settingsDatum,
+      applyAuth: { kind: "key", hash: admin.keyHash },
+    }),
+  );
   const settingsHash = await signAndSubmit(admin, settingsLaunchTx);
   await waitForTx(provider, settingsHash);
   const settingsUtxo = await scriptOutputOf(
@@ -195,18 +193,17 @@ describe.skipIf(!REACHABLE)("smart wallet e2e (Yaci devnet)", () => {
   async function mintWallet(
     ctx: Awaited<ReturnType<typeof setup>>,
   ): Promise<UTxO> {
-    const mintTx = await buildWalletMintTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletTokenName: WALLET_TOKEN_NAME,
-      seedUtxo: ctx.walletSeed,
-      datum: emptyDatum(),
-      outputIndex: 0,
-      utxos: await ctx.admin.wallet.getUtxos(),
-      changeAddress: ctx.admin.address,
-      collateralUtxo: await collateralOf(ctx.admin),
-      admin: { kind: "key", hash: ctx.admin.keyHash },
-    });
+    const mintTx = await buildWith(
+      provider,
+      ctx.admin,
+      walletMintParts({
+        script: ctx.script,
+        walletTokenName: WALLET_TOKEN_NAME,
+        seedUtxo: ctx.walletSeed,
+        datum: emptyDatum(),
+        admin: { kind: "key", hash: ctx.admin.keyHash },
+      }),
+    );
     const hash = await signAndSubmit(ctx.admin, mintTx);
     await waitForTx(provider, hash);
     return await scriptOutputOf(provider, hash, ctx.scriptAddr);
@@ -225,17 +222,16 @@ describe.skipIf(!REACHABLE)("smart wallet e2e (Yaci devnet)", () => {
     ).toBe(true);
 
     // 2. Deposit (open: the `depositors` map is empty, so no scripts run)
-    const depositTx = await buildWalletDepositTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletUtxo: minted,
-      datum: emptyDatum(),
-      deposit: [{ unit: "lovelace", quantity: ADA.toString() }],
-      outputIndex: 0,
-      utxos: await ctx.depositor.wallet.getUtxos(),
-      changeAddress: ctx.depositor.address,
-      collateralUtxo: await collateralOf(ctx.depositor),
-    });
+    const depositTx = await buildWith(
+      provider,
+      ctx.depositor,
+      walletDepositParts({
+        script: ctx.script,
+        walletUtxo: minted,
+        datum: emptyDatum(),
+        deposit: [{ unit: "lovelace", quantity: ADA.toString() }],
+      }),
+    );
     const depositHash = await signAndSubmit(ctx.depositor, depositTx);
     await waitForTx(provider, depositHash);
     const deposited = await scriptOutputOf(
@@ -248,21 +244,20 @@ describe.skipIf(!REACHABLE)("smart wallet e2e (Yaci devnet)", () => {
     // 3. Spend (M-of-N: the single member signs)
     const payoutAda = 1_000_000n;
     const change = minusLovelace(deposited.output.amount, payoutAda);
-    const spendTx = await buildWalletSpendTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletUtxo: deposited,
-      settingsUtxo: ctx.settingsUtxo,
-      datum: emptyDatum(),
-      payoutAddress: ctx.member.address,
-      payoutAmount: [{ unit: "lovelace", quantity: payoutAda.toString() }],
-      changeAmount: change,
-      outputIndex: 0,
-      utxos: await ctx.member.wallet.getUtxos(),
-      changeAddress: ctx.member.address,
-      collateralUtxo: await collateralOf(ctx.member),
-      signers: [ctx.member.keyHash],
-    });
+    const spendTx = await buildWith(
+      provider,
+      ctx.member,
+      walletSpendParts({
+        script: ctx.script,
+        walletUtxo: deposited,
+        settingsUtxo: ctx.settingsUtxo,
+        datum: emptyDatum(),
+        payoutAddress: ctx.member.address,
+        payoutAmount: [{ unit: "lovelace", quantity: payoutAda.toString() }],
+        changeAmount: change,
+        signers: [ctx.member.keyHash],
+      }),
+    );
     const spendHash = await signAndSubmit(ctx.member, spendTx);
     await waitForTx(provider, spendHash);
     const spent = await scriptOutputOf(provider, spendHash, ctx.scriptAddr);
@@ -273,18 +268,17 @@ describe.skipIf(!REACHABLE)("smart wallet e2e (Yaci devnet)", () => {
       spenders: [],
       depositors: [{ scriptHash: ALWAYS_TRUE.hash, data: 0 }],
     };
-    const updated = await buildWalletUpdatePermissionsTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletUtxo: spent,
-      newDatum: guardDatum,
-      outputIndex: 0,
-      utxos: await ctx.admin.wallet.getUtxos(),
-      changeAddress: ctx.admin.address,
-      collateralUtxo: await collateralOf(ctx.admin),
-      admin: { kind: "key", hash: ctx.admin.keyHash },
-      registerScripts: [GUARD_SCRIPT],
-    });
+    const updated = await buildWith(
+      provider,
+      ctx.admin,
+      walletUpdatePermissionsParts({
+        script: ctx.script,
+        walletUtxo: spent,
+        newDatum: guardDatum,
+        admin: { kind: "key", hash: ctx.admin.keyHash },
+        registerScripts: [GUARD_SCRIPT],
+      }),
+    );
     const updatedHash = await signAndSubmit(ctx.admin, updated);
     await waitForTx(provider, updatedHash);
     const updatedUtxo = await scriptOutputOf(
@@ -294,18 +288,17 @@ describe.skipIf(!REACHABLE)("smart wallet e2e (Yaci devnet)", () => {
     );
 
     // 5. Deposit through the guard (the depositor script must be invoked)
-    const guardedDeposit = await buildWalletDepositTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletUtxo: updatedUtxo,
-      datum: guardDatum,
-      deposit: [{ unit: "lovelace", quantity: ADA.toString() }],
-      outputIndex: 0,
-      utxos: await ctx.depositor.wallet.getUtxos(),
-      changeAddress: ctx.depositor.address,
-      collateralUtxo: await collateralOf(ctx.depositor),
-      depositorScripts: [GUARD_SCRIPT],
-    });
+    const guardedDeposit = await buildWith(
+      provider,
+      ctx.depositor,
+      walletDepositParts({
+        script: ctx.script,
+        walletUtxo: updatedUtxo,
+        datum: guardDatum,
+        deposit: [{ unit: "lovelace", quantity: ADA.toString() }],
+        depositorScripts: [GUARD_SCRIPT],
+      }),
+    );
     const guardedHash = await signAndSubmit(ctx.depositor, guardedDeposit);
     await waitForTx(provider, guardedHash);
     const guardedUtxo = await scriptOutputOf(
@@ -315,17 +308,17 @@ describe.skipIf(!REACHABLE)("smart wallet e2e (Yaci devnet)", () => {
     );
 
     // 6. Close (deregisters the depositor script)
-    const closeTx = await buildWalletCloseTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletTokenName: WALLET_TOKEN_NAME,
-      walletUtxo: guardedUtxo,
-      utxos: await ctx.admin.wallet.getUtxos(),
-      changeAddress: ctx.admin.address,
-      collateralUtxo: await collateralOf(ctx.admin),
-      admin: { kind: "key", hash: ctx.admin.keyHash },
-      deregisterScripts: [GUARD_SCRIPT],
-    });
+    const closeTx = await buildWith(
+      provider,
+      ctx.admin,
+      walletCloseParts({
+        script: ctx.script,
+        walletTokenName: WALLET_TOKEN_NAME,
+        walletUtxo: guardedUtxo,
+        admin: { kind: "key", hash: ctx.admin.keyHash },
+        deregisterScripts: [GUARD_SCRIPT],
+      }),
+    );
     const closeHash = await signAndSubmit(ctx.admin, closeTx);
     await waitForTx(provider, closeHash);
     const outs = await provider.fetchUTxOs(closeHash);
@@ -339,36 +332,35 @@ describe.skipIf(!REACHABLE)("smart wallet e2e (Yaci devnet)", () => {
       spenders: [],
       depositors: [{ scriptHash: REJECT_WITHDRAW.hash, data: 0 }],
     };
-    const mintTx = await buildWalletMintTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletTokenName: WALLET_TOKEN_NAME,
-      seedUtxo: ctx.walletSeed,
-      datum,
-      outputIndex: 0,
-      utxos: await ctx.admin.wallet.getUtxos(),
-      changeAddress: ctx.admin.address,
-      collateralUtxo: await collateralOf(ctx.admin),
-      admin: { kind: "key", hash: ctx.admin.keyHash },
-      registerScripts: [REJECT_SCRIPT],
-    });
+    const mintTx = await buildWith(
+      provider,
+      ctx.admin,
+      walletMintParts({
+        script: ctx.script,
+        walletTokenName: WALLET_TOKEN_NAME,
+        seedUtxo: ctx.walletSeed,
+        datum,
+        admin: { kind: "key", hash: ctx.admin.keyHash },
+        registerScripts: [REJECT_SCRIPT],
+      }),
+    );
     const mintHash = await signAndSubmit(ctx.admin, mintTx);
     await waitForTx(provider, mintHash);
     const minted = await scriptOutputOf(provider, mintHash, ctx.scriptAddr);
 
     await expect(
-      buildWalletDepositTx({
-        txBuilder: newTxBuilder(provider),
-        script: ctx.script,
-        walletUtxo: minted,
-        datum,
-        deposit: [{ unit: "lovelace", quantity: ADA.toString() }],
-        outputIndex: 0,
-        utxos: await ctx.depositor.wallet.getUtxos(),
-        changeAddress: ctx.depositor.address,
-        collateralUtxo: await collateralOf(ctx.depositor),
-        depositorScripts: [REJECT_SCRIPT],
-      }),
+      (async () =>
+        buildWith(
+          provider,
+          ctx.depositor,
+          walletDepositParts({
+            script: ctx.script,
+            walletUtxo: minted,
+            datum,
+            deposit: [{ unit: "lovelace", quantity: ADA.toString() }],
+            depositorScripts: [REJECT_SCRIPT],
+          }),
+        ))(),
     ).rejects.toThrow();
   });
 });
@@ -397,35 +389,33 @@ describe.skipIf(!REACHABLE)("smart wallet spender scripts e2e", () => {
     };
 
     // 1. Mint (registers the script's stake credential).
-    const mintTx = await buildWalletMintTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletTokenName: WALLET_TOKEN_NAME,
-      seedUtxo: ctx.walletSeed,
-      datum,
-      outputIndex: 0,
-      utxos: await ctx.admin.wallet.getUtxos(),
-      changeAddress: ctx.admin.address,
-      collateralUtxo: await collateralOf(ctx.admin),
-      admin: { kind: "key", hash: ctx.admin.keyHash },
-      registerScripts: [limit],
-    });
+    const mintTx = await buildWith(
+      provider,
+      ctx.admin,
+      walletMintParts({
+        script: ctx.script,
+        walletTokenName: WALLET_TOKEN_NAME,
+        seedUtxo: ctx.walletSeed,
+        datum,
+        admin: { kind: "key", hash: ctx.admin.keyHash },
+        registerScripts: [limit],
+      }),
+    );
     const mintHash = await signAndSubmit(ctx.admin, mintTx);
     await waitForTx(provider, mintHash);
     const minted = await scriptOutputOf(provider, mintHash, ctx.scriptAddr);
 
     // 2. Deposit so there is enough to test a large payout.
-    const depositTx = await buildWalletDepositTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletUtxo: minted,
-      datum,
-      deposit: [{ unit: "lovelace", quantity: (10n * ADA).toString() }],
-      outputIndex: 0,
-      utxos: await ctx.admin.wallet.getUtxos(),
-      changeAddress: ctx.admin.address,
-      collateralUtxo: await collateralOf(ctx.admin),
-    });
+    const depositTx = await buildWith(
+      provider,
+      ctx.admin,
+      walletDepositParts({
+        script: ctx.script,
+        walletUtxo: minted,
+        datum,
+        deposit: [{ unit: "lovelace", quantity: (10n * ADA).toString() }],
+      }),
+    );
     const depositHash = await signAndSubmit(ctx.admin, depositTx);
     await waitForTx(provider, depositHash);
     const deposited = await scriptOutputOf(
@@ -437,22 +427,21 @@ describe.skipIf(!REACHABLE)("smart wallet spender scripts e2e", () => {
     // 3. Spend under the bound (outflow 3 ADA < 5 ADA).
     const underPayout = 3_000_000n;
     const underChange = minusLovelace(deposited.output.amount, underPayout);
-    const underTx = await buildWalletSpendTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletUtxo: deposited,
-      settingsUtxo: ctx.settingsUtxo,
-      datum,
-      payoutAddress: ctx.member.address,
-      payoutAmount: [{ unit: "lovelace", quantity: underPayout.toString() }],
-      changeAmount: underChange,
-      outputIndex: 0,
-      utxos: await ctx.member.wallet.getUtxos(),
-      changeAddress: ctx.member.address,
-      collateralUtxo: await collateralOf(ctx.member),
-      signers: [ctx.member.keyHash],
-      spenderScripts: [limit],
-    });
+    const underTx = await buildWith(
+      provider,
+      ctx.member,
+      walletSpendParts({
+        script: ctx.script,
+        walletUtxo: deposited,
+        settingsUtxo: ctx.settingsUtxo,
+        datum,
+        payoutAddress: ctx.member.address,
+        payoutAmount: [{ unit: "lovelace", quantity: underPayout.toString() }],
+        changeAmount: underChange,
+        signers: [ctx.member.keyHash],
+        spenderScripts: [limit],
+      }),
+    );
     const underHash = await signAndSubmit(ctx.member, underTx);
     await waitForTx(provider, underHash);
     const spentUnder = await scriptOutputOf(
@@ -466,36 +455,38 @@ describe.skipIf(!REACHABLE)("smart wallet spender scripts e2e", () => {
     const overPayout = 6_000_000n;
     const overChange = minusLovelace(spentUnder.output.amount, overPayout);
     await expect(
-      buildWalletSpendTx({
-        txBuilder: newTxBuilder(provider),
-        script: ctx.script,
-        walletUtxo: spentUnder,
-        settingsUtxo: ctx.settingsUtxo,
-        datum,
-        payoutAddress: ctx.member.address,
-        payoutAmount: [{ unit: "lovelace", quantity: overPayout.toString() }],
-        changeAmount: overChange,
-        outputIndex: 0,
-        utxos: await ctx.member.wallet.getUtxos(),
-        changeAddress: ctx.member.address,
-        collateralUtxo: await collateralOf(ctx.member),
-        signers: [ctx.member.keyHash],
-        spenderScripts: [limit],
-      }),
+      (async () =>
+        buildWith(
+          provider,
+          ctx.member,
+          walletSpendParts({
+            script: ctx.script,
+            walletUtxo: spentUnder,
+            settingsUtxo: ctx.settingsUtxo,
+            datum,
+            payoutAddress: ctx.member.address,
+            payoutAmount: [
+              { unit: "lovelace", quantity: overPayout.toString() },
+            ],
+            changeAmount: overChange,
+            signers: [ctx.member.keyHash],
+            spenderScripts: [limit],
+          }),
+        ))(),
     ).rejects.toThrow();
 
     // 5. Close (deregisters the script's stake credential).
-    const closeTx = await buildWalletCloseTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletTokenName: WALLET_TOKEN_NAME,
-      walletUtxo: spentUnder,
-      utxos: await ctx.admin.wallet.getUtxos(),
-      changeAddress: ctx.admin.address,
-      collateralUtxo: await collateralOf(ctx.admin),
-      admin: { kind: "key", hash: ctx.admin.keyHash },
-      deregisterScripts: [limit],
-    });
+    const closeTx = await buildWith(
+      provider,
+      ctx.admin,
+      walletCloseParts({
+        script: ctx.script,
+        walletTokenName: WALLET_TOKEN_NAME,
+        walletUtxo: spentUnder,
+        admin: { kind: "key", hash: ctx.admin.keyHash },
+        deregisterScripts: [limit],
+      }),
+    );
     const closeHash = await signAndSubmit(ctx.admin, closeTx);
     await waitForTx(provider, closeHash);
     const outs = await provider.fetchUTxOs(closeHash);
@@ -528,35 +519,33 @@ describe.skipIf(!REACHABLE)("smart wallet spender scripts e2e", () => {
 
     // 1. Mint with initial state `lastUpper = 0`.
     const initialDatum = datumWith({ lastUpper: 0 });
-    const mintTx = await buildWalletMintTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletTokenName: WALLET_TOKEN_NAME,
-      seedUtxo: ctx.walletSeed,
-      datum: initialDatum,
-      outputIndex: 0,
-      utxos: await ctx.admin.wallet.getUtxos(),
-      changeAddress: ctx.admin.address,
-      collateralUtxo: await collateralOf(ctx.admin),
-      admin: { kind: "key", hash: ctx.admin.keyHash },
-      registerScripts: [window],
-    });
+    const mintTx = await buildWith(
+      provider,
+      ctx.admin,
+      walletMintParts({
+        script: ctx.script,
+        walletTokenName: WALLET_TOKEN_NAME,
+        seedUtxo: ctx.walletSeed,
+        datum: initialDatum,
+        admin: { kind: "key", hash: ctx.admin.keyHash },
+        registerScripts: [window],
+      }),
+    );
     const mintHash = await signAndSubmit(ctx.admin, mintTx);
     await waitForTx(provider, mintHash);
     const minted = await scriptOutputOf(provider, mintHash, ctx.scriptAddr);
 
     // 2. Deposit so the wallet holds enough lovelace for a >= min-ADA payout.
-    const depositTx = await buildWalletDepositTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletUtxo: minted,
-      datum: initialDatum,
-      deposit: [{ unit: "lovelace", quantity: (5n * ADA).toString() }],
-      outputIndex: 0,
-      utxos: await ctx.admin.wallet.getUtxos(),
-      changeAddress: ctx.admin.address,
-      collateralUtxo: await collateralOf(ctx.admin),
-    });
+    const depositTx = await buildWith(
+      provider,
+      ctx.admin,
+      walletDepositParts({
+        script: ctx.script,
+        walletUtxo: minted,
+        datum: initialDatum,
+        deposit: [{ unit: "lovelace", quantity: (5n * ADA).toString() }],
+      }),
+    );
     const depositHash = await signAndSubmit(ctx.admin, depositTx);
     await waitForTx(provider, depositHash);
     const deposited = await scriptOutputOf(
@@ -570,24 +559,23 @@ describe.skipIf(!REACHABLE)("smart wallet spender scripts e2e", () => {
     const slot1 = unixTimeToEnclosingSlot(now1Ms, slotConfig);
     const slot1Upper = upperSlot(slot1);
     const nextDatum = datumWith({ lastUpper: startMs(slot1Upper) });
-    const firstTx = await buildWalletSpendTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletUtxo: deposited,
-      settingsUtxo: ctx.settingsUtxo,
-      datum: nextDatum,
-      payoutAddress: ctx.member.address,
-      payoutAmount: [{ unit: "lovelace", quantity: ADA.toString() }],
-      changeAmount: minusLovelace(deposited.output.amount, ADA),
-      outputIndex: 0,
-      utxos: await ctx.member.wallet.getUtxos(),
-      changeAddress: ctx.member.address,
-      collateralUtxo: await collateralOf(ctx.member),
-      signers: [ctx.member.keyHash],
-      spenderScripts: [window],
-      invalidBeforeSlot: slot1,
-      invalidHereafterSlot: slot1Upper,
-    });
+    const firstTx = await buildWith(
+      provider,
+      ctx.member,
+      walletSpendParts({
+        script: ctx.script,
+        walletUtxo: deposited,
+        settingsUtxo: ctx.settingsUtxo,
+        datum: nextDatum,
+        payoutAddress: ctx.member.address,
+        payoutAmount: [{ unit: "lovelace", quantity: ADA.toString() }],
+        changeAmount: minusLovelace(deposited.output.amount, ADA),
+        signers: [ctx.member.keyHash],
+        spenderScripts: [window],
+        validFrom: startMs(slot1),
+        validUntil: startMs(slot1Upper),
+      }),
+    );
     const firstHash = await signAndSubmit(ctx.member, firstTx);
     await waitForTx(provider, firstHash);
     const spentOnce = await scriptOutputOf(provider, firstHash, ctx.scriptAddr);
@@ -598,24 +586,24 @@ describe.skipIf(!REACHABLE)("smart wallet spender scripts e2e", () => {
     const slot2Upper = upperSlot(slot2);
     const againDatum = datumWith({ lastUpper: startMs(slot2Upper) });
     await expect(
-      buildWalletSpendTx({
-        txBuilder: newTxBuilder(provider),
-        script: ctx.script,
-        walletUtxo: spentOnce,
-        settingsUtxo: ctx.settingsUtxo,
-        datum: againDatum,
-        payoutAddress: ctx.member.address,
-        payoutAmount: [{ unit: "lovelace", quantity: ADA.toString() }],
-        changeAmount: minusLovelace(spentOnce.output.amount, ADA),
-        outputIndex: 0,
-        utxos: await ctx.member.wallet.getUtxos(),
-        changeAddress: ctx.member.address,
-        collateralUtxo: await collateralOf(ctx.member),
-        signers: [ctx.member.keyHash],
-        spenderScripts: [window],
-        invalidBeforeSlot: slot2,
-        invalidHereafterSlot: slot2Upper,
-      }),
+      (async () =>
+        buildWith(
+          provider,
+          ctx.member,
+          walletSpendParts({
+            script: ctx.script,
+            walletUtxo: spentOnce,
+            settingsUtxo: ctx.settingsUtxo,
+            datum: againDatum,
+            payoutAddress: ctx.member.address,
+            payoutAmount: [{ unit: "lovelace", quantity: ADA.toString() }],
+            changeAmount: minusLovelace(spentOnce.output.amount, ADA),
+            signers: [ctx.member.keyHash],
+            spenderScripts: [window],
+            validFrom: startMs(slot2),
+            validUntil: startMs(slot2Upper),
+          }),
+        ))(),
     ).rejects.toThrow();
   });
 
@@ -648,35 +636,33 @@ describe.skipIf(!REACHABLE)("smart wallet spender scripts e2e", () => {
 
     // 1. Mint with the initial state (no period, nothing spent).
     const initialDatum = datumWith({ period: 0, accSpend: 0 });
-    const mintTx = await buildWalletMintTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletTokenName: WALLET_TOKEN_NAME,
-      seedUtxo: ctx.walletSeed,
-      datum: initialDatum,
-      outputIndex: 0,
-      utxos: await ctx.admin.wallet.getUtxos(),
-      changeAddress: ctx.admin.address,
-      collateralUtxo: await collateralOf(ctx.admin),
-      admin: { kind: "key", hash: ctx.admin.keyHash },
-      registerScripts: [script],
-    });
+    const mintTx = await buildWith(
+      provider,
+      ctx.admin,
+      walletMintParts({
+        script: ctx.script,
+        walletTokenName: WALLET_TOKEN_NAME,
+        seedUtxo: ctx.walletSeed,
+        datum: initialDatum,
+        admin: { kind: "key", hash: ctx.admin.keyHash },
+        registerScripts: [script],
+      }),
+    );
     const mintHash = await signAndSubmit(ctx.admin, mintTx);
     await waitForTx(provider, mintHash);
     const minted = await scriptOutputOf(provider, mintHash, ctx.scriptAddr);
 
     // 2. Deposit so the wallet holds enough for a payout.
-    const depositTx = await buildWalletDepositTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletUtxo: minted,
-      datum: initialDatum,
-      deposit: [{ unit: "lovelace", quantity: (5n * ADA).toString() }],
-      outputIndex: 0,
-      utxos: await ctx.admin.wallet.getUtxos(),
-      changeAddress: ctx.admin.address,
-      collateralUtxo: await collateralOf(ctx.admin),
-    });
+    const depositTx = await buildWith(
+      provider,
+      ctx.admin,
+      walletDepositParts({
+        script: ctx.script,
+        walletUtxo: minted,
+        datum: initialDatum,
+        deposit: [{ unit: "lovelace", quantity: (5n * ADA).toString() }],
+      }),
+    );
     const depositHash = await signAndSubmit(ctx.admin, depositTx);
     await waitForTx(provider, depositHash);
     const deposited = await scriptOutputOf(
@@ -690,24 +676,23 @@ describe.skipIf(!REACHABLE)("smart wallet spender scripts e2e", () => {
     const slot1 = unixTimeToEnclosingSlot(now1Ms, slotConfig);
     const slot1Upper = slot1 + 100;
     const period1 = (Math.floor(startMs(slot1) / interval) + 1) * interval;
-    const firstTx = await buildWalletSpendTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      walletUtxo: deposited,
-      settingsUtxo: ctx.settingsUtxo,
-      datum: datumWith({ period: period1, accSpend: Number(ADA) }),
-      payoutAddress: ctx.member.address,
-      payoutAmount: [{ unit: "lovelace", quantity: ADA.toString() }],
-      changeAmount: minusLovelace(deposited.output.amount, ADA),
-      outputIndex: 0,
-      utxos: await ctx.member.wallet.getUtxos(),
-      changeAddress: ctx.member.address,
-      collateralUtxo: await collateralOf(ctx.member),
-      signers: [ctx.member.keyHash],
-      spenderScripts: [script],
-      invalidBeforeSlot: slot1,
-      invalidHereafterSlot: slot1Upper,
-    });
+    const firstTx = await buildWith(
+      provider,
+      ctx.member,
+      walletSpendParts({
+        script: ctx.script,
+        walletUtxo: deposited,
+        settingsUtxo: ctx.settingsUtxo,
+        datum: datumWith({ period: period1, accSpend: Number(ADA) }),
+        payoutAddress: ctx.member.address,
+        payoutAmount: [{ unit: "lovelace", quantity: ADA.toString() }],
+        changeAmount: minusLovelace(deposited.output.amount, ADA),
+        signers: [ctx.member.keyHash],
+        spenderScripts: [script],
+        validFrom: startMs(slot1),
+        validUntil: startMs(slot1Upper),
+      }),
+    );
     const firstHash = await signAndSubmit(ctx.member, firstTx);
     await waitForTx(provider, firstHash);
     const spentOnce = await scriptOutputOf(provider, firstHash, ctx.scriptAddr);
@@ -717,24 +702,24 @@ describe.skipIf(!REACHABLE)("smart wallet spender scripts e2e", () => {
     const slot2 = unixTimeToEnclosingSlot(now2Ms, slotConfig);
     const slot2Upper = slot2 + 100;
     await expect(
-      buildWalletSpendTx({
-        txBuilder: newTxBuilder(provider),
-        script: ctx.script,
-        walletUtxo: spentOnce,
-        settingsUtxo: ctx.settingsUtxo,
-        datum: datumWith({ period: period1, accSpend: Number(ADA) }),
-        payoutAddress: ctx.member.address,
-        payoutAmount: [{ unit: "lovelace", quantity: ADA.toString() }],
-        changeAmount: minusLovelace(spentOnce.output.amount, ADA),
-        outputIndex: 0,
-        utxos: await ctx.member.wallet.getUtxos(),
-        changeAddress: ctx.member.address,
-        collateralUtxo: await collateralOf(ctx.member),
-        signers: [ctx.member.keyHash],
-        spenderScripts: [script],
-        invalidBeforeSlot: slot2,
-        invalidHereafterSlot: slot2Upper,
-      }),
+      (async () =>
+        buildWith(
+          provider,
+          ctx.member,
+          walletSpendParts({
+            script: ctx.script,
+            walletUtxo: spentOnce,
+            settingsUtxo: ctx.settingsUtxo,
+            datum: datumWith({ period: period1, accSpend: Number(ADA) }),
+            payoutAddress: ctx.member.address,
+            payoutAmount: [{ unit: "lovelace", quantity: ADA.toString() }],
+            changeAmount: minusLovelace(spentOnce.output.amount, ADA),
+            signers: [ctx.member.keyHash],
+            spenderScripts: [script],
+            validFrom: startMs(slot2),
+            validUntil: startMs(slot2Upper),
+          }),
+        ))(),
     ).rejects.toThrow();
   });
 });
@@ -773,19 +758,18 @@ describe.skipIf(!REACHABLE)(
       datum: WalletDatum,
       registerScripts: PlutusScript[],
     ): Promise<UTxO> {
-      const mintTx = await buildWalletMintTx({
-        txBuilder: newTxBuilder(provider),
-        script: ctx.script,
-        walletTokenName: WALLET_TOKEN_NAME,
-        seedUtxo: ctx.walletSeed,
-        datum,
-        outputIndex: 0,
-        utxos: await ctx.admin.wallet.getUtxos(),
-        changeAddress: ctx.admin.address,
-        collateralUtxo: await collateralOf(ctx.admin),
-        admin: { kind: "key", hash: ctx.admin.keyHash },
-        registerScripts,
-      });
+      const mintTx = await buildWith(
+        provider,
+        ctx.admin,
+        walletMintParts({
+          script: ctx.script,
+          walletTokenName: WALLET_TOKEN_NAME,
+          seedUtxo: ctx.walletSeed,
+          datum,
+          admin: { kind: "key", hash: ctx.admin.keyHash },
+          registerScripts,
+        }),
+      );
       const hash = await signAndSubmit(ctx.admin, mintTx);
       await waitForTx(provider, hash);
       return await scriptOutputOf(provider, hash, ctx.scriptAddr);
@@ -798,18 +782,17 @@ describe.skipIf(!REACHABLE)(
       deposit: Asset[],
       depositorScripts?: PlutusScript[],
     ): Promise<string> {
-      return buildWalletDepositTx({
-        txBuilder: newTxBuilder(provider),
-        script: ctx.script,
-        walletUtxo,
-        datum,
-        deposit,
-        outputIndex: 0,
-        utxos: await ctx.depositor.wallet.getUtxos(),
-        changeAddress: ctx.depositor.address,
-        collateralUtxo: await collateralOf(ctx.depositor),
-        depositorScripts,
-      });
+      return buildWith(
+        provider,
+        ctx.depositor,
+        walletDepositParts({
+          script: ctx.script,
+          walletUtxo,
+          datum,
+          deposit,
+          depositorScripts,
+        }),
+      );
     }
 
     async function okDeposit(
@@ -840,22 +823,21 @@ describe.skipIf(!REACHABLE)(
       changeAmount: Asset[],
       spenderScripts: PlutusScript[],
     ): Promise<string> {
-      return buildWalletSpendTx({
-        txBuilder: newTxBuilder(provider),
-        script: ctx.script,
-        walletUtxo,
-        settingsUtxo: ctx.settingsUtxo,
-        datum,
-        payoutAddress,
-        payoutAmount,
-        changeAmount,
-        outputIndex: 0,
-        utxos: await ctx.member.wallet.getUtxos(),
-        changeAddress: ctx.member.address,
-        collateralUtxo: await collateralOf(ctx.member),
-        signers: [ctx.member.keyHash],
-        spenderScripts,
-      });
+      return buildWith(
+        provider,
+        ctx.member,
+        walletSpendParts({
+          script: ctx.script,
+          walletUtxo,
+          settingsUtxo: ctx.settingsUtxo,
+          datum,
+          payoutAddress,
+          payoutAmount,
+          changeAmount,
+          signers: [ctx.member.keyHash],
+          spenderScripts,
+        }),
+      );
     }
 
     async function okSpend(

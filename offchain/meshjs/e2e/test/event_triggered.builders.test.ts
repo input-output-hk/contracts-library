@@ -1,7 +1,7 @@
 /**
- * Offline checks on the tokenized-bond MeshJS builders. No devnet: every
- * transaction is built against a mock fetcher over the vendored core scripts,
- * then inspected.
+ * Offline checks on the tokenized-bond MeshJS parts. No devnet: every
+ * transaction is built with a Mesh `TxBuilder` against a mock provider over
+ * the vendored core scripts, then its CBOR is inspected.
  *
  *   - Index-bearing redeemers (PLB `wdrl_idx` / `params_idx`, the node index)
  *     must point into the transaction's complete, ledger-ordered withdrawal
@@ -14,43 +14,50 @@
 
 import {
   applyBond,
+  authorizeParts,
   type Bond,
   type BondConfig,
-  buildAuthorizeTx,
-  buildBondDepositTx,
-  buildClaimIssuerTx,
-  buildClaimOwnerTx,
-  buildCreateVaultTx,
-  buildGraduateIssuerTx,
-  buildGraduateOwnerTx,
-  buildRedeemTx,
-  buildRegisterTx,
-  buildTransferTx,
-  buildVaultTopUpTx,
+  bondDepositParts,
   type CertificateDatum,
   type CoreConfig,
   type CoreDeployment,
+  claimIssuerParts,
+  claimOwnerParts,
   compareWithdrawalKeys,
   couponName,
+  createVaultParts,
+  graduateIssuerParts,
+  graduateOwnerParts,
   nodeAddress,
   type Payout,
   plbAddress,
   type RegistryNode,
+  redeemParts,
+  registerParts,
   type ScriptAuthorizer,
   sortReferenceInputs,
   stepName,
+  transferParts,
   vaultAddress,
+  vaultTopUpParts,
   type WithdrawalKey,
 } from "@contracts-library/meshjs";
 import {
+  type Asset,
   applyCborEncoding,
+  customNetwork,
+  DEFAULT_PROTOCOL_PARAMETERS,
   DEFAULT_V1_COST_MODEL_LIST,
   DEFAULT_V2_COST_MODEL_LIST,
   DEFAULT_V3_COST_MODEL_LIST,
-  MeshTxBuilder,
+  deserializeDatum,
+  type IEvaluator,
+  type PartEntry,
   pubKeyAddress,
+  type RedeemerTagType,
   resolveScriptHash,
   serializeAddressObj,
+  TxBuilder,
   type UTxO,
 } from "@meshsdk/core";
 import { Cardano, deserializeTx } from "@meshsdk/core-cst";
@@ -157,53 +164,77 @@ function refAuthorizer(
   return { authorizer: { reference: ref, scriptHash: script.hash }, ref };
 }
 
-/** A tx builder whose fetcher resolves only the given UTxOs. */
-function builder(known: UTxO[]): MeshTxBuilder {
-  const fetcher = {
+/** Slot `n` starts at `n` seconds: validity bounds read as plain numbers. */
+const NETWORK_CONFIG = customNetwork({
+  networkId: NETWORK,
+  systemStart: 0,
+  slotLengthMs: 1_000,
+  epochLength: 432_000,
+});
+
+const REDEEMER_TAGS: RedeemerTagType[] = [
+  "SPEND",
+  "MINT",
+  "CERT",
+  "REWARD",
+  "VOTE",
+  "PROPOSE",
+];
+
+/**
+ * The fixtures' scripts are stand-ins, so they are not run: every redeemer
+ * gets a small fixed budget. These tests check positions, not budgets.
+ */
+const fixedBudget: IEvaluator = {
+  evaluateTx: async (txHex: string) =>
+    (deserializeTx(txHex).witnessSet().redeemers()?.values() ?? []).map(
+      (r) => ({
+        tag: REDEEMER_TAGS[r.tag()] as RedeemerTagType,
+        index: Number(r.index()),
+        budget: { mem: 100_000, steps: 100_000_000 },
+      }),
+    ),
+};
+
+/** Build `parts` offline, paid by the fixture wallet; `known` are lookups. */
+async function build(parts: PartEntry[], known: UTxO[]): Promise<string> {
+  const provider = {
     fetchUTxOs: async (hash: string, index?: number) =>
       known.filter(
         (u) =>
           u.input.txHash === hash &&
           (index === undefined || u.input.outputIndex === index),
       ),
-    fetchCostModels: async () => [
+  };
+  const builder = new TxBuilder({
+    network: NETWORK_CONFIG,
+    provider: provider as never,
+    params: DEFAULT_PROTOCOL_PARAMETERS,
+    costModels: [
       DEFAULT_V1_COST_MODEL_LIST,
       DEFAULT_V2_COST_MODEL_LIST,
       DEFAULT_V3_COST_MODEL_LIST,
     ],
-  };
-  // The fixtures' scripts are stand-ins, so they are not evaluated: every
-  // redeemer keeps Mesh's default budget, which on a claim adds up past the
-  // per-transaction limit. These tests check indices, not budgets, so the
-  // limit is lifted.
-  const tb = new MeshTxBuilder({
-    fetcher: fetcher as never,
-    evaluator: null,
-    params: { maxTxExMem: "100000000", maxTxExSteps: "100000000000" },
+    evaluator: fixedBudget,
   });
-  tb.setNetwork([
-    DEFAULT_V1_COST_MODEL_LIST,
-    DEFAULT_V2_COST_MODEL_LIST,
-    DEFAULT_V3_COST_MODEL_LIST,
-  ]);
-  return tb;
+  const { tx } = await builder.build(parts, {
+    payer: { changeAddress: PAYER, utxos: [funding, collateral] },
+  });
+  return tx;
 }
 
+/** The deployment plus every UTxO a build may look up. */
 function base(known: UTxO[]) {
-  const all = [
-    funding,
-    collateral,
-    deployment.refs.protocolParams,
-    deployment.refs.cborHex,
-    node,
-    ...known,
-  ];
   return {
-    txBuilder: builder(all),
     deployment,
-    funding: [funding],
-    collateral,
-    changeAddress: PAYER,
+    known: [
+      funding,
+      collateral,
+      deployment.refs.protocolParams,
+      deployment.refs.cborHex,
+      node,
+      ...known,
+    ],
   };
 }
 
@@ -214,18 +245,18 @@ interface Built {
   withdrawals: WithdrawalKey[];
   /** Ledger-ordered reference inputs actually in the transaction. */
   references: string[];
-  /** `[params_idx, wdrl_idx]` of the PLB spend of `cert`. */
+  /** `[params_idx, wdrl_idx]` of the PLB spend of `cert` (or -1s without one). */
   plbRedeemer: [number, number];
-  outputs: { address: string; amount: { unit: string; quantity: string }[] }[];
+  outputs: { address: string; amount: Asset[] }[];
 }
 
-function fieldsOf(data: unknown): number[] {
-  const d = data as { fields: (number | bigint)[] };
-  return d.fields.map((f) => Number(f));
-}
+const outRef = (txHash: string, index: number | bigint) =>
+  `${txHash}#${Number(index)}`;
 
-function inspect(tb: MeshTxBuilder, hex: string, cert: UTxO): Built {
-  const body = deserializeTx(hex).body();
+/** Read back what the built transaction holds. */
+function inspect(hex: string, cert?: UTxO): Built {
+  const transaction = deserializeTx(hex);
+  const body = transaction.body();
 
   const withdrawals = [...(body.withdrawals()?.keys() ?? [])]
     .map((acct) => {
@@ -247,23 +278,44 @@ function inspect(tb: MeshTxBuilder, hex: string, cert: UTxO): Built {
       },
       output: { address: "", amount: [] },
     })),
-  ).map((u) => `${u.input.txHash}#${u.input.outputIndex}`);
+  ).map((u) => outRef(u.input.txHash, u.input.outputIndex));
 
-  const spend = tb.meshTxBuilderBody.inputs.find(
-    (i) =>
-      i.txIn.txHash === cert.input.txHash &&
-      i.txIn.txIndex === cert.input.outputIndex,
-  ) as unknown as {
-    scriptTxIn: { redeemer: { data: { content: unknown } } };
-  };
-  const [paramsIdx, wdrlIdx] = fieldsOf(spend.scriptTxIn.redeemer.data.content);
+  let plbRedeemer: [number, number] = [-1, -1];
+  if (cert) {
+    const inputs = sortReferenceInputs(
+      body
+        .inputs()
+        .values()
+        .map((i) => ({
+          input: {
+            txHash: i.transactionId().toString(),
+            outputIndex: Number(i.index()),
+          },
+          output: { address: "", amount: [] },
+        })),
+    ).map((u) => outRef(u.input.txHash, u.input.outputIndex));
+    const index = inputs.indexOf(
+      outRef(cert.input.txHash, cert.input.outputIndex),
+    );
+    const redeemer = (
+      transaction.witnessSet().redeemers()?.values() ?? []
+    ).find((r) => r.tag() === 0 && Number(r.index()) === index);
+    if (!redeemer) throw new Error("expected the PLB spend redeemer");
+    const json = deserializeDatum(redeemer.data().toCbor());
+    plbRedeemer = [Number(json.fields[0].int), Number(json.fields[1].int)];
+  }
 
-  return {
-    withdrawals,
-    references,
-    plbRedeemer: [paramsIdx, wdrlIdx],
-    outputs: tb.meshTxBuilderBody.outputs,
-  };
+  const outputs = body.outputs().map((o) => {
+    const amount: Asset[] = [
+      { unit: "lovelace", quantity: o.amount().coin().toString() },
+    ];
+    for (const [unit, quantity] of o.amount().multiasset() ?? []) {
+      amount.push({ unit: unit.toString(), quantity: quantity.toString() });
+    }
+    return { address: o.address().toBech32(), amount };
+  });
+
+  return { withdrawals, references, plbRedeemer, outputs };
 }
 
 function plgIndex(b: Built): number {
@@ -333,10 +385,10 @@ describe("builder indices include script-authorizer dependencies", () => {
         holderStakeHash: side.hash,
         holderIsScript: true,
         authorizer,
-        validFromSlot: 0,
+        validFrom: 0,
       };
-      const hex = await buildClaimOwnerTx(p);
-      const b = inspect(p.txBuilder, hex, cert);
+      const hex = await build(claimOwnerParts(p), p.known);
+      const b = inspect(hex, cert);
 
       expect(b.withdrawals.some((w) => w.hash === side.hash)).toBe(true);
       expect.soft(b.plbRedeemer[1]).toBe(plgIndex(b));
@@ -364,8 +416,8 @@ describe("builder indices include script-authorizer dependencies", () => {
         holderIsScript: true,
         authorizer,
       };
-      const hex = await buildTransferTx(p);
-      const b = inspect(p.txBuilder, hex, cert);
+      const hex = await build(transferParts(p), p.known);
+      const b = inspect(hex, cert);
 
       expect.soft(b.plbRedeemer[1]).toBe(plgIndex(b));
       expect
@@ -399,10 +451,10 @@ describe("builder indices include script-authorizer dependencies", () => {
         datum,
         payoutAddress: PAYER,
         authorizer,
-        validFromSlot: 0,
+        validFrom: 0,
       };
-      const hex = await buildClaimIssuerTx(p);
-      const b = inspect(p.txBuilder, hex, cert);
+      const hex = await build(claimIssuerParts(p), p.known);
+      const b = inspect(hex, cert);
 
       expect.soft(b.plbRedeemer[1]).toBe(plgIndex(b));
       expect
@@ -447,10 +499,10 @@ describe("issuer-triggered continuations preserve the certificate value", () => 
       step: 1,
       datum,
       payoutAddress: PAYER,
-      validFromSlot: 0,
+      validFrom: 0,
     };
-    const hex = await buildClaimIssuerTx(p);
-    const c = continuation(inspect(p.txBuilder, hex, cert), cert);
+    const hex = await build(claimIssuerParts(p), p.known);
+    const c = continuation(inspect(hex, cert), cert);
     expect(c.lovelace).toBeGreaterThanOrEqual(5_000_000n);
     expect(c.stray).toBe(3n);
   });
@@ -465,10 +517,10 @@ describe("issuer-triggered continuations preserve the certificate value", () => 
       step: config.amounts.length,
       datum,
       payoutAddress: PAYER,
-      validFromSlot: 0,
+      validFrom: 0,
     };
-    const hex = await buildGraduateIssuerTx(p);
-    const c = continuation(inspect(p.txBuilder, hex, cert), cert);
+    const hex = await build(graduateIssuerParts(p), p.known);
+    const c = continuation(inspect(hex, cert), cert);
     expect(c.lovelace).toBeGreaterThanOrEqual(5_000_000n);
     expect(c.stray).toBe(3n);
   });
@@ -495,19 +547,19 @@ describe("issuer-triggered payouts must be plain enterprise addresses", () => {
     certificate: cert,
     datum,
     payoutAddress: staked,
-    validFromSlot: 0,
+    validFrom: 0,
   };
 
   it("issuer claim rejects a staked payout address", async () => {
-    await expect(buildClaimIssuerTx({ ...params, step: 1 })).rejects.toThrow(
+    expect(() => claimIssuerParts({ ...params, step: 1 })).toThrow(
       /enterprise address/,
     );
   });
 
   it("issuer graduation rejects a staked payout address", async () => {
-    await expect(
-      buildGraduateIssuerTx({ ...params, step: config.amounts.length }),
-    ).rejects.toThrow(/enterprise address/);
+    expect(() =>
+      graduateIssuerParts({ ...params, step: config.amounts.length }),
+    ).toThrow(/enterprise address/);
   });
 });
 
@@ -525,8 +577,8 @@ describe("vault top-up", () => {
       vault,
       amount: 3_000_000n,
     };
-    const hex = await buildVaultTopUpTx(p);
-    const out = p.txBuilder.meshTxBuilderBody.outputs[0];
+    const hex = await build(vaultTopUpParts(p), p.known);
+    const out = inspect(hex).outputs[0];
     if (!out) throw new Error("expected the top-up output");
 
     expect(out.address).toBe(vaultAddress(bond));
@@ -548,7 +600,7 @@ describe("vault top-up", () => {
       vault,
       amount: 0n,
     };
-    await expect(buildVaultTopUpTx(p)).rejects.toThrow();
+    expect(() => vaultTopUpParts(p)).toThrow();
   });
 });
 
@@ -595,25 +647,6 @@ function certUtxo(step: number, extra = [lovelace(2_000_000)]): UTxO {
   ]);
 }
 
-/** The PLB spend of `cert` exists (0 or 1 per builder); `inspect` needs it. */
-function inspectMintOnly(p: { txBuilder: MeshTxBuilder }, hex: string): Built {
-  const body = deserializeTx(hex).body();
-  return {
-    withdrawals: [...(body.withdrawals()?.keys() ?? [])].map((acct) => {
-      const reward = Cardano.Address.fromBech32(acct).asReward();
-      if (!reward) throw new Error(`not a reward address: ${acct}`);
-      const cred = reward.getPaymentCredential();
-      return {
-        hash: cred.hash.toString(),
-        isScript: cred.type === Cardano.CredentialType.ScriptHash,
-      };
-    }),
-    references: [],
-    plbRedeemer: [-1, -1],
-    outputs: p.txBuilder.meshTxBuilderBody.outputs,
-  };
-}
-
 function couponUtxo(step: number, quantity: number): UTxO {
   const amount = config.amounts[step - 1];
   if (amount === undefined) {
@@ -639,8 +672,8 @@ function outputAt(b: Built, index: number) {
 describe("create vault mints the NFT into a funded vault UTxO", () => {
   it("mints the vault NFT and puts it at the vault address", async () => {
     const p = { ...base([]), bond, vaultAda: 5_000_000n };
-    const hex = await buildCreateVaultTx(p);
-    const { out, qty } = outputAt(inspectMintOnly(p, hex), 0);
+    const hex = await build(createVaultParts(p), p.known);
+    const { out, qty } = outputAt(inspect(hex), 0);
 
     expect(out.address).toBe(vaultAddress(bond));
     expect(qty("lovelace")).toBe(5_000_000n);
@@ -673,8 +706,8 @@ describe("register inserts the bond node", () => {
       covering,
       coveringNode,
     };
-    const hex = await buildRegisterTx(p);
-    const b = inspectMintOnly(p, hex);
+    const hex = await build(registerParts(p), p.known);
+    const b = inspect(hex);
     const nodeAddr = nodeAddress(deployment);
 
     // Continuation of the covering node first, then the new bond node.
@@ -706,11 +739,10 @@ describe("bond deposit mints certificate step 0 into the vault", () => {
       node,
       depositorStakeHash: HOLDER_KEY,
       depositorIsScript: false,
-      start: 1_000,
-      validHereafterSlot: 10,
+      start: 10_000,
     };
-    const hex = await buildBondDepositTx(p);
-    const b = inspectMintOnly(p, hex);
+    const hex = await build(bondDepositParts(p), p.known);
+    const b = inspect(hex);
 
     const vaultOut = b.outputs.find((o) => o.address === vaultAddress(bond));
     if (!vaultOut) throw new Error("expected the vault output");
@@ -744,10 +776,10 @@ describe("authorize delegates to transfer with the commit written", () => {
       holderStakeHash: HOLDER_KEY,
       holderIsScript: false,
     };
-    const hex = await buildAuthorizeTx(p);
+    const hex = await build(authorizeParts(p), p.known);
     expect(deserializeTx(hex).body()).toBeDefined();
     // Same recipient as the spent certificate (self-transfer).
-    const out = p.txBuilder.meshTxBuilderBody.outputs[0];
+    const out = inspect(hex).outputs[0];
     if (!out) throw new Error("expected the certificate transfer output");
     expect(out.address).toBe(cert.output.address);
   });
@@ -769,22 +801,28 @@ describe("authorize guards script commits against datum-less payouts", () => {
   };
 
   it("rejects a script commit without the explicit confirmation", async () => {
-    await expect(
-      buildAuthorizeTx({ ...params(), commit: scriptCommit }),
-    ).rejects.toThrow(/scriptCommitSpendsWithoutDatum/);
+    expect(() => authorizeParts({ ...params(), commit: scriptCommit })).toThrow(
+      /scriptCommitSpendsWithoutDatum/,
+    );
   });
 
   it("accepts a script commit once confirmed", async () => {
-    const hex = await buildAuthorizeTx({
-      ...params(),
-      commit: scriptCommit,
-      scriptCommitSpendsWithoutDatum: true,
-    });
+    const hex = await build(
+      authorizeParts({
+        ...params(),
+        commit: scriptCommit,
+        scriptCommitSpendsWithoutDatum: true,
+      }),
+      params().known,
+    );
     expect(deserializeTx(hex).body()).toBeDefined();
   });
 
   it("needs no confirmation to revoke", async () => {
-    const hex = await buildAuthorizeTx({ ...params(), commit: null });
+    const hex = await build(
+      authorizeParts({ ...params(), commit: null }),
+      params().known,
+    );
     expect(deserializeTx(hex).body()).toBeDefined();
   });
 });
@@ -806,8 +844,8 @@ describe("redeem burns coupons and pays the payouts", () => {
       coupons: [couponUtxo(1, 1)],
       payouts: [payout],
     };
-    const hex = await buildRedeemTx(p);
-    const b = inspectMintOnly(p, hex);
+    const hex = await build(redeemParts(p), p.known);
+    const b = inspect(hex);
 
     const payer = b.outputs.find((o) => o.address === PAYER);
     if (!payer)
@@ -840,10 +878,10 @@ describe("owner graduation burns the final name and mints the principal coupon",
       couponAddress: PAYER,
       holderStakeHash: HOLDER_KEY,
       holderIsScript: false,
-      validFromSlot: 0,
+      validFrom: 0,
     };
-    const hex = await buildGraduateOwnerTx(p);
-    const b = inspect(p.txBuilder, hex, cert);
+    const hex = await build(graduateOwnerParts(p), p.known);
+    const b = inspect(hex, cert);
 
     const couponOut = b.outputs.find((o) => o.address === PAYER);
     if (!couponOut) throw new Error("expected the coupon output at the payer");

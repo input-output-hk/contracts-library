@@ -19,25 +19,25 @@
 
 import {
   applyBond,
+  authorizeParts,
   type Bond,
   type BondConfig,
-  buildAuthorizeTx,
-  buildBondDepositTx,
-  buildClaimIssuerTx,
-  buildClaimOwnerTx,
-  buildCreateVaultTx,
-  buildGraduateIssuerTx,
-  buildGraduateOwnerTx,
-  buildRedeemTx,
-  buildRegisterTx,
-  buildTransferTx,
+  bondDepositParts,
   type CertificateDatum,
+  claimIssuerParts,
+  claimOwnerParts,
   couponName,
   couponPolicyScript,
+  createVaultParts,
+  graduateIssuerParts,
+  graduateOwnerParts,
   plbAddress,
   type RegistryNode,
+  redeemParts,
+  registerParts,
   scriptHashOf,
   stepName,
+  transferParts,
   vaultAddress,
 } from "@contracts-library/meshjs";
 import type { SlotConfig, UTxO } from "@meshsdk/core";
@@ -46,13 +46,12 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { type Deployment, deployCore } from "../src/cip113/deploy";
 import {
   type Account,
+  buildWith,
   chainNowMs,
-  collateralOf,
   devnetSlotConfig,
   fundedAccount,
   lovelaceOf,
   makeProvider,
-  newTxBuilder,
   REACHABLE,
   registerStakeCredential,
   scriptOutputOf,
@@ -135,20 +134,6 @@ describe.skipIf(!REACHABLE)(
       registeredStakes.add(scriptHash);
     }
 
-    async function fundingOf(payer: Account) {
-      const collateral = await collateralOf(payer);
-      return {
-        collateral,
-        funding: (await payer.wallet.getUtxos()).filter(
-          (u) =>
-            !(
-              u.input.txHash === collateral.input.txHash &&
-              u.input.outputIndex === collateral.input.outputIndex
-            ),
-        ),
-      };
-    }
-
     async function outputHolding(txHash: string, unit: string): Promise<UTxO> {
       const outs = await provider.fetchUTxOs(txHash);
       const found = outs.find((u) =>
@@ -224,17 +209,16 @@ describe.skipIf(!REACHABLE)(
         globalStateCs: "",
       };
 
-      const f = await fundingOf(issuer);
-      const registerTx = await buildRegisterTx({
-        txBuilder: newTxBuilder(provider),
-        deployment,
-        bond,
-        covering: covering.utxo,
-        coveringNode: covering.datum,
-        funding: f.funding,
-        collateral: f.collateral,
-        changeAddress: issuer.address,
-      });
+      const registerTx = await buildWith(
+        provider,
+        issuer,
+        registerParts({
+          deployment,
+          bond,
+          covering: covering.utxo,
+          coveringNode: covering.datum,
+        }),
+      );
       const registerHash = await signAndSubmit(issuer, registerTx);
       await waitForTx(provider, registerHash);
 
@@ -264,16 +248,15 @@ describe.skipIf(!REACHABLE)(
         ...bond,
         config: { ...bond.config, vaultNftName: nftName },
       };
-      const f = await fundingOf(owner);
-      const tx = await buildCreateVaultTx({
-        txBuilder: newTxBuilder(provider),
-        deployment,
-        bond: view,
-        vaultAda: ada,
-        funding: f.funding,
-        collateral: f.collateral,
-        changeAddress: owner.address,
-      });
+      const tx = await buildWith(
+        provider,
+        owner,
+        createVaultParts({
+          deployment,
+          bond: view,
+          vaultAda: ada,
+        }),
+      );
       const hash = await signAndSubmit(owner, tx);
       await waitForTx(provider, hash);
       return scriptOutputOf(provider, hash, vaultAddress(bond));
@@ -311,20 +294,18 @@ describe.skipIf(!REACHABLE)(
     ): Promise<{ cert: UTxO; vault: UTxO; start: number }> {
       const upperSlot = firstSlotAt((await chainNowMs()) + 30_000);
       const start = slotStartMs(upperSlot);
-      const f = await fundingOf(depositor);
-      const tx = await buildBondDepositTx({
-        txBuilder: newTxBuilder(provider),
-        deployment,
-        bond,
-        node,
-        vault,
-        depositorStakeHash: depositor.keyHash,
-        start,
-        validHereafterSlot: upperSlot,
-        funding: f.funding,
-        collateral: f.collateral,
-        changeAddress: depositor.address,
-      });
+      const tx = await buildWith(
+        provider,
+        depositor,
+        bondDepositParts({
+          deployment,
+          bond,
+          node,
+          vault,
+          depositorStakeHash: depositor.keyHash,
+          start,
+        }),
+      );
       const hash = await signAndSubmit(depositor, tx);
       await waitForTx(provider, hash);
       const cert = await outputHolding(hash, bond.cipPolicy + stepName(0));
@@ -344,18 +325,17 @@ describe.skipIf(!REACHABLE)(
       coupons: UTxO[],
       payouts: { address: string; amount: bigint }[],
     ): Promise<UTxO> {
-      const f = await fundingOf(payer);
-      const tx = await buildRedeemTx({
-        txBuilder: newTxBuilder(provider),
-        deployment,
-        bond,
-        vault,
-        coupons,
-        payouts,
-        funding: f.funding,
-        collateral: f.collateral,
-        changeAddress: payer.address,
-      });
+      const tx = await buildWith(
+        provider,
+        payer,
+        redeemParts({
+          deployment,
+          bond,
+          vault,
+          coupons,
+          payouts,
+        }),
+      );
       const hash = await signAndSubmit(payer, tx);
       await waitForTx(provider, hash);
       return scriptOutputOf(provider, hash, vaultAddress(bond));
@@ -381,20 +361,19 @@ describe.skipIf(!REACHABLE)(
         commit: null,
         cntPolicy: bond.cntPolicy,
       };
-      const fTransfer = await fundingOf(issuer);
-      const transferTx = await buildTransferTx({
-        txBuilder: newTxBuilder(provider),
-        deployment,
-        bond,
-        node,
-        certificate: d.cert,
-        recipientAddress: holderPlb,
-        outputDatum: noCommit,
-        holderStakeHash: issuer.keyHash,
-        funding: fTransfer.funding,
-        collateral: fTransfer.collateral,
-        changeAddress: issuer.address,
-      });
+      const transferTx = await buildWith(
+        provider,
+        issuer,
+        transferParts({
+          deployment,
+          bond,
+          node,
+          certificate: d.cert,
+          recipientAddress: holderPlb,
+          outputDatum: noCommit,
+          holderStakeHash: issuer.keyHash,
+        }),
+      );
       const transferHash = await signAndSubmit(issuer, transferTx);
       await waitForTx(provider, transferHash);
       const heldCert = await outputHolding(
@@ -409,20 +388,19 @@ describe.skipIf(!REACHABLE)(
       ).toBe(false);
 
       // ---- authorize (§4.4): commit, then revoke ---------------------------
-      const fCommit = await fundingOf(holder);
-      const commitTx = await buildAuthorizeTx({
-        txBuilder: newTxBuilder(provider),
-        deployment,
-        bond,
-        node,
-        certificate: heldCert,
-        datum: noCommit,
-        commit: { kind: "key", hash: holder.keyHash },
-        holderStakeHash: holder.keyHash,
-        funding: fCommit.funding,
-        collateral: fCommit.collateral,
-        changeAddress: holder.address,
-      });
+      const commitTx = await buildWith(
+        provider,
+        holder,
+        authorizeParts({
+          deployment,
+          bond,
+          node,
+          certificate: heldCert,
+          datum: noCommit,
+          commit: { kind: "key", hash: holder.keyHash },
+          holderStakeHash: holder.keyHash,
+        }),
+      );
       const commitHash = await signAndSubmit(holder, commitTx);
       await waitForTx(provider, commitHash);
       const committedCert = await outputHolding(
@@ -430,24 +408,23 @@ describe.skipIf(!REACHABLE)(
         bond.cipPolicy + stepName(0),
       );
 
-      const fRevoke = await fundingOf(holder);
-      const revokeTx = await buildAuthorizeTx({
-        txBuilder: newTxBuilder(provider),
-        deployment,
-        bond,
-        node,
-        certificate: committedCert,
-        datum: {
-          start: d.start,
-          commit: { kind: "key", hash: holder.keyHash },
-          cntPolicy: bond.cntPolicy,
-        },
-        commit: null,
-        holderStakeHash: holder.keyHash,
-        funding: fRevoke.funding,
-        collateral: fRevoke.collateral,
-        changeAddress: holder.address,
-      });
+      const revokeTx = await buildWith(
+        provider,
+        holder,
+        authorizeParts({
+          deployment,
+          bond,
+          node,
+          certificate: committedCert,
+          datum: {
+            start: d.start,
+            commit: { kind: "key", hash: holder.keyHash },
+            cntPolicy: bond.cntPolicy,
+          },
+          commit: null,
+          holderStakeHash: holder.keyHash,
+        }),
+      );
       const revokeHash = await signAndSubmit(holder, revokeTx);
       await waitForTx(provider, revokeHash);
       const cert0 = await outputHolding(
@@ -458,22 +435,21 @@ describe.skipIf(!REACHABLE)(
       // ---- claim the coupon, step 1 (§4.5) ---------------------------------
       const deadline = d.start + INTERVAL;
       await waitUntilChainTimeMs(deadline);
-      const fClaim = await fundingOf(holder);
-      const claimTx = await buildClaimOwnerTx({
-        txBuilder: newTxBuilder(provider),
-        deployment,
-        bond,
-        node,
-        certificate: cert0,
-        step: 1,
-        datum: noCommit,
-        couponAddress: holder.address,
-        holderStakeHash: holder.keyHash,
-        validFromSlot: firstSlotAt(deadline),
-        funding: fClaim.funding,
-        collateral: fClaim.collateral,
-        changeAddress: holder.address,
-      });
+      const claimTx = await buildWith(
+        provider,
+        holder,
+        claimOwnerParts({
+          deployment,
+          bond,
+          node,
+          certificate: cert0,
+          step: 1,
+          datum: noCommit,
+          couponAddress: holder.address,
+          holderStakeHash: holder.keyHash,
+          validFrom: slotStartMs(firstSlotAt(deadline)),
+        }),
+      );
       const claimHash = await signAndSubmit(holder, claimTx);
       await waitForTx(provider, claimHash);
       const cert1 = await outputHolding(
@@ -494,21 +470,20 @@ describe.skipIf(!REACHABLE)(
         VAULT_ADA + BigInt(PRINCIPAL) - BigInt(AMOUNTS[0]),
       );
 
-      const fGrad = await fundingOf(holder);
-      const graduateTx = await buildGraduateOwnerTx({
-        txBuilder: newTxBuilder(provider),
-        deployment,
-        bond,
-        node,
-        certificate: cert1,
-        step: 1,
-        couponAddress: holder.address,
-        holderStakeHash: holder.keyHash,
-        validFromSlot: firstSlotAt(deadline),
-        funding: fGrad.funding,
-        collateral: fGrad.collateral,
-        changeAddress: holder.address,
-      });
+      const graduateTx = await buildWith(
+        provider,
+        holder,
+        graduateOwnerParts({
+          deployment,
+          bond,
+          node,
+          certificate: cert1,
+          step: 1,
+          couponAddress: holder.address,
+          holderStakeHash: holder.keyHash,
+          validFrom: slotStartMs(firstSlotAt(deadline)),
+        }),
+      );
       const graduateHash = await signAndSubmit(holder, graduateTx);
       await waitForTx(provider, graduateHash);
       await outputHolding(graduateHash, bond.cntPolicy + couponName(PRINCIPAL));
@@ -545,20 +520,19 @@ describe.skipIf(!REACHABLE)(
         commit: { kind: "key", hash: payout.keyHash },
         cntPolicy: bond.cntPolicy,
       };
-      const fAuth = await fundingOf(holder);
-      const authTx = await buildAuthorizeTx({
-        txBuilder: newTxBuilder(provider),
-        deployment,
-        bond,
-        node,
-        certificate: d.cert,
-        datum: { start: d.start, commit: null, cntPolicy: bond.cntPolicy },
-        commit: committed.commit,
-        holderStakeHash: holder.keyHash,
-        funding: fAuth.funding,
-        collateral: fAuth.collateral,
-        changeAddress: holder.address,
-      });
+      const authTx = await buildWith(
+        provider,
+        holder,
+        authorizeParts({
+          deployment,
+          bond,
+          node,
+          certificate: d.cert,
+          datum: { start: d.start, commit: null, cntPolicy: bond.cntPolicy },
+          commit: committed.commit,
+          holderStakeHash: holder.keyHash,
+        }),
+      );
       const authHash = await signAndSubmit(holder, authTx);
       await waitForTx(provider, authHash);
       const committedCert = await outputHolding(
@@ -569,21 +543,20 @@ describe.skipIf(!REACHABLE)(
       // ---- claim_issuer (§4.5): the issuer advances it ---------------------
       const deadline = d.start + INTERVAL;
       await waitUntilChainTimeMs(deadline);
-      const fClaim = await fundingOf(issuer);
-      const claimTx = await buildClaimIssuerTx({
-        txBuilder: newTxBuilder(provider),
-        deployment,
-        bond,
-        node,
-        certificate: committedCert,
-        step: 1,
-        datum: committed,
-        payoutAddress: payout.enterpriseAddress,
-        validFromSlot: firstSlotAt(deadline),
-        funding: fClaim.funding,
-        collateral: fClaim.collateral,
-        changeAddress: issuer.address,
-      });
+      const claimTx = await buildWith(
+        provider,
+        issuer,
+        claimIssuerParts({
+          deployment,
+          bond,
+          node,
+          certificate: committedCert,
+          step: 1,
+          datum: committed,
+          payoutAddress: payout.enterpriseAddress,
+          validFrom: slotStartMs(firstSlotAt(deadline)),
+        }),
+      );
       const claimHash = await signAndSubmit(issuer, claimTx);
       await waitForTx(provider, claimHash);
       const cert1 = await outputHolding(
@@ -612,21 +585,20 @@ describe.skipIf(!REACHABLE)(
       );
 
       // ---- graduate_issuer (§4.7): ghost shell + principal coupon ----------
-      const fGrad = await fundingOf(issuer);
-      const graduateTx = await buildGraduateIssuerTx({
-        txBuilder: newTxBuilder(provider),
-        deployment,
-        bond,
-        node,
-        certificate: cert1,
-        step: 1,
-        datum: committed,
-        payoutAddress: payout.enterpriseAddress,
-        validFromSlot: firstSlotAt(deadline),
-        funding: fGrad.funding,
-        collateral: fGrad.collateral,
-        changeAddress: issuer.address,
-      });
+      const graduateTx = await buildWith(
+        provider,
+        issuer,
+        graduateIssuerParts({
+          deployment,
+          bond,
+          node,
+          certificate: cert1,
+          step: 1,
+          datum: committed,
+          payoutAddress: payout.enterpriseAddress,
+          validFrom: slotStartMs(firstSlotAt(deadline)),
+        }),
+      );
       const graduateHash = await signAndSubmit(issuer, graduateTx);
       await waitForTx(provider, graduateHash);
       await outputHolding(graduateHash, bond.cntPolicy + couponName(PRINCIPAL));
@@ -684,42 +656,40 @@ describe.skipIf(!REACHABLE)(
         cntPolicy: bondB.cntPolicy,
       };
 
-      const fClaimA = await fundingOf(holder);
-      const claimA = await buildClaimOwnerTx({
-        txBuilder: newTxBuilder(provider),
-        deployment,
-        bond,
-        node,
-        certificate: depA.cert,
-        step: 1,
-        datum: datumA,
-        couponAddress: holder.address,
-        holderStakeHash: holder.keyHash,
-        validFromSlot: firstSlotAt(depA.start + 10_000),
-        funding: fClaimA.funding,
-        collateral: fClaimA.collateral,
-        changeAddress: holder.address,
-      });
+      const claimA = await buildWith(
+        provider,
+        holder,
+        claimOwnerParts({
+          deployment,
+          bond,
+          node,
+          certificate: depA.cert,
+          step: 1,
+          datum: datumA,
+          couponAddress: holder.address,
+          holderStakeHash: holder.keyHash,
+          validFrom: slotStartMs(firstSlotAt(depA.start + 10_000)),
+        }),
+      );
       const claimAHash = await signAndSubmit(holder, claimA);
       await waitForTx(provider, claimAHash);
       await outputHolding(claimAHash, bond.cntPolicy + couponName(1040));
 
-      const fClaimB = await fundingOf(holder);
-      const claimB = await buildClaimOwnerTx({
-        txBuilder: newTxBuilder(provider),
-        deployment,
-        bond: bondB,
-        node,
-        certificate: depB.cert,
-        step: 1,
-        datum: datumB,
-        couponAddress: holder.address,
-        holderStakeHash: holder.keyHash,
-        validFromSlot: firstSlotAt(depB.start + 20_000),
-        funding: fClaimB.funding,
-        collateral: fClaimB.collateral,
-        changeAddress: holder.address,
-      });
+      const claimB = await buildWith(
+        provider,
+        holder,
+        claimOwnerParts({
+          deployment,
+          bond: bondB,
+          node,
+          certificate: depB.cert,
+          step: 1,
+          datum: datumB,
+          couponAddress: holder.address,
+          holderStakeHash: holder.keyHash,
+          validFrom: slotStartMs(firstSlotAt(depB.start + 20_000)),
+        }),
+      );
       const claimBHash = await signAndSubmit(holder, claimB);
       await waitForTx(provider, claimBHash);
       await outputHolding(claimBHash, bondB.cntPolicy + couponName(2222));
@@ -729,25 +699,24 @@ describe.skipIf(!REACHABLE)(
       // sees no burned coupons and its vault fails closed (I4/I10). The
       // continuation datum is B's own, so the rejection cannot be a datum
       // mismatch — it proves the two coupon policies are kept separate.
-      const fCross = await fundingOf(holder);
       // Built inside the expectation: the local evaluator rejects it before
       // the ledger would.
       await expect(
         (async () =>
           signAndSubmit(
             holder,
-            await buildRedeemTx({
-              txBuilder: newTxBuilder(provider),
-              deployment,
-              bond,
-              vault: depB.vault,
-              vaultDatum: { cntPolicy: bondB.cntPolicy },
-              coupons: [await couponOf(holder.address, bond.cntPolicy, 1040)],
-              payouts: [{ address: holder.address, amount: 1040n }],
-              funding: fCross.funding,
-              collateral: fCross.collateral,
-              changeAddress: holder.address,
-            }),
+            await buildWith(
+              provider,
+              holder,
+              redeemParts({
+                deployment,
+                bond,
+                vault: depB.vault,
+                vaultDatum: { cntPolicy: bondB.cntPolicy },
+                coupons: [await couponOf(holder.address, bond.cntPolicy, 1040)],
+                payouts: [{ address: holder.address, amount: 1040n }],
+              }),
+            ),
           ))(),
       ).rejects.toThrow();
 
@@ -796,56 +765,54 @@ describe.skipIf(!REACHABLE)(
       };
 
       // (I3) A claim before its step deadline fails the coupon policy gate.
-      const fEarly = await fundingOf(holder);
       // Built inside the expectation: the local evaluator rejects it before
       // the ledger would.
       await expect(
         (async () =>
           signAndSubmit(
             holder,
-            await buildClaimOwnerTx({
-              txBuilder: newTxBuilder(provider),
-              deployment,
-              bond,
-              node,
-              certificate: d.cert,
-              step: 1,
-              datum: noCommit,
-              couponAddress: holder.address,
-              holderStakeHash: holder.keyHash,
-              validFromSlot: firstSlotAt(await chainNowMs()),
-              funding: fEarly.funding,
-              collateral: fEarly.collateral,
-              changeAddress: holder.address,
-            }),
+            await buildWith(
+              provider,
+              holder,
+              claimOwnerParts({
+                deployment,
+                bond,
+                node,
+                certificate: d.cert,
+                step: 1,
+                datum: noCommit,
+                couponAddress: holder.address,
+                holderStakeHash: holder.keyHash,
+                validFrom: slotStartMs(firstSlotAt(await chainNowMs())),
+              }),
+            ),
           ))(),
       ).rejects.toThrow();
 
       // (I7) An owner change must clear `commit`.
-      const fDirty = await fundingOf(holder);
       // Built inside the expectation: the local evaluator rejects it before
       // the ledger would.
       await expect(
         (async () =>
           signAndSubmit(
             holder,
-            await buildTransferTx({
-              txBuilder: newTxBuilder(provider),
-              deployment,
-              bond,
-              node,
-              certificate: d.cert,
-              recipientAddress: otherPlb,
-              outputDatum: {
-                start: d.start,
-                commit: { kind: "key", hash: holder.keyHash },
-                cntPolicy: bond.cntPolicy,
-              },
-              holderStakeHash: holder.keyHash,
-              funding: fDirty.funding,
-              collateral: fDirty.collateral,
-              changeAddress: holder.address,
-            }),
+            await buildWith(
+              provider,
+              holder,
+              transferParts({
+                deployment,
+                bond,
+                node,
+                certificate: d.cert,
+                recipientAddress: otherPlb,
+                outputDatum: {
+                  start: d.start,
+                  commit: { kind: "key", hash: holder.keyHash },
+                  cntPolicy: bond.cntPolicy,
+                },
+                holderStakeHash: holder.keyHash,
+              }),
+            ),
           ))(),
       ).rejects.toThrow();
 
@@ -855,46 +822,44 @@ describe.skipIf(!REACHABLE)(
 
       // (I9) The issuer cannot trigger a certificate without a commitment.
       // The deadline has passed, so only the missing commitment can fail it.
-      const fNoCommit = await fundingOf(issuer);
       // Built inside the expectation: the local evaluator rejects it before
       // the ledger would.
       await expect(
         (async () =>
           signAndSubmit(
             issuer,
-            await buildClaimIssuerTx({
-              txBuilder: newTxBuilder(provider),
-              deployment,
-              bond,
-              node,
-              certificate: d.cert,
-              step: 1,
-              datum: noCommit,
-              payoutAddress: issuer.enterpriseAddress,
-              validFromSlot: firstSlotAt(deadline1),
-              funding: fNoCommit.funding,
-              collateral: fNoCommit.collateral,
-              changeAddress: issuer.address,
-            }),
+            await buildWith(
+              provider,
+              issuer,
+              claimIssuerParts({
+                deployment,
+                bond,
+                node,
+                certificate: d.cert,
+                step: 1,
+                datum: noCommit,
+                payoutAddress: issuer.enterpriseAddress,
+                validFrom: slotStartMs(firstSlotAt(deadline1)),
+              }),
+            ),
           ))(),
       ).rejects.toThrow();
 
-      const fClaim = await fundingOf(holder);
-      const claimTx = await buildClaimOwnerTx({
-        txBuilder: newTxBuilder(provider),
-        deployment,
-        bond,
-        node,
-        certificate: d.cert,
-        step: 1,
-        datum: noCommit,
-        couponAddress: holder.address,
-        holderStakeHash: holder.keyHash,
-        validFromSlot: firstSlotAt(deadline1),
-        funding: fClaim.funding,
-        collateral: fClaim.collateral,
-        changeAddress: holder.address,
-      });
+      const claimTx = await buildWith(
+        provider,
+        holder,
+        claimOwnerParts({
+          deployment,
+          bond,
+          node,
+          certificate: d.cert,
+          step: 1,
+          datum: noCommit,
+          couponAddress: holder.address,
+          holderStakeHash: holder.keyHash,
+          validFrom: slotStartMs(firstSlotAt(deadline1)),
+        }),
+      );
       const claimHash = await signAndSubmit(holder, claimTx);
       await waitForTx(provider, claimHash);
       const cert1 = await outputHolding(
@@ -907,49 +872,47 @@ describe.skipIf(!REACHABLE)(
       );
 
       // (I5) Retirement before the final step is refused.
-      const fRetire = await fundingOf(holder);
       // Built inside the expectation: the local evaluator rejects it before
       // the ledger would.
       await expect(
         (async () =>
           signAndSubmit(
             holder,
-            await buildGraduateOwnerTx({
-              txBuilder: newTxBuilder(provider),
-              deployment,
-              bond,
-              node,
-              certificate: cert1,
-              step: 1,
-              couponAddress: holder.address,
-              holderStakeHash: holder.keyHash,
-              validFromSlot: firstSlotAt(deadline1),
-              funding: fRetire.funding,
-              collateral: fRetire.collateral,
-              changeAddress: holder.address,
-            }),
+            await buildWith(
+              provider,
+              holder,
+              graduateOwnerParts({
+                deployment,
+                bond,
+                node,
+                certificate: cert1,
+                step: 1,
+                couponAddress: holder.address,
+                holderStakeHash: holder.keyHash,
+                validFrom: slotStartMs(firstSlotAt(deadline1)),
+              }),
+            ),
           ))(),
       ).rejects.toThrow();
 
       // (I4) The declared payout must equal the burned value exactly.
-      const fOver = await fundingOf(holder);
       // Built inside the expectation: the local evaluator rejects it before
       // the ledger would.
       await expect(
         (async () =>
           signAndSubmit(
             holder,
-            await buildRedeemTx({
-              txBuilder: newTxBuilder(provider),
-              deployment,
-              bond,
-              vault: d.vault,
-              coupons: [coupon1],
-              payouts: [{ address: holder.address, amount: 1041n }],
-              funding: fOver.funding,
-              collateral: fOver.collateral,
-              changeAddress: holder.address,
-            }),
+            await buildWith(
+              provider,
+              holder,
+              redeemParts({
+                deployment,
+                bond,
+                vault: d.vault,
+                coupons: [coupon1],
+                payouts: [{ address: holder.address, amount: 1041n }],
+              }),
+            ),
           ))(),
       ).rejects.toThrow();
 

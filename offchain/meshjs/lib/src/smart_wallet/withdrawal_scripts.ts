@@ -12,11 +12,12 @@
  */
 
 import {
-  type MeshTxBuilder,
   mConStr0,
   type PlutusScript,
   resolveScriptHash,
   serializeRewardAddress,
+  type WithdrawalPart,
+  withdrawal,
 } from "@meshsdk/core";
 
 import { applyScript } from "../cip113/core.js";
@@ -208,19 +209,10 @@ export function withdrawalScriptAddress(
  * runs and approves). The wallet requires every script in the relevant map to
  * be invoked: `spenders` on every `Spend`, `depositors` on every `Deposit`.
  */
-export function invokeWithdrawalScript(
-  txBuilder: MeshTxBuilder,
-  script: PlutusScript,
-  networkId: 0 | 1 = 0,
-): void {
-  const rewardAddress = serializeRewardAddress(
-    resolveScriptHash(script.code, script.version),
-    true,
-    networkId,
-  );
-  txBuilder
-    .withdrawalPlutusScriptV3()
-    .withdrawal(rewardAddress, "0")
-    .withdrawalScript(script.code)
-    .withdrawalRedeemerValue(mConStr0([]));
+export function invokeWithdrawalScript(script: PlutusScript): WithdrawalPart {
+  return withdrawal.plutus({
+    script,
+    redeemer: { data: mConStr0([]) },
+    amount: 0n,
+  });
 }

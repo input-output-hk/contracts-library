@@ -5,8 +5,8 @@ description: Toolchain, packages and a network to test against.
 
 import { docUrl, REPO_BRANCH, REPO_URL } from "../../../lib/manifest";
 
-This page installs the off-chain packages and points a builder at a Cardano
-network. The on-chain validators are consumed through the compiled blueprint;
+This page installs the off-chain packages and points a transaction builder at
+a Cardano network. The on-chain validators are consumed through the compiled blueprint;
 you do not need Aiken to use the library.
 
 > **Pre-release.** The library is not published to a package registry yet. The
@@ -17,12 +17,13 @@ you do not need Aiken to use the library.
 
 - **Node.js 22.12 or newer** and npm.
 - A Cardano provider or a local devnet for submitting transactions.
-- A `MeshTxBuilder` wired to your provider/wallet. The builders return unsigned
-  transactions and leave signing and submission to your wallet.
+- A Mesh `TxBuilder` wired to your provider. Each contract action returns the
+  parts of its transaction; the `TxBuilder` builds them into an unsigned
+  transaction and leaves signing and submission to your wallet.
 
 ## Install the packages
 
-For the MeshJS builders:
+For the MeshJS library:
 
 ```sh
 npm install @contracts-library/meshjs @meshsdk/core @meshsdk/core-cst
@@ -57,9 +58,22 @@ const script = settingsScript({
 const address = settingsScriptAddress(script, 0); // 0 = testnet
 ```
 
-Pass `1` instead of `0` for mainnet. The builder calls take a `network` name
-(`"preprod"`, `"preview"`, `"mainnet"`) or a custom slot configuration when you
-are on a local devnet. See the [Settings guide](/contracts/settings/guide) and the <a href={docUrl("settings/usage.md")}>full usage guide</a> for the launch, propose, apply and close builders.
+Pass `1` instead of `0` for mainnet. The `TxBuilder` takes the network
+(`"preprod"`, `"preview"`, `"mainnet"`), or `customNetwork(...)` with the slot
+clock of a local devnet, and converts every validity time with it:
+
+```ts
+import { TxBuilder } from "@meshsdk/core";
+import { launchParts } from "@contracts-library/meshjs";
+
+const txBuilder = new TxBuilder({ network: "preprod", provider });
+const { tx } = await txBuilder.build(
+  launchParts({ script, seedUtxo, datum, applyAuth }),
+  { payer: wallet },
+);
+```
+
+See the [Settings guide](/contracts/settings/guide) and the <a href={docUrl("settings/usage.md")}>full usage guide</a> for the launch, propose, apply and close parts.
 
 ## Try it on a devnet
 

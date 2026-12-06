@@ -2,26 +2,31 @@
  * Transaction builders for linear vesting (MeshJS).
  *
  * Implements the action set in docs/vesting/spec.md §4:
- *   - `buildLockTx`   create a vesting instance (no script runs).
- *   - `buildClaimTx`  withdraw the vested portion (beneficiary).
- *   - `buildCancelTx` recover the remainder after recoveryTime (locker).
+ *   - `lockParts`   create a vesting instance (no script runs).
+ *   - `claimParts`  withdraw the vested portion (beneficiary).
+ *   - `cancelParts` recover the remainder after recoveryTime (locker).
  *
- * These return an unsigned transaction (hex) from a configured `MeshTxBuilder`.
+ * Each returns the parts of the transaction; build them with a Mesh
+ * `TxBuilder`, which selects the payer's inputs, collateral and change:
+ *
+ *   const { tx } = await txBuilder.build(claimParts({ ... }), { payer });
+ *
  * Signing/submission is the caller's wallet's responsibility.
  */
 
 import {
   type Asset,
   applyCborEncoding,
-  type MeshTxBuilder,
+  output,
+  type PartEntry,
   type PlutusScript,
-  type SlotConfig,
   serializePlutusScript,
+  spend,
   type UTxO,
+  validity,
 } from "@meshsdk/core";
 
-import { applyAuthorization, type ScriptAuthorizer } from "../authorization.js";
-import { finalizeTx, type Network, networkIdOf, slotBound } from "../common.js";
+import { authorizationParts, type ScriptAuthorizer } from "../authorization.js";
 import { compiledCode, plutusVersion } from "./blueprint.js";
 import {
   assertValidBundle,
@@ -202,13 +207,8 @@ export function assertLockValue(
 }
 
 export interface LockParams {
-  txBuilder: MeshTxBuilder;
   /** The vesting terms. `startTime`/`endTime` are POSIX milliseconds. */
   datum: VestingDatum;
-  /** Wallet UTxOs to fund the bundle + fees. */
-  utxos: UTxO[];
-  /** Wallet change address. */
-  changeAddress: string;
   /**
    * Exact assets to lock. Defaults to the datum's `vesting` bundle with ada
    * floored to `minUtxoLovelace`.
@@ -224,12 +224,13 @@ export interface LockParams {
    * can be swept by the beneficiary on the first partial claim.
    */
   allowUnprotectedValue?: boolean;
+  /** Network id of the script address: 0 for test networks, 1 for mainnet. */
   networkId?: number;
   minUtxoLovelace?: bigint;
 }
 
-/** Build a Lock transaction: send the bundle to the script with an inline datum. */
-export async function buildLockTx(p: LockParams): Promise<string> {
+/** Lock: send the bundle to the script with an inline datum. */
+export function lockParts(p: LockParams): PartEntry[] {
   const { startTime, endTime, recoveryTime } = p.datum;
   if (!(startTime < endTime && endTime < recoveryTime)) {
     throw new Error(
@@ -238,7 +239,6 @@ export async function buildLockTx(p: LockParams): Promise<string> {
   }
   assertValidBundle(p.datum.vesting);
   const minLovelace = p.minUtxoLovelace ?? DEFAULT_MIN_UTXO_LOVELACE;
-  const scriptAddr = vestingScriptAddress(p.networkId ?? 0);
   const assets =
     p.lockAssets ?? remainderToAssets(p.datum.vesting, minLovelace); // full bundle, ada floored
   assertLockValue(p.datum, assets, {
@@ -246,131 +246,90 @@ export async function buildLockTx(p: LockParams): Promise<string> {
     allowUnprotectedValue: p.allowUnprotectedValue,
   });
 
-  return await p.txBuilder
-    .txOut(scriptAddr, assets)
-    .txOutInlineDatumValue(vestingDatumToData(p.datum))
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+  return [
+    output({
+      address: vestingScriptAddress(p.networkId ?? 0),
+      value: assets,
+      datum: { type: "inline", data: vestingDatumToData(p.datum) },
+    }),
+  ];
 }
 
 export interface ClaimParams {
-  txBuilder: MeshTxBuilder;
   /** The script UTxO being claimed. */
   vestingUtxo: UTxO;
   /** Its datum (the value you locked with). */
   datum: VestingDatum;
-  /** POSIX ms used as the validity-range lower bound; the on-chain "now". */
-  now: number;
-  /** Where claimed funds go (also used as change address). */
-  beneficiaryAddress: string;
-  /** A collateral UTxO (pure-ada) owned by the beneficiary. */
-  collateralUtxo: UTxO;
-  /** Beneficiary wallet UTxOs to cover fees. */
-  utxos: UTxO[];
+  /**
+   * POSIX ms the transaction is valid from: the on-chain "now" the vested
+   * amount is computed at. The builder rounds it up to a slot start, which
+   * only vests more, so the remainder computed here stays sufficient.
+   */
+  validFrom: number;
   /**
    * Required only when `datum.beneficiary` is a **script** credential: how to
    * invoke its approving script (withdraw-0). Ignored for key beneficiaries.
    */
   authorizer?: ScriptAuthorizer;
-  network?: Network;
-  /**
-   * Slot configuration for the time→slot conversion of the validity range.
-   * You only need this on a **custom network** (e.g. a local Yaci devnet);
-   * for `preview` / `preprod` / `mainnet` leave it unset and the matching
-   * config is used automatically from `network`.
-   */
-  customSlotConfig?: SlotConfig;
   minUtxoLovelace?: bigint;
 }
 
 /**
- * Build a Claim transaction. Spends the vesting UTxO, returns the required
- * remainder to the script (unless fully vested), and routes the claimed
- * portion to the beneficiary via change.
+ * Claim: spend the vesting UTxO and return the required remainder to the
+ * script (unless fully vested). The claimed portion goes to the payer's change.
  *
  * Works for both key and script beneficiaries: a key beneficiary is added as a
  * required signer; a script beneficiary is authorized via the `authorizer`
  * (see `ScriptAuthorizer`).
  */
-export async function buildClaimTx(p: ClaimParams): Promise<string> {
-  const { datum, now } = p;
+export function claimParts(p: ClaimParams): PartEntry[] {
+  const { datum, validFrom } = p;
   if (datum.startTime >= datum.endTime) {
     throw new Error("Invalid schedule: startTime must be < endTime");
   }
-
-  const network = p.network ?? "preprod";
   const minLovelace = p.minUtxoLovelace ?? DEFAULT_MIN_UTXO_LOVELACE;
-  const lowerBoundSlot = slotBound(network, now, p.customSlotConfig).slot;
-  const script = vestingScript();
-  const { input, output } = p.vestingUtxo;
+  const remainder = requiredRemainder(datum, validFrom);
 
-  p.txBuilder
-    .spendingPlutusScriptV3()
-    .txIn(input.txHash, input.outputIndex, output.amount, output.address)
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(claimRedeemer())
-    .txInScript(script.code);
-
-  const remainder = requiredRemainder(datum, now);
-  if (remainder.length > 0) {
-    p.txBuilder
-      .txOut(output.address, remainderToAssets(remainder, minLovelace))
-      .txOutInlineDatumValue(vestingDatumToData(datum));
-  }
-
-  applyAuthorization(
-    p.txBuilder,
-    datum.beneficiary,
-    p.authorizer,
-    networkIdOf(network),
-  );
-
-  p.txBuilder.invalidBefore(lowerBoundSlot);
-  return finalizeTx(p.txBuilder, {
-    collateral: p.collateralUtxo,
-    changeAddress: p.beneficiaryAddress,
-    utxos: p.utxos,
-  });
+  return [
+    spend.plutus({
+      utxo: p.vestingUtxo,
+      script: vestingScript(),
+      redeemer: { data: claimRedeemer() },
+    }),
+    remainder.length > 0 &&
+      output({
+        address: p.vestingUtxo.output.address,
+        value: remainderToAssets(remainder, minLovelace),
+        datum: { type: "inline", data: vestingDatumToData(datum) },
+      }),
+    authorizationParts(datum.beneficiary, p.authorizer),
+    validity({ from: validFrom }),
+  ];
 }
 
 export interface CancelParams {
-  txBuilder: MeshTxBuilder;
   /** The script UTxO being recovered. */
   vestingUtxo: UTxO;
   /** Its datum. */
   datum: VestingDatum;
-  /** POSIX ms used as the validity-range lower bound; must be >= recoveryTime. */
-  now: number;
-  /** Where recovered funds go (also the change address). */
-  lockerAddress: string;
-  /** A collateral UTxO (pure-ada) owned by the locker. */
-  collateralUtxo: UTxO;
-  /** Locker wallet UTxOs to cover fees. */
-  utxos: UTxO[];
+  /** POSIX ms the transaction is valid from; must be >= recoveryTime. */
+  validFrom: number;
   /**
    * Required only when `datum.locker` is a **script** credential: how to invoke
    * its approving script (withdraw-0). Ignored for key lockers.
    */
   authorizer?: ScriptAuthorizer;
-  network?: Network;
-  /**
-   * Slot configuration for the time→slot conversion of the validity range.
-   * You only need this on a **custom network** (e.g. a local Yaci devnet);
-   * for `preview` / `preprod` / `mainnet` leave it unset.
-   */
-  customSlotConfig?: SlotConfig;
 }
 
 /**
- * Build a Cancel transaction: after `recoveryTime`, the locker recovers the
- * entire remaining bundle. No continuing output is produced.
+ * Cancel: after `recoveryTime`, the locker recovers the entire remaining
+ * bundle to the payer's change. No continuing output is produced.
  *
  * Works for both key and script lockers: a key locker is added as a required
  * signer; a script locker is authorized via the `authorizer`.
  */
-export async function buildCancelTx(p: CancelParams): Promise<string> {
-  const { datum, now } = p;
+export function cancelParts(p: CancelParams): PartEntry[] {
+  const { datum, validFrom } = p;
   if (
     !(datum.startTime < datum.endTime && datum.endTime < datum.recoveryTime)
   ) {
@@ -378,33 +337,17 @@ export async function buildCancelTx(p: CancelParams): Promise<string> {
       "Invalid schedule: require startTime < endTime < recoveryTime",
     );
   }
-  if (now < datum.recoveryTime) {
+  if (validFrom < datum.recoveryTime) {
     throw new Error("Cannot cancel before recoveryTime");
   }
 
-  const network = p.network ?? "preprod";
-  const lowerBoundSlot = slotBound(network, now, p.customSlotConfig).slot;
-  const script = vestingScript();
-  const { input, output } = p.vestingUtxo;
-
-  p.txBuilder
-    .spendingPlutusScriptV3()
-    .txIn(input.txHash, input.outputIndex, output.amount, output.address)
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(cancelRedeemer())
-    .txInScript(script.code);
-
-  applyAuthorization(
-    p.txBuilder,
-    datum.locker,
-    p.authorizer,
-    networkIdOf(network),
-  );
-
-  p.txBuilder.invalidBefore(lowerBoundSlot);
-  return finalizeTx(p.txBuilder, {
-    collateral: p.collateralUtxo,
-    changeAddress: p.lockerAddress,
-    utxos: p.utxos,
-  });
+  return [
+    spend.plutus({
+      utxo: p.vestingUtxo,
+      script: vestingScript(),
+      redeemer: { data: cancelRedeemer() },
+    }),
+    authorizationParts(datum.locker, p.authorizer),
+    validity({ from: validFrom }),
+  ];
 }

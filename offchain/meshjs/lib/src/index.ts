@@ -16,7 +16,7 @@
  *   - examples/upgradeability/   The counter demo (`.../examples/upgradeability`)
  */
 
-export { applyAuthorization, type ScriptAuthorizer } from "./authorization.js";
+export { authorizationParts, type ScriptAuthorizer } from "./authorization.js";
 export * from "./cip113/index.js";
 export * from "./common.js";
 // Submodules re-export this encoder; name it explicitly so the package root keeps it.

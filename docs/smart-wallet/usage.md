@@ -24,7 +24,7 @@ they can change without redeploying the wallet.
 | Part | Where |
 | --- | --- |
 | On-chain validator | [`onchain/validators/smart_wallet/`](../../onchain/validators/smart_wallet/) (+ composable predicates in [`contracts_library/smart_wallet/`](https://github.com/input-output-hk/contracts-library-aiken/tree/v0.1.0/lib/contracts_library/smart_wallet)) |
-| MeshJS builders | [`offchain/meshjs/lib/src/smart_wallet/`](../../offchain/meshjs/lib/src/smart_wallet/) |
+| MeshJS library | [`offchain/meshjs/lib/src/smart_wallet/`](../../offchain/meshjs/lib/src/smart_wallet/) |
 | Tx3 protocol + client | [`offchain/tx3/smart_wallet/`](../../offchain/tx3/smart_wallet/) |
 | Compiled blueprint | [`onchain/plutus.json`](../../onchain/plutus.json) |
 
@@ -34,7 +34,7 @@ they can change without redeploying the wallet.
 - [Roles](#roles)
 - [Prerequisite: a settings instance](#prerequisite-a-settings-instance)
 - [Deploying a wallet](#deploying-a-wallet)
-- [Off-chain usage: MeshJS builders](#off-chain-usage-meshjs-builders)
+- [Off-chain usage: MeshJS parts](#off-chain-usage-meshjs-parts)
 - [Delegated withdrawal scripts](#delegated-withdrawal-scripts)
 - [Off-chain usage: Tx3 client](#off-chain-usage-tx3-client)
 - [Gotchas and safety notes](#gotchas-and-safety-notes)
@@ -128,7 +128,7 @@ const settingsDatum: SettingsDatum = {
 };
 ```
 
-Launch the settings instance with `buildLaunchTx` (see the
+Launch the settings instance with `launchParts` (see the
 [settings guide](../settings/usage.md#2-launch)); its NFT is located by
 `settingsPolicy` / `settingsTokenName` at spend time via reference input. Only
 `Spend` reads the config; `Deposit`, `UpdatePermissions`, and `Close` do not
@@ -194,9 +194,11 @@ parameterizing with different seeds.
 
 <!-- tab: MeshJS -->
 
-## Off-chain usage: MeshJS builders
+## Off-chain usage: MeshJS parts
 
-The MeshJS builders are the primary developer-facing API. Install:
+The MeshJS parts are the primary developer-facing API. Each action returns the
+parts of its transaction; a Mesh `TxBuilder` builds them, selecting the payer's
+inputs, collateral and change. Install:
 
 ```sh
 npm install @contracts-library/meshjs @meshsdk/core
@@ -204,14 +206,17 @@ npm install @contracts-library/meshjs @meshsdk/core
 
 ### 1. Mint (create the wallet)
 
-Mints the NFT, spends the seed, and writes the initial datum. The builder adds
-the admin as a required signer (key credential) and registers every script in
-the initial `spenders` and `depositors` maps:
+Mints the NFT, spends the seed, and writes the initial datum. The parts add
+the admin as a required signer (key credential) and register every script in
+the initial `spenders` and `depositors` maps. Each action returns the parts of
+its transaction; a Mesh `TxBuilder` builds them, selecting the payer's inputs,
+collateral and change. Redeemers that point at the wallet output find its index
+in the final transaction:
 
 ```ts
 import {
-  buildWalletMintTx,
   type WalletDatum,
+  walletMintParts,
 } from "@contracts-library/meshjs";
 
 const datum: WalletDatum = {
@@ -219,20 +224,20 @@ const datum: WalletDatum = {
   depositors: [],                          // deposit validation (empty = deposits open)
 };
 
-await buildWalletMintTx({
-  txBuilder,
-  script,
-  walletTokenName: WALLET_TOKEN_NAME,
-  seedUtxo: walletSeed,                       // must equal the parameterization seed
-  datum,
-  outputIndex: 0,                             // index of the wallet output
-  utxos: adminUtxos,
-  changeAddress: adminAddress,
-  collateralUtxo,
-  admin: { kind: "key", hash: adminKeyHash },
-  registerScripts: [],                        // one per script in either map
-  network: "preprod",
-});
+const txBuilder = new TxBuilder({ network: "preprod", provider });
+
+await txBuilder.build(
+  walletMintParts({
+    script,
+    walletTokenName: WALLET_TOKEN_NAME,
+    seedUtxo: walletSeed,                     // must equal the parameterization seed
+    datum,
+    admin: { kind: "key", hash: adminKeyHash },
+    registerScripts: [],                      // one per script in either map
+    networkId,                                // of the wallet address
+  }),
+  { payer: adminWallet },
+);
 ```
 
 The wallet output carries the NFT plus at least `1.5` ADA. Fetch the resulting
@@ -249,21 +254,18 @@ never be spent again. With an empty `depositors` map,
 deposits are open:
 
 ```ts
-import { buildWalletDepositTx } from "@contracts-library/meshjs";
+import { walletDepositParts } from "@contracts-library/meshjs";
 
-await buildWalletDepositTx({
-  txBuilder,
-  script,
-  walletUtxo,
-  datum: walletDatum,                         // spenders unchanged; depositors keys fixed
-  deposit: [{ unit: "lovelace", quantity: "2000000" }],
-  outputIndex: 0,
-  utxos: depositorUtxos,
-  changeAddress: depositorAddress,
-  collateralUtxo,
-  depositorScripts: [],                       // every script in `depositors`
-  network: "preprod",
-});
+await txBuilder.build(
+  walletDepositParts({
+    script,
+    walletUtxo,
+    datum: walletDatum,                       // spenders unchanged; depositors keys fixed
+    deposit: [{ unit: "lovelace", quantity: "2000000" }],
+    depositorScripts: [],                     // every script in `depositors`
+  }),
+  { payer: depositorWallet },
+);
 ```
 
 With an empty `depositors` map, anyone can submit a deposit, including a no-op
@@ -274,32 +276,29 @@ denial-of-service surface.
 
 ### 3. Spend
 
-Pays out from the wallet. The builder adds each member in `signers` as a
-required signer, invokes each `spenderScripts` entry as a withdraw-0, and adds
+Pays out from the wallet. The parts add each member in `signers` as a
+required signer, invoke each `spenderScripts` entry as a withdraw-0, and add
 the settings UTxO as a reference input:
 
 ```ts
-import { buildWalletSpendTx } from "@contracts-library/meshjs";
+import { walletSpendParts } from "@contracts-library/meshjs";
 
-await buildWalletSpendTx({
-  txBuilder,
-  script,
-  walletUtxo,
-  settingsUtxo,                               // reference input carrying WalletConfig
-  datum: walletDatum,                         // continuation datum (advance spender state)
-  payoutAddress,
-  payoutAmount: [{ unit: "lovelace", quantity: "3000000" }],
-  changeAmount,                               // remaining wallet value, keeps the NFT
-  outputIndex: 0,
-  utxos: memberUtxos,
-  changeAddress,
-  collateralUtxo,
-  signers: [memberAKeyHash, memberBKeyHash],  // members satisfying the M-of-N floor
-  spenderScripts: [limit],                    // every script in `spenders`
-  invalidBeforeSlot,                          // required by scripts that read time
-  invalidHereafterSlot,                       // finite upper bound for spending_window
-  network: "preprod",
-});
+await txBuilder.build(
+  walletSpendParts({
+    script,
+    walletUtxo,
+    settingsUtxo,                             // reference input carrying WalletConfig
+    datum: walletDatum,                       // continuation datum (advance spender state)
+    payoutAddress,
+    payoutAmount: [{ unit: "lovelace", quantity: "3000000" }],
+    changeAmount,                             // remaining wallet value, keeps the NFT
+    signers: [memberAKeyHash, memberBKeyHash], // members satisfying the M-of-N floor
+    spenderScripts: [limit],                  // every script in `spenders`
+    validFrom,                                // POSIX ms; required by scripts that read time
+    validUntil,                               // finite upper bound for spending_window
+  }),
+  { payer: memberWallet },
+);
 ```
 
 `changeAmount` is yours to compute: subtract the payout from the wallet's
@@ -312,28 +311,25 @@ rejected.
 ### 4. Update permissions
 
 The admin rewrites `spenders` and/or `depositors`. Non-ADA assets cannot move:
-the builder reuses the input's value and address by default. Pass
+the parts reuse the input's value and address by default. Pass
 `topUpLovelace` to add ADA explicitly (for example to cover a larger datum);
 without it, the value is preserved exactly.
 
 ```ts
-import { buildWalletUpdatePermissionsTx } from "@contracts-library/meshjs";
+import { walletUpdatePermissionsParts } from "@contracts-library/meshjs";
 
-await buildWalletUpdatePermissionsTx({
-  txBuilder,
-  script,
-  walletUtxo,
-  newDatum,                                   // new spenders and/or depositors
-  outputIndex: 0,
-  utxos: adminUtxos,
-  changeAddress: adminAddress,
-  collateralUtxo,
-  admin: { kind: "key", hash: adminKeyHash },
-  registerScripts: [],                        // scripts added by this update (either map)
-  deregisterScripts: [],                      // scripts removed from both maps by this update
-  topUpLovelace: 0n,                          // optional: add ADA; other assets stay identical
-  network: "preprod",
-});
+await txBuilder.build(
+  walletUpdatePermissionsParts({
+    script,
+    walletUtxo,
+    newDatum,                                 // new spenders and/or depositors
+    admin: { kind: "key", hash: adminKeyHash },
+    registerScripts: [],                      // scripts added by this update (either map)
+    deregisterScripts: [],                    // scripts removed from both maps by this update
+    topUpLovelace: 0n,                        // optional: add ADA; other assets stay identical
+  }),
+  { payer: adminWallet },
+);
 ```
 
 Every script *added* must be registered here with its matching `Publish`
@@ -353,8 +349,8 @@ an update that leaves any listed script unregistered.
 To add it back to the map it left while the other map still lists it, pass it
 in **both** `deregisterScripts` and `registerScripts`. The credential is still
 registered, so the ledger only accepts the registration after an
-unregistration earlier in the same transaction. The builder emits
-unregistrations first, and the re-registration's `publish` validates the new
+unregistration earlier in the same transaction. The parts list
+unregistrations first (certificates keep the order of the parts), and the re-registration's `publish` validates the new
 entry's `Data`.
 
 ### 5. Close
@@ -366,28 +362,26 @@ restriction on the payout. Every script in the wallet's `spenders` and
 `depositors` maps must be unregistered so its stake deposit is refunded:
 
 ```ts
-import { buildWalletCloseTx } from "@contracts-library/meshjs";
+import { walletCloseParts } from "@contracts-library/meshjs";
 
-await buildWalletCloseTx({
-  txBuilder,
-  script,
-  walletTokenName: WALLET_TOKEN_NAME,
-  walletUtxo,
-  utxos: adminUtxos,
-  changeAddress: adminAddress,
-  collateralUtxo,
-  admin: { kind: "key", hash: adminKeyHash },
-  deregisterScripts: [...scriptsInWallet],    // every script in both maps
-  network: "preprod",
-});
+await txBuilder.build(
+  walletCloseParts({
+    script,
+    walletTokenName: WALLET_TOKEN_NAME,
+    walletUtxo,
+    admin: { kind: "key", hash: adminKeyHash },
+    deregisterScripts: [...scriptsInWallet],  // every script in both maps
+  }),
+  { payer: adminWallet },
+);
 ```
 
 ### Script-credential authorization
 
 To fill `admin` with a **script** credential, pass the approving script through
-the `authorizer` option on every builder call that authorizes that role
-(`buildWalletMintTx`, `buildWalletUpdatePermissionsTx`, `buildWalletCloseTx`).
-The library verifies the hash matches the credential and wires the withdraw-0:
+the `authorizer` option on every action that authorizes that role
+(`walletMintParts`, `walletUpdatePermissionsParts`, `walletCloseParts`).
+The library verifies the hash matches the credential and includes the withdraw-0:
 
 ```ts
 admin: { kind: "script", hash: daoScriptHash },
@@ -395,7 +389,7 @@ authorizer: { scriptCbor: daoScriptCbor },             // redeemer defaults to u
 // or reference-based: authorizer: { reference: utxoCarryingTheScript, scriptHash: daoScriptHash }
 ```
 
-Key credentials need no `authorizer`: the builder adds the required signer.
+Key credentials need no `authorizer`: the parts add the required signer.
 Deposits have no credential to authorize: pass every script in the `depositors`
 map via `depositorScripts` and the library invokes them as withdraw-0.
 
@@ -518,8 +512,8 @@ const nextDatum = {
     data: spendingWindowStateToData({ lastUpper: startMs(slotUpper) }),
   }],
 };
-// buildWalletSpendTx({ ..., datum: nextDatum,
-//   invalidBeforeSlot: slot, invalidHereafterSlot: slotUpper, ... })
+// walletSpendParts({ ..., datum: nextDatum,
+//   validFrom: startMs(slot), validUntil: startMs(slotUpper), ... })
 ```
 
 `startMs(slot)` is the slot's start in POSIX ms; the state stores the upper
@@ -590,9 +584,9 @@ const nextState = {
   period,
   accSpend: (samePeriod ? current.accSpend : 0) + txSpend,
 };
-// buildWalletSpendTx({ ..., datum: { ...initialDatum,
+// walletSpendParts({ ..., datum: { ...initialDatum,
 //   spenders: [{ scriptHash, data: spendingPeriodStateToData(nextState) }] },
-//   invalidBeforeSlot: slot, invalidHereafterSlot: slotUpper, ... })
+//   validFrom: startMs(slot), validUntil: startMs(slotUpper), ... })
 ```
 
 Pick `slotUpper` so its start time is inside the current period (or exactly at
@@ -827,7 +821,7 @@ Stateless (`data: 0`).
 
 For custom scripts and hand-assembled transactions, the library exports
 `registerWithdrawalScript`, `deregisterWithdrawalScript`, and
-`invokeWithdrawalScript` (the builders call them internally via
+`invokeWithdrawalScript`, each returning one part (the wallet parts use them via
 `registerScripts` / `deregisterScripts` / `spenderScripts` /
 `depositorScripts`), plus `withdrawalScriptAddress` for the script's reward
 address. Depositor scripts use the same mechanics: publish on
@@ -1020,10 +1014,10 @@ tests use a 1-of-1 wallet.
   for that.
 - **Stateful scripts need both validity bounds.** `spending_window` reads the
   lower bound as the current time and requires the output state to record the
-  finite upper bound, so always set `invalidBeforeSlot` and
-  `invalidHereafterSlot` (or `invalid_before` / `invalid_hereafter`) and write
-  the upper slot's start milliseconds into `lastUpper`.
-- **Script credentials need manual wiring (MeshJS).** The builders add required
+  finite upper bound, so always set `validFrom` and `validUntil` at slot
+  starts (or `invalid_before` / `invalid_hereafter`) and write the upper
+  bound's milliseconds into `lastUpper`.
+- **Script credentials need an authorizer (MeshJS).** The parts add required
   signers for key credentials only; to authorize as a script admin (multisig,
   DAO, or another withdraw-0-capable script), pass the `authorizer` option (see
   [`offchain/meshjs/lib/src/authorization.ts`](../../offchain/meshjs/lib/src/authorization.ts)

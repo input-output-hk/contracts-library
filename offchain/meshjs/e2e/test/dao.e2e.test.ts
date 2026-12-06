@@ -4,22 +4,18 @@
  */
 
 import {
-  buildAcceptDraftTx,
-  buildClosePositionTx,
-  buildCosignProposalTx,
-  buildCreateProposalTx,
-  buildCreateStakePositionTx,
-  buildDelegateTx,
-  buildDepositTx,
-  buildEndProposalTx,
-  buildEndVotingStageTx,
-  buildTallyTx,
-  buildVoteTx,
-  buildWithdrawTx,
-  createProposalTiming,
+  acceptDraftParts,
+  closePositionParts,
+  cosignProposalParts,
+  createProposalParts,
+  createStakePositionParts,
   type DaoSettings,
   daoSettingsToData,
+  delegateParts,
+  depositParts,
   type EndProposalParams,
+  endProposalParts,
+  endVotingStageParts,
   mintRedeemer,
   nftNameFromRef,
   type ProposalDatum,
@@ -36,17 +32,20 @@ import {
   settingsScriptAddress,
   stakeScript,
   stakeScriptAddress,
+  tallyParts,
   type VoteDatum,
+  voteParts,
   voteScript,
   voteScriptAddress,
   type WinnerEffect,
+  withdrawParts,
 } from "@contracts-library/meshjs";
 import { resolveScriptHash, type SlotConfig, type UTxO } from "@meshsdk/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   type Account,
+  buildWith,
   chainNowMs,
-  collateralOf,
   devnetSlotConfig,
   finishRawTx,
   fundedAccount,
@@ -88,15 +87,15 @@ const PHASE_SLACK = 2_000;
  * Create validity window used by this suite, in slots: `start_time` anchors to
  * the window's upper bound, so a short window keeps the phase waits tight.
  */
-const CREATE_WINDOW = 10;
+const CREATE_WINDOW_MS = 10_000;
 
 describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
   let provider: ReturnType<typeof makeProvider>;
-  let slotConfig: SlotConfig;
+  let _slotConfig: SlotConfig;
 
   beforeAll(async () => {
     provider = makeProvider();
-    slotConfig = await devnetSlotConfig();
+    _slotConfig = await devnetSlotConfig();
   });
 
   /** The stake token policy is an always-true test minting script. */
@@ -282,19 +281,20 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
   ): Promise<UTxO> {
     const utxos = await owner.wallet.getUtxos();
     const seed = utxos[0];
-    const tx = await buildCreateStakePositionTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.stake.script,
-      seedUtxo: seed,
-      owner: { keyHash: owner.keyHash },
-      datum: stakeDatum(owner),
-      stakedTokens: [
-        { unit: stakeTokenUnit(), quantity: stakeQuantity.toString() },
-      ],
+    const tx = await buildWith(
+      provider,
+      owner,
+      createStakePositionParts({
+        script: ctx.stake.script,
+        seedUtxo: seed,
+        owner: { keyHash: owner.keyHash },
+        datum: stakeDatum(owner),
+        stakedTokens: [
+          { unit: stakeTokenUnit(), quantity: stakeQuantity.toString() },
+        ],
+      }),
       utxos,
-      changeAddress: owner.address,
-      collateralUtxo: await collateralOf(owner),
-    });
+    );
     const hash = await signAndSubmit(owner, tx);
     await waitForTx(provider, hash);
     return scriptOutputOf(provider, hash, ctx.stake.addr);
@@ -314,14 +314,11 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
     owner: Account,
     resultScripts: string[] = results(),
   ): Promise<ProposalState> {
-    const now = await chainNowMs();
     // `start_time` pins to the create transaction's validity upper bound,
-    // which the builder derives from the same window.
-    const startTime = createProposalTiming({
-      now,
-      slotConfig,
-      validityWindowSlots: CREATE_WINDOW,
-    }).startTime;
+    // which must be a slot start: the tip time is one, and the devnet's slots
+    // are whole seconds.
+    const validFrom = await chainNowMs();
+    const startTime = validFrom + CREATE_WINDOW_MS;
     const tokenName = nftNameFromRef(stakeUtxo.input);
     const inStake = stakeBalance(stakeUtxo);
 
@@ -345,21 +342,20 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
       ],
     };
 
-    const tx = await buildCreateProposalTx({
-      txBuilder: newTxBuilder(provider),
-      proposalScript: ctx.proposal.script,
-      stakeScript: ctx.stake.script,
-      stakeUtxo,
-      stakeDatum: lockedStakeDatum,
-      settingsUtxo: ctx.settingsUtxo,
-      proposalDatum: datum,
-      now,
-      utxos: await owner.wallet.getUtxos(),
-      changeAddress: owner.address,
-      collateralUtxo: await collateralOf(owner),
-      customSlotConfig: slotConfig,
-      validityWindowSlots: CREATE_WINDOW,
-    });
+    const tx = await buildWith(
+      provider,
+      owner,
+      createProposalParts({
+        proposalScript: ctx.proposal.script,
+        stakeScript: ctx.stake.script,
+        stakeUtxo,
+        stakeDatum: lockedStakeDatum,
+        settingsUtxo: ctx.settingsUtxo,
+        proposalDatum: datum,
+        validFrom,
+        validUntil: startTime,
+      }),
+    );
     const hash = await signAndSubmit(owner, tx);
     await waitForTx(provider, hash);
     return {
@@ -381,18 +377,17 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
       { kind: "Voting" },
       resultScripts,
     );
-    const tx = await buildAcceptDraftTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.proposal.script,
-      proposalUtxo: proposal.utxo,
-      datum: proposal.datum,
-      now: await chainNowMs(),
-      continuationDatum: continuation,
-      utxos: await owner.wallet.getUtxos(),
-      changeAddress: owner.address,
-      collateralUtxo: await collateralOf(owner),
-      customSlotConfig: slotConfig,
-    });
+    const tx = await buildWith(
+      provider,
+      owner,
+      acceptDraftParts({
+        script: ctx.proposal.script,
+        proposalUtxo: proposal.utxo,
+        datum: proposal.datum,
+        validFrom: await chainNowMs(),
+        continuationDatum: continuation,
+      }),
+    );
     const hash = await signAndSubmit(owner, tx);
     await waitForTx(provider, hash);
     return {
@@ -431,22 +426,21 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
       ],
     };
 
-    const tx = await buildVoteTx({
-      txBuilder: newTxBuilder(provider),
-      voteScript: ctx.vote.script,
-      stakeScript: ctx.stake.script,
-      stakeUtxo: voterStake,
-      stakeDatum: votedStakeDatum,
-      proposalUtxo: proposal.utxo,
-      proposalDatum: proposal.datum,
-      settingsUtxo: ctx.settingsUtxo,
-      voteDatum,
-      now: await chainNowMs(),
-      utxos: await voter.wallet.getUtxos(),
-      changeAddress: voter.address,
-      collateralUtxo: await collateralOf(voter),
-      customSlotConfig: slotConfig,
-    });
+    const tx = await buildWith(
+      provider,
+      voter,
+      voteParts({
+        voteScript: ctx.vote.script,
+        stakeScript: ctx.stake.script,
+        stakeUtxo: voterStake,
+        stakeDatum: votedStakeDatum,
+        proposalUtxo: proposal.utxo,
+        proposalDatum: proposal.datum,
+        settingsUtxo: ctx.settingsUtxo,
+        voteDatum,
+        validFrom: await chainNowMs(),
+      }),
+    );
     const hash = await signAndSubmit(voter, tx);
     await waitForTx(provider, hash);
     return scriptOutputOf(provider, hash, ctx.vote.addr);
@@ -465,19 +459,19 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
     const stakeUtxo = await createStakePosition(ctx, ctx.owner);
     const ownerUtxos = await ctx.owner.wallet.getUtxos();
 
-    const depositTx = await buildDepositTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.stake.script,
-      stakeUtxo,
-      owner: { kind: "key", hash: ctx.owner.keyHash },
-      datum: stakeDatum(ctx.owner),
-      addedTokens: [{ unit: stakeTokenUnit(), quantity: "1000" }],
-      now: await chainNowMs(),
-      utxos: ownerUtxos,
-      changeAddress: ctx.owner.address,
-      collateralUtxo: await collateralOf(ctx.owner),
-      customSlotConfig: slotConfig,
-    });
+    const depositTx = await buildWith(
+      provider,
+      ctx.owner,
+      depositParts({
+        script: ctx.stake.script,
+        stakeUtxo,
+        owner: { kind: "key", hash: ctx.owner.keyHash },
+        datum: stakeDatum(ctx.owner),
+        addedTokens: [{ unit: stakeTokenUnit(), quantity: "1000" }],
+        validFrom: await chainNowMs(),
+      }),
+      ownerUtxos,
+    );
     const depositHash = await signAndSubmit(ctx.owner, depositTx);
     await waitForTx(provider, depositHash);
     const deposited = await scriptOutputOf(
@@ -486,19 +480,18 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
       ctx.stake.addr,
     );
 
-    const delegateTx = await buildDelegateTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.stake.script,
-      stakeUtxo: deposited,
-      owner: { kind: "key", hash: ctx.owner.keyHash },
-      datum: stakeDatum(ctx.owner),
-      delegatee: { keyHash: ctx.cosigner.keyHash },
-      now: await chainNowMs(),
-      utxos: await ctx.owner.wallet.getUtxos(),
-      changeAddress: ctx.owner.address,
-      collateralUtxo: await collateralOf(ctx.owner),
-      customSlotConfig: slotConfig,
-    });
+    const delegateTx = await buildWith(
+      provider,
+      ctx.owner,
+      delegateParts({
+        script: ctx.stake.script,
+        stakeUtxo: deposited,
+        owner: { kind: "key", hash: ctx.owner.keyHash },
+        datum: stakeDatum(ctx.owner),
+        delegatee: { keyHash: ctx.cosigner.keyHash },
+        validFrom: await chainNowMs(),
+      }),
+    );
     const delegateHash = await signAndSubmit(ctx.owner, delegateTx);
     await waitForTx(provider, delegateHash);
     const delegated = await scriptOutputOf(
@@ -513,20 +506,19 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
     const ctx = await setup();
     const stakeUtxo = await createStakePosition(ctx, ctx.owner);
 
-    const withdrawTx = await buildWithdrawTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.stake.script,
-      stakeUtxo,
-      owner: { kind: "key", hash: ctx.owner.keyHash },
-      datum: stakeDatum(ctx.owner),
-      amount: 1_000n,
-      stakeTokenUnit: stakeTokenUnit(),
-      now: await chainNowMs(),
-      utxos: await ctx.owner.wallet.getUtxos(),
-      changeAddress: ctx.owner.address,
-      collateralUtxo: await collateralOf(ctx.owner),
-      customSlotConfig: slotConfig,
-    });
+    const withdrawTx = await buildWith(
+      provider,
+      ctx.owner,
+      withdrawParts({
+        script: ctx.stake.script,
+        stakeUtxo,
+        owner: { kind: "key", hash: ctx.owner.keyHash },
+        datum: stakeDatum(ctx.owner),
+        amount: 1_000n,
+        stakeTokenUnit: stakeTokenUnit(),
+        validFrom: await chainNowMs(),
+      }),
+    );
     const hash = await signAndSubmit(ctx.owner, withdrawTx);
     await waitForTx(provider, hash);
     const continued = await scriptOutputOf(provider, hash, ctx.stake.addr);
@@ -565,22 +557,21 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
         },
       ],
     };
-    const cosignTx = await buildCosignProposalTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.proposal.script,
-      proposalUtxo: proposal.utxo,
-      settingsUtxo: ctx.settingsUtxo,
-      datum: proposal.datum,
-      now: await chainNowMs(),
-      proposalDatum: cosignedDatum,
-      stakeScript: ctx.stake.script,
-      stakeUtxo: cosignerStake,
-      stakeDatum: cosignerStakeDatum,
-      utxos: await ctx.cosigner.wallet.getUtxos(),
-      changeAddress: ctx.cosigner.address,
-      collateralUtxo: await collateralOf(ctx.cosigner),
-      customSlotConfig: slotConfig,
-    });
+    const cosignTx = await buildWith(
+      provider,
+      ctx.cosigner,
+      cosignProposalParts({
+        script: ctx.proposal.script,
+        proposalUtxo: proposal.utxo,
+        settingsUtxo: ctx.settingsUtxo,
+        datum: proposal.datum,
+        validFrom: await chainNowMs(),
+        proposalDatum: cosignedDatum,
+        stakeScript: ctx.stake.script,
+        stakeUtxo: cosignerStake,
+        stakeDatum: cosignerStakeDatum,
+      }),
+    );
     const cosignHash = await signAndSubmit(ctx.cosigner, cosignTx);
     await waitForTx(provider, cosignHash);
     const cosigned = await scriptOutputOf(
@@ -614,18 +605,17 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
       kind: "Tally",
       votes: [0n],
     });
-    const endTx = await buildEndVotingStageTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.proposal.script,
-      proposalUtxo: voting.utxo,
-      datum: voting.datum,
-      now: await chainNowMs(),
-      continuationDatum: tallyDatum,
-      utxos: await ctx.owner.wallet.getUtxos(),
-      changeAddress: ctx.owner.address,
-      collateralUtxo: await collateralOf(ctx.owner),
-      customSlotConfig: slotConfig,
-    });
+    const endTx = await buildWith(
+      provider,
+      ctx.owner,
+      endVotingStageParts({
+        script: ctx.proposal.script,
+        proposalUtxo: voting.utxo,
+        datum: voting.datum,
+        validFrom: await chainNowMs(),
+        continuationDatum: tallyDatum,
+      }),
+    );
     const endHash = await signAndSubmit(ctx.owner, endTx);
     await waitForTx(provider, endHash);
     const tallyState = await scriptOutputOf(
@@ -635,24 +625,23 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
     );
 
     const countedVotes = [stakeBalance(voterStake)];
-    const tallyTx = await buildTallyTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.proposal.script,
-      proposalUtxo: tallyState,
-      settingsUtxo: ctx.settingsUtxo,
-      datum: tallyDatum,
-      now: await chainNowMs(),
-      continuationDatum: proposalDatum(voting.datum.startTime, {
-        kind: "Tally",
-        votes: countedVotes,
+    const tallyTx = await buildWith(
+      provider,
+      ctx.owner,
+      tallyParts({
+        script: ctx.proposal.script,
+        proposalUtxo: tallyState,
+        settingsUtxo: ctx.settingsUtxo,
+        datum: tallyDatum,
+        validFrom: await chainNowMs(),
+        continuationDatum: proposalDatum(voting.datum.startTime, {
+          kind: "Tally",
+          votes: countedVotes,
+        }),
+        voteScript: ctx.vote.script,
+        votes: [{ voteUtxo, ownerAddress: ctx.cosigner.address }],
       }),
-      voteScript: ctx.vote.script,
-      votes: [{ voteUtxo, ownerAddress: ctx.cosigner.address }],
-      utxos: await ctx.owner.wallet.getUtxos(),
-      changeAddress: ctx.owner.address,
-      collateralUtxo: await collateralOf(ctx.owner),
-      customSlotConfig: slotConfig,
-    });
+    );
     const tallyHash = await signAndSubmit(ctx.owner, tallyTx);
     await waitForTx(provider, tallyHash);
     const tallied = await scriptOutputOf(
@@ -680,18 +669,17 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
       kind: "Tally",
       votes: [0n],
     });
-    const endTx = await buildEndVotingStageTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.proposal.script,
-      proposalUtxo: voting.utxo,
-      datum: voting.datum,
-      now: await chainNowMs(),
-      continuationDatum: tallyDatum,
-      utxos: await ctx.owner.wallet.getUtxos(),
-      changeAddress: ctx.owner.address,
-      collateralUtxo: await collateralOf(ctx.owner),
-      customSlotConfig: slotConfig,
-    });
+    const endTx = await buildWith(
+      provider,
+      ctx.owner,
+      endVotingStageParts({
+        script: ctx.proposal.script,
+        proposalUtxo: voting.utxo,
+        datum: voting.datum,
+        validFrom: await chainNowMs(),
+        continuationDatum: tallyDatum,
+      }),
+    );
     const endHash = await signAndSubmit(ctx.owner, endTx);
     await waitForTx(provider, endHash);
     const tallyState = await scriptOutputOf(
@@ -707,17 +695,16 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
       TIMINGS.votingLength +
       TIMINGS.tallyLength;
     await waitUntilChainTimeMs(tallyEnd + PHASE_SLACK);
-    const endProposalTx = await buildEndProposalTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.proposal.script,
-      proposalUtxo: tallyState,
-      datum: tallyDatum,
-      now: await chainNowMs(),
-      utxos: await ctx.owner.wallet.getUtxos(),
-      changeAddress: ctx.owner.address,
-      collateralUtxo: await collateralOf(ctx.owner),
-      customSlotConfig: slotConfig,
-    });
+    const endProposalTx = await buildWith(
+      provider,
+      ctx.owner,
+      endProposalParts({
+        script: ctx.proposal.script,
+        proposalUtxo: tallyState,
+        datum: tallyDatum,
+        validFrom: await chainNowMs(),
+      }),
+    );
     const hash = await signAndSubmit(ctx.owner, endProposalTx);
     await waitForTx(provider, hash);
 
@@ -771,18 +758,17 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
       { kind: "Tally", votes: [0n] },
       [effect.hash],
     );
-    const endTx = await buildEndVotingStageTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.proposal.script,
-      proposalUtxo: voting.utxo,
-      datum: voting.datum,
-      now: await chainNowMs(),
-      continuationDatum: tallyDatum,
-      utxos: await ctx.owner.wallet.getUtxos(),
-      changeAddress: ctx.owner.address,
-      collateralUtxo: await collateralOf(ctx.owner),
-      customSlotConfig: slotConfig,
-    });
+    const endTx = await buildWith(
+      provider,
+      ctx.owner,
+      endVotingStageParts({
+        script: ctx.proposal.script,
+        proposalUtxo: voting.utxo,
+        datum: voting.datum,
+        validFrom: await chainNowMs(),
+        continuationDatum: tallyDatum,
+      }),
+    );
     const endHash = await signAndSubmit(ctx.owner, endTx);
     await waitForTx(provider, endHash);
     const tallyState = await scriptOutputOf(
@@ -791,25 +777,24 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
       ctx.proposal.addr,
     );
 
-    const tallyTx = await buildTallyTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.proposal.script,
-      proposalUtxo: tallyState,
-      settingsUtxo: ctx.settingsUtxo,
-      datum: tallyDatum,
-      now: await chainNowMs(),
-      continuationDatum: proposalDatum(
-        voting.datum.startTime,
-        { kind: "Tally", votes: [stakeBalance(voterStake)] },
-        [effect.hash],
-      ),
-      voteScript: ctx.vote.script,
-      votes: [{ voteUtxo, ownerAddress: ctx.cosigner.address }],
-      utxos: await ctx.owner.wallet.getUtxos(),
-      changeAddress: ctx.owner.address,
-      collateralUtxo: await collateralOf(ctx.owner),
-      customSlotConfig: slotConfig,
-    });
+    const tallyTx = await buildWith(
+      provider,
+      ctx.owner,
+      tallyParts({
+        script: ctx.proposal.script,
+        proposalUtxo: tallyState,
+        settingsUtxo: ctx.settingsUtxo,
+        datum: tallyDatum,
+        validFrom: await chainNowMs(),
+        continuationDatum: proposalDatum(
+          voting.datum.startTime,
+          { kind: "Tally", votes: [stakeBalance(voterStake)] },
+          [effect.hash],
+        ),
+        voteScript: ctx.vote.script,
+        votes: [{ voteUtxo, ownerAddress: ctx.cosigner.address }],
+      }),
+    );
     const tallyHash = await signAndSubmit(ctx.owner, tallyTx);
     await waitForTx(provider, tallyHash);
     const tallied = await scriptOutputOf(
@@ -846,15 +831,10 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
     winnerEffect?: WinnerEffect,
   ): Promise<EndProposalParams> {
     return {
-      txBuilder: newTxBuilder(provider),
       script: s.ctx.proposal.script,
       proposalUtxo: s.proposalUtxo,
       datum: s.tallyDatum,
-      now: await chainNowMs(),
-      utxos: await s.ctx.owner.wallet.getUtxos(),
-      changeAddress: s.ctx.owner.address,
-      collateralUtxo: await collateralOf(s.ctx.owner),
-      customSlotConfig: slotConfig,
+      validFrom: await chainNowMs(),
       winnerEffect,
     };
   }
@@ -865,8 +845,10 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
     // The closure's `EndProposal { winner }` redeemer (built from the winner
     // effect's hash) is checked against the tally by the proposal validator,
     // and the candidate's `am_i_the_winner` verifies the closure named it.
-    const tx = await buildEndProposalTx(
-      await endProposalParams(s, { script: s.effect.script }),
+    const tx = await buildWith(
+      provider,
+      s.ctx.owner,
+      endProposalParts(await endProposalParams(s, { script: s.effect.script })),
     );
     const hash = await signAndSubmit(s.ctx.owner, tx);
     await waitForTx(provider, hash);
@@ -882,7 +864,10 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
     const expectRejected = (params: EndProposalParams) =>
       expect(
         (async () =>
-          signAndSubmit(s.ctx.owner, await buildEndProposalTx(params)))(),
+          signAndSubmit(
+            s.ctx.owner,
+            await buildWith(provider, s.ctx.owner, endProposalParts(params)),
+          ))(),
       ).rejects.toThrow();
 
     // A strict winner above the execute threshold MUST run its bound effect:
@@ -901,17 +886,16 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
     const ctx = await setup();
     const stakeUtxo = await createStakePosition(ctx, ctx.owner);
 
-    const closeTx = await buildClosePositionTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.stake.script,
-      stakeUtxo,
-      owner: { kind: "key", hash: ctx.owner.keyHash },
-      now: await chainNowMs(),
-      utxos: await ctx.owner.wallet.getUtxos(),
-      changeAddress: ctx.owner.address,
-      collateralUtxo: await collateralOf(ctx.owner),
-      customSlotConfig: slotConfig,
-    });
+    const closeTx = await buildWith(
+      provider,
+      ctx.owner,
+      closePositionParts({
+        script: ctx.stake.script,
+        stakeUtxo,
+        owner: { kind: "key", hash: ctx.owner.keyHash },
+        validFrom: await chainNowMs(),
+      }),
+    );
     const hash = await signAndSubmit(ctx.owner, closeTx);
     await waitForTx(provider, hash);
 
@@ -992,17 +976,16 @@ describe.skipIf(!REACHABLE)("dao e2e (Yaci devnet)", () => {
 
     await expect(
       (async () => {
-        const tx = await buildClosePositionTx({
-          txBuilder: newTxBuilder(provider),
-          script: ctx.stake.script,
-          stakeUtxo: lockedStake,
-          owner: { kind: "key", hash: ctx.owner.keyHash },
-          now: await chainNowMs(),
-          utxos: await ctx.owner.wallet.getUtxos(),
-          changeAddress: ctx.owner.address,
-          collateralUtxo: await collateralOf(ctx.owner),
-          customSlotConfig: slotConfig,
-        });
+        const tx = await buildWith(
+          provider,
+          ctx.owner,
+          closePositionParts({
+            script: ctx.stake.script,
+            stakeUtxo: lockedStake,
+            owner: { kind: "key", hash: ctx.owner.keyHash },
+            validFrom: await chainNowMs(),
+          }),
+        );
         return signAndSubmit(ctx.owner, tx);
       })(),
     ).rejects.toThrow();

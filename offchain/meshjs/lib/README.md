@@ -1,6 +1,6 @@
 # @contracts-library/meshjs
 
-TypeScript transaction builders for the
+TypeScript transaction parts for the
 [Cardano Contracts Library](https://github.com/input-output-hk/contracts-library):
 standardized, reusable smart contracts, each shipped as Aiken validators plus an
 off-chain SDK and a specification. This package is the off-chain SDK, built on
@@ -23,13 +23,15 @@ npm install @contracts-library/meshjs@next @meshsdk/core @meshsdk/core-cst
 
 ## Quick start
 
-Each builder takes a `MeshTxBuilder` plus the contract's parameters and returns
-an unsigned transaction (CBOR hex) for your wallet to sign and submit. Locking
-100 ada in a 30-day linear vesting schedule:
+Each action takes the contract's parameters and returns the parts of its
+transaction. A Mesh `TxBuilder` builds them: it selects the payer's inputs,
+collateral and change, measures the scripts, and returns an unsigned
+transaction (CBOR hex) for your wallet to sign and submit. You can add your own
+parts alongside. Locking 100 ada in a 30-day linear vesting schedule:
 
 ```ts
-import { BlockfrostProvider, MeshTxBuilder, MeshWallet } from "@meshsdk/core";
-import { buildLockTx, type VestingDatum } from "@contracts-library/meshjs";
+import { BlockfrostProvider, MeshWallet, TxBuilder } from "@meshsdk/core";
+import { lockParts, type VestingDatum } from "@contracts-library/meshjs";
 
 const provider = new BlockfrostProvider(BLOCKFROST_KEY);
 const wallet = new MeshWallet({ networkId: 0, fetcher: provider, submitter: provider, key: { /* ... */ } });
@@ -45,18 +47,15 @@ const datum: VestingDatum = {
   recoveryTime: now + 60 * day,
 };
 
-const unsignedTx = await buildLockTx({
-  txBuilder: new MeshTxBuilder({ fetcher: provider, submitter: provider }),
-  datum,
-  utxos: await wallet.getUtxos(),
-  changeAddress: await wallet.getChangeAddress(),
-  networkId: 0,
+const txBuilder = new TxBuilder({ network: "preprod", provider });
+const { tx } = await txBuilder.build(lockParts({ datum, networkId: 0 }), {
+  payer: wallet,
 });
-const txHash = await wallet.submitTx(await wallet.signTx(unsignedTx));
+const txHash = await wallet.submitTx(await wallet.signTx(tx));
 ```
 
-The beneficiary then claims with `buildClaimTx`, and after `recoveryTime` the
-locker can take back what is left with `buildCancelTx`. The
+The beneficiary then claims with `claimParts`, and after `recoveryTime` the
+locker can take back what is left with `cancelParts`. The
 [vesting usage guide](https://github.com/input-output-hk/contracts-library/blob/main/docs/vesting/usage.md)
 walks through the whole flow.
 
@@ -64,14 +63,14 @@ walks through the whole flow.
 
 Everything is exported from the package root.
 
-| Contract | What it does | Main builders | Docs |
+| Contract | What it does | Main actions | Docs |
 | --- | --- | --- | --- |
-| Linear vesting | Locks assets for one beneficiary and releases them continuously between a start and an end time. | `buildLockTx`, `buildClaimTx`, `buildCancelTx` | [usage](https://github.com/input-output-hk/contracts-library/blob/main/docs/vesting/usage.md) · [spec](https://github.com/input-output-hk/contracts-library/blob/main/docs/vesting/spec.md) |
-| DAO | Token-based governance: stake into positions, propose, vote with stake-weighted power, run the winning effect. | `buildCreateStakePositionTx`, `buildCreateProposalTx`, `buildVoteTx`, `buildTallyTx`, … | [usage](https://github.com/input-output-hk/contracts-library/blob/main/docs/dao/usage.md) · [spec](https://github.com/input-output-hk/contracts-library/blob/main/docs/dao/spec.md) |
-| Settings | One NFT-identified UTxO holding another protocol's settings, changed through a governed propose → apply flow. | `buildLaunchTx`, `buildProposeTx`, `buildApplyTx`, `buildCloseTx` | [usage](https://github.com/input-output-hk/contracts-library/blob/main/docs/settings/usage.md) · [spec](https://github.com/input-output-hk/contracts-library/blob/main/docs/settings/spec.md) |
-| Smart wallet | Funds behind an M-of-N signature floor plus pluggable withdraw-0 rules (spending limits, allow/deny lists, …). | `buildWalletMintTx`, `buildWalletSpendTx`, `buildWalletUpdatePermissionsTx`, … | [usage](https://github.com/input-output-hk/contracts-library/blob/main/docs/smart-wallet/usage.md) · [spec](https://github.com/input-output-hk/contracts-library/blob/main/docs/smart-wallet/spec.md) |
-| Event-triggered assets | A tokenized bond: ADA-backed vaults issue CIP-113 certificates that claim coupons until maturity. | `buildCreateVaultTx`, `buildBondDepositTx`, `buildClaimOwnerTx`, `buildRedeemTx`, … | [usage](https://github.com/input-output-hk/contracts-library/blob/main/docs/event-triggered-assets/usage.md) · [spec](https://github.com/input-output-hk/contracts-library/blob/main/docs/event-triggered-assets/spec.md) |
-| Upgradeability | Evolve a deployed protocol by migration or through a governed registry of script hashes. | `buildRegistryProposeTx`, `buildRegistryApplyTx`, `readRegistry`, `addDelegateInvocation` | [usage](https://github.com/input-output-hk/contracts-library/blob/main/docs/upgradeability/usage.md) · [spec](https://github.com/input-output-hk/contracts-library/blob/main/docs/upgradeability/spec.md) |
+| Linear vesting | Locks assets for one beneficiary and releases them continuously between a start and an end time. | `lockParts`, `claimParts`, `cancelParts` | [usage](https://github.com/input-output-hk/contracts-library/blob/main/docs/vesting/usage.md) · [spec](https://github.com/input-output-hk/contracts-library/blob/main/docs/vesting/spec.md) |
+| DAO | Token-based governance: stake into positions, propose, vote with stake-weighted power, run the winning effect. | `createStakePositionParts`, `createProposalParts`, `voteParts`, `tallyParts`, … | [usage](https://github.com/input-output-hk/contracts-library/blob/main/docs/dao/usage.md) · [spec](https://github.com/input-output-hk/contracts-library/blob/main/docs/dao/spec.md) |
+| Settings | One NFT-identified UTxO holding another protocol's settings, changed through a governed propose → apply flow. | `launchParts`, `proposeParts`, `applyParts`, `closeParts` | [usage](https://github.com/input-output-hk/contracts-library/blob/main/docs/settings/usage.md) · [spec](https://github.com/input-output-hk/contracts-library/blob/main/docs/settings/spec.md) |
+| Smart wallet | Funds behind an M-of-N signature floor plus pluggable withdraw-0 rules (spending limits, allow/deny lists, …). | `walletMintParts`, `walletSpendParts`, `walletUpdatePermissionsParts`, … | [usage](https://github.com/input-output-hk/contracts-library/blob/main/docs/smart-wallet/usage.md) · [spec](https://github.com/input-output-hk/contracts-library/blob/main/docs/smart-wallet/spec.md) |
+| Event-triggered assets | A tokenized bond: ADA-backed vaults issue CIP-113 certificates that claim coupons until maturity. | `createVaultParts`, `bondDepositParts`, `claimOwnerParts`, `redeemParts`, … | [usage](https://github.com/input-output-hk/contracts-library/blob/main/docs/event-triggered-assets/usage.md) · [spec](https://github.com/input-output-hk/contracts-library/blob/main/docs/event-triggered-assets/spec.md) |
+| Upgradeability | Evolve a deployed protocol by migration or through a governed registry of script hashes. | `registryProposeParts`, `registryApplyParts`, `readRegistry`, `delegateInvocationParts` | [usage](https://github.com/input-output-hk/contracts-library/blob/main/docs/upgradeability/usage.md) · [spec](https://github.com/input-output-hk/contracts-library/blob/main/docs/upgradeability/spec.md) |
 
 The upgradeability counter demo lives in a separate entry point,
 `@contracts-library/meshjs/examples/upgradeability`. It is non-normative and
@@ -80,11 +79,11 @@ not meant for production.
 ## Shared building blocks
 
 - **Pluggable authorization.** Where an action is authorized by a credential, a
-  key credential authorizes by signing (the builder adds the required signer), and
-  a script credential (a multisig, a DAO, a smart wallet) authorizes by running
-  in the same transaction as a withdraw-0. Pass an `authorizer` describing the
-  script and the builder wires it in. See `applyAuthorization` and
-  `ScriptAuthorizer`.
+  key credential authorizes by signing (the parts include the required signer),
+  and a script credential (a multisig, a DAO, a smart wallet) authorizes by
+  running in the same transaction as a withdraw-0. Pass an `authorizer`
+  describing the script and the parts include its withdrawal. See
+  `authorizationParts` and `ScriptAuthorizer`.
 - **Withdraw-0 helpers:** `registerWithdrawalScript`, `invokeWithdrawalScript`,
   `deregisterWithdrawalScript`.
 - **Data encoders:** a `*ToData` encoder for every datum, redeemer and script
@@ -110,9 +109,12 @@ released at the same version as this package.
 
 ## Networks
 
-Time-bounded builders turn POSIX milliseconds into slots using the slot config
-for `network` (`preview`, `preprod` or `mainnet`). On any other chain, such as
-a local Yaci devnet, pass that chain's slot config as `customSlotConfig`.
+Parts take validity times in POSIX milliseconds; the `TxBuilder` turns them
+into slots with its own `network` (`"preview"`, `"preprod"` or `"mainnet"`).
+On any other chain, such as a local Yaci devnet, give the builder
+`customNetwork(...)` with that chain's slot clock. Where a validator compares a
+validity bound with a datum field (a DAO proposal's start, a bond deposit's
+start), pass a slot start: `slotStart(txBuilder, time)` gives one.
 
 ## Links
 

@@ -7,10 +7,11 @@
 export { opaqueRedeemer, registryFromUtxo, registryToData } from "./datum.js";
 export * from "./types.js";
 export {
-  addDelegateInvocation,
-  buildRegistryApplyTx,
-  buildRegistryProposeTx,
   type DelegateInvocationParams,
+  delegateInvocationParts,
   type RegistryProposeParams,
   readRegistry,
+  registeredDelegate,
+  registryApplyParts,
+  registryProposeParts,
 } from "./upgradeability.js";

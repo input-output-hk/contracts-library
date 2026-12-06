@@ -12,50 +12,49 @@
  */
 
 import {
-  type MeshTxBuilder,
+  type CertificatePart,
+  certificate,
   mConStr0,
   type PlutusScript,
   resolveScriptHash,
-  serializeRewardAddress,
 } from "@meshsdk/core";
 
-/**
- * Publish a withdrawal script's stake credential: emit a `RegisterCredential`
- * certificate and wire in the script witness + cert redeemer so its `publish`
- * handler runs (CIP-69). The smart wallet requires this on `Mint` /
- * `UpdatePermissions` whenever a script is added to the `spenders` or
- * `depositors` map; an upgradeability delegate needs it once before its
- * first withdraw-0.
- */
-export function registerWithdrawalScript(
-  txBuilder: MeshTxBuilder,
-  script: PlutusScript,
-  networkId: 0 | 1 = 0,
-): void {
-  const scriptHash = resolveScriptHash(script.code, script.version);
-  const rewardAddress = serializeRewardAddress(scriptHash, true, networkId);
-  txBuilder
-    .registerStakeCertificate(rewardAddress)
-    .certificateScript(script.code, script.version)
-    .certificateRedeemerValue(mConStr0([]));
+/** The stake credential of a withdrawal script. */
+function scriptStake(script: PlutusScript) {
+  return {
+    type: "SCRIPT" as const,
+    value: resolveScriptHash(script.code, script.version),
+  };
 }
 
 /**
- * Unregister a withdrawal script's stake credential: emit an
- * `UnregisterCredential` certificate and wire in the script witness + cert
- * redeemer so its `publish` handler runs (CIP-69). The smart wallet requires this on
+ * Publish a withdrawal script's stake credential: a `RegisterCredential`
+ * certificate with the script as its witness, so its `publish` handler runs
+ * (CIP-69). The smart wallet requires this on `Mint` / `UpdatePermissions`
+ * whenever a script is added to the `spenders` or `depositors` map; an
+ * upgradeability delegate needs it once before its first withdraw-0.
+ */
+export function registerWithdrawalScript(
+  script: PlutusScript,
+): CertificatePart {
+  return certificate.stakeRegistration({
+    stake: scriptStake(script),
+    witness: { plutus: script, redeemer: { data: mConStr0([]) } },
+  });
+}
+
+/**
+ * Unregister a withdrawal script's stake credential: an
+ * `UnregisterCredential` certificate with the script as its witness, so its
+ * `publish` handler runs (CIP-69). The smart wallet requires this on
  * `UpdatePermissions` (removed scripts) and `Close` (every script in either
  * map).
  */
 export function deregisterWithdrawalScript(
-  txBuilder: MeshTxBuilder,
   script: PlutusScript,
-  networkId: 0 | 1 = 0,
-): void {
-  const scriptHash = resolveScriptHash(script.code, script.version);
-  const rewardAddress = serializeRewardAddress(scriptHash, true, networkId);
-  txBuilder
-    .deregisterStakeCertificate(rewardAddress)
-    .certificateScript(script.code, script.version)
-    .certificateRedeemerValue(mConStr0([]));
+): CertificatePart {
+  return certificate.stakeDeregistration({
+    stake: scriptStake(script),
+    witness: { plutus: script, redeemer: { data: mConStr0([]) } },
+  });
 }

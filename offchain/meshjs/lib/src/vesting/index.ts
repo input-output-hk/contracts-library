@@ -17,13 +17,13 @@ export {
 export * from "./types.js";
 export {
   assertLockValue,
-  buildCancelTx,
-  buildClaimTx,
-  buildLockTx,
   type CancelParams,
   type ClaimParams,
+  cancelParts,
+  claimParts,
   type LockParams,
   type LockValueOptions,
+  lockParts,
   vestingScript,
   vestingScriptAddress,
 } from "./vesting.js";

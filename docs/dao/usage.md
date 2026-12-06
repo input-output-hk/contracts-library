@@ -28,7 +28,7 @@ reference input.
 | Part | Where |
 |---|---|
 | On-chain validators | [`onchain/validators/dao/`](../../onchain/validators/dao/) (+ composable predicates in [`onchain/lib/dao/`](../../onchain/lib/dao/)) |
-| MeshJS builders | [`offchain/meshjs/lib/src/dao/`](../../offchain/meshjs/lib/src/dao/) |
+| MeshJS library | [`offchain/meshjs/lib/src/dao/`](../../offchain/meshjs/lib/src/dao/) |
 | Tx3 protocol + client | [`offchain/tx3/dao/`](../../offchain/tx3/dao/) |
 | Compiled blueprint | [`onchain/plutus.json`](../../onchain/plutus.json) |
 
@@ -177,7 +177,11 @@ hashes.
 
 ## Stake positions (MeshJS)
 
-The MeshJS builders are the primary developer-facing API. Install:
+The MeshJS parts are the primary developer-facing API. Each action returns the
+parts of its transaction; a Mesh `TxBuilder` (`new TxBuilder({ network,
+provider })`) builds them, selecting the payer's inputs, collateral and change.
+Redeemers that point at outputs find their index in the final transaction.
+Install:
 
 ```sh
 npm install @contracts-library/meshjs @meshsdk/core
@@ -190,22 +194,20 @@ stake is `total − frozen`. A lock expires when `unlock_time <= now`.
 ### Create a position
 
 Ownership is established by proof-of-spend of the `seedUtxo`, with no signature
-check on-chain (though the builder adds the owner as a required signer for
-key credentials):
+check on-chain (though the parts add the owner as a required signer for key
+credentials):
 
 ```ts
-await buildCreateStakePositionTx({
-  txBuilder,
-  script: stake,
-  seedUtxo,                        // the owner's UTxO: mint seed + funds the first stake
-  owner: { keyHash: ownerKeyHash },
-  datum: { owner: { kind: "key", hash: ownerKeyHash }, delegatee: null, locks: [] },
-  stakedTokens: [{ unit: stakeTokenUnit, quantity: "1000" }],
-  utxos: ownerUtxos,
-  changeAddress: ownerAddress,
-  collateralUtxo,
-  network: "preprod",
-});
+await txBuilder.build(
+  createStakePositionParts({
+    script: stake,
+    seedUtxo,                        // the owner's UTxO: mint seed + funds the first stake
+    owner: { keyHash: ownerKeyHash },
+    datum: { owner: { kind: "key", hash: ownerKeyHash }, delegatee: null, locks: [] },
+    stakedTokens: [{ unit: stakeTokenUnit, quantity: "1000" }],
+  }),
+  { payer: wallet },
+);
 ```
 
 The position NFT name is derived automatically from the seed
@@ -214,28 +216,31 @@ The position NFT name is derived automatically from the seed
 ### Position maintenance
 
 Deposit, withdraw, delegate, and close all spend the position UTxO and share
-the `StakeSpendParams` base (plus `owner`, `now`, wallets, collateral).
-**You supply the continuation datum**, including pruning expired locks,
-while the builder sets the validity lower bound from `now`:
+the `StakeSpendParams` base (`script`, `stakeUtxo`, `owner`, `validFrom`).
+**You supply the continuation datum**, including pruning expired locks, while
+the parts set the validity lower bound to `validFrom`:
 
 ```ts
 const pruned = { ...positionDatum, locks: pruneExpired(positionDatum.locks, now) };
 
-await buildDepositTx({
-  txBuilder, script: stake,
-  stakeUtxo: position,
-  datum: pruned,
-  addedTokens: [{ unit: stakeTokenUnit, quantity: "500" }],
-  owner: positionDatum.owner,
-  now, utxos, changeAddress, collateralUtxo, network: "preprod",
-});
+await txBuilder.build(
+  depositParts({
+    script: stake,
+    stakeUtxo: position,
+    datum: pruned,
+    addedTokens: [{ unit: stakeTokenUnit, quantity: "500" }],
+    owner: positionDatum.owner,
+    validFrom: now,
+  }),
+  { payer: wallet },
+);
 ```
 
-- `buildWithdrawTx`: takes `amount: bigint` and `stakeTokenUnit`; must not
+- `withdrawParts`: takes `amount: bigint` and `stakeTokenUnit`; must not
   exceed the free stake.
-- `buildDelegateTx`: takes `delegatee: { keyHash } | null` (set, change, or
+- `delegateParts`: takes `delegatee: { keyHash } | null` (set, change, or
   clear); locks pass through untouched.
-- `buildClosePositionTx`: burns the position NFT and returns everything;
+- `closePositionParts`: burns the position NFT and returns everything;
   **all locks must already be expired**.
 
 ## Proposal lifecycle (MeshJS)
@@ -247,68 +252,71 @@ mints the proposal NFT. Requires the settings UTxO as a reference input
 (both the `create` threshold and the sibling hashes are read on-chain):
 
 ```ts
-const now = Date.now();
 const proposalTokenName = nftNameFromRef(position.input); // NFT name = hash of the position's ref
 
-// The builder pins `start_time` to the create transaction's validity upper
-// bound and the draft lock to `start_time + draft_length`;
-// `createProposalTiming` predicts both (same window) so the datums below
-// match what gets submitted.
-const timing = createProposalTiming({ now, slotConfig });
+// The validator pins `start_time` to the create transaction's validity upper
+// bound and the draft lock to `start_time + draft_length`. `validUntil` is
+// that bound, so it must be a slot start: `slotStart` gives one.
+const validFrom = slotStart(txBuilder, Date.now());
+const startTime = slotStart(txBuilder, validFrom + 30_000);
 
-await buildCreateProposalTx({
-  txBuilder,
-  proposalScript: proposal,
-  stakeScript: stake,
-  stakeUtxo: position,
-  stakeDatum: {
-    ...positionDatum,
-    locks: [...positionDatum.locks,
-      { proposalId: proposalTokenName,
-        unlockTime: timing.startTime + settings.timings.draftLength,
-        stake: positionStake }],
-  },
-  settingsUtxo,
-  proposalDatum: {
-    thresholds: settings.thresholds,   // snapshotted; immutable hereafter
-    timingConfig: settings.timings,
-    startTime: timing.startTime,
-    status: { kind: "Draft", cosigningStake: positionStake },
-    results: [effectHash],             // one effect hash per vote option
-  },
-  now,
-  utxos, changeAddress, collateralUtxo, network: "preprod",
-});
+await txBuilder.build(
+  createProposalParts({
+    proposalScript: proposal,
+    stakeScript: stake,
+    stakeUtxo: position,
+    stakeDatum: {
+      ...positionDatum,
+      locks: [...positionDatum.locks,
+        { proposalId: proposalTokenName,
+          unlockTime: startTime + settings.timings.draftLength,
+          stake: positionStake }],
+    },
+    settingsUtxo,
+    proposalDatum: {
+      thresholds: settings.thresholds,   // snapshotted; immutable hereafter
+      timingConfig: settings.timings,
+      startTime,
+      status: { kind: "Draft", cosigningStake: positionStake },
+      results: [effectHash],             // one effect hash per vote option
+    },
+    validFrom,
+    validUntil: startTime,
+  }),
+  { payer: wallet },
+);
 ```
 
 The creator's staked amount must meet the `create` threshold at creation
 time. The create transaction must be included before its validity upper
-bound. The builder sets a bounded window upward from `now` (30 slots by
-default; override with `validityWindowSlots`) and pins `start_time` to that
-upper bound, so the timeline cannot be backdated.
+bound. You choose that bound as `validUntil`; the parts write it into
+`start_time` (and the draft lock), so the timeline cannot be backdated. It must
+be a slot start, or the builder rounds the bound down and the validator
+rejects the mismatch.
 
 ### Draft phase: cosign, accept, reject
 
 ```ts
 // Cosign: another position commits its stake; must be included before draft_end.
-await buildCosignProposalTx({
-  txBuilder,
-  script: proposal,
-  proposalUtxo, datum: proposalDatum,
-  proposalDatum: {
-    ...proposalDatum,
-    status: { kind: "Draft", cosigningStake: currentCosignStake + cosignerStake },
-  },
-  stakeScript: stake,
-  stakeUtxo: cosignerPosition,
-  stakeDatum: {
-    ...cosignerDatum,
-    locks: [...cosignerDatum.locks,
-      { proposalId, unlockTime: draftEnd, stake: cosignerStake }],
-  },
-  settingsUtxo,                        // required: cosign reads the stake validator hash
-  now, utxos, changeAddress, collateralUtxo, network: "preprod",
-});
+await txBuilder.build(
+  cosignProposalParts({
+    script: proposal,
+    proposalUtxo, datum: proposalDatum,
+    proposalDatum: {
+      ...proposalDatum,
+      status: { kind: "Draft", cosigningStake: currentCosignStake + cosignerStake },
+    },
+    stakeScript: stake,
+    stakeUtxo: cosignerPosition,
+    stakeDatum: {
+      ...cosignerDatum,
+      locks: [...cosignerDatum.locks,
+        { proposalId, unlockTime: draftEnd, stake: cosignerStake }],
+    },
+    settingsUtxo,                        // required: cosign reads the stake validator hash
+  }),
+  { payer: wallet },
+);
 ```
 
 A position cannot cosign the same proposal twice while its lock is live, and
@@ -316,17 +324,22 @@ the cosigner's stake must meet the `cosign` threshold.
 
 ```ts
 // Accept: anyone can promote the draft once cosign stake >= the accept threshold.
-await buildAcceptDraftTx({
-  txBuilder, script: proposal, proposalUtxo, datum: proposalDatum,
-  continuationDatum: { ...proposalDatum, status: { kind: "Voting" } },
-  now, utxos, changeAddress, collateralUtxo, network: "preprod",
-});
+await txBuilder.build(
+  acceptDraftParts({
+    script: proposal, proposalUtxo, datum: proposalDatum,
+    continuationDatum: { ...proposalDatum, status: { kind: "Voting" } },
+  }),
+  { payer: wallet },
+);
 
 // Reject: after draft_end, anyone can burn an unaccepted draft.
-await buildRejectDraftTx({
-  txBuilder, script: proposal, proposalUtxo, datum: proposalDatum,
-  now, utxos, changeAddress, collateralUtxo, network: "preprod",
-});
+await txBuilder.build(
+  rejectDraftParts({
+    script: proposal, proposalUtxo, datum: proposalDatum,
+    validFrom: now,
+  }),
+  { payer: wallet },
+);
 ```
 
 ## Voting and tallying (MeshJS)
@@ -337,33 +350,34 @@ One transaction: spends the voter's position (recording a voting lock) and
 mints the vote artifact. The proposal UTxO is referenced, not spent:
 
 ```ts
-await buildVoteTx({
-  txBuilder,
-  voteScript: vote,
-  stakeScript: stake,
-  stakeUtxo: voterPosition,
-  stakeDatum: {
-    ...voterDatum,
-    locks: [...pruneExpired(voterDatum.locks, now),
-      { proposalId, unlockTime: votingEnd, stake: voterStake }],
-  },
-  proposalUtxo,                        // reference input
-  proposalDatum,
-  settingsUtxo,                        // required: vote reads the vote validator hash
-  voteDatum: {
-    stakeOwner: voterDatum.owner,
-    proposal: proposalTokenName,
-    votedOption: 0,                    // index into the proposal's `results`
-    stake: voterStake,                 // exact weight counted at tally
-  },
-  now,
-  utxos, changeAddress, collateralUtxo, network: "preprod",
-});
+await txBuilder.build(
+  voteParts({
+    voteScript: vote,
+    stakeScript: stake,
+    stakeUtxo: voterPosition,
+    stakeDatum: {
+      ...voterDatum,
+      locks: [...pruneExpired(voterDatum.locks, now),
+        { proposalId, unlockTime: votingEnd, stake: voterStake }],
+    },
+    proposalUtxo,                        // reference input
+    proposalDatum,
+    settingsUtxo,                        // required: vote reads the vote validator hash
+    voteDatum: {
+      stakeOwner: voterDatum.owner,
+      proposal: proposalTokenName,
+      votedOption: 0,                    // index into the proposal's `results`
+      stake: voterStake,                 // exact weight counted at tally
+    },
+    validFrom: now,
+  }),
+  { payer: wallet },
+);
 ```
 
 Authorization is `vote_auth` (the delegatee if set, else the owner). The
 voter's stake must meet the `vote` threshold and the inclusion deadline is
-`voting_end` (set by the builder from `proposalDatum`).
+`voting_end` (set by the parts from `proposalDatum`).
 
 **Cancel** (`VoteRedeemer::Cancel` + `BurnVotes`): the recorded
 `stake_owner` can burn an un-tallied vote at any time. There is no
@@ -380,20 +394,21 @@ to its recorded owner (tagged with the vote's output reference). The
 `ownerAddress` per vote must be the vote's recorded `stake_owner`:
 
 ```ts
-await buildTallyTx({
-  txBuilder,
-  script: proposal,
-  proposalUtxo,
-  datum: tallyDatum,
-  continuationDatum: {
-    ...tallyDatum,
-    status: { kind: "Tally", votes: countedTotals },  // consumed votes folded in
-  },
-  settingsUtxo,                        // required
-  voteScript: vote,
-  votes: votes.map((v) => ({ voteUtxo: v, ownerAddress: ownerAddressOf(v) })),
-  now, utxos, changeAddress, collateralUtxo, network: "preprod",
-});
+await txBuilder.build(
+  tallyParts({
+    script: proposal,
+    proposalUtxo,
+    datum: tallyDatum,
+    continuationDatum: {
+      ...tallyDatum,
+      status: { kind: "Tally", votes: countedTotals },  // consumed votes folded in
+    },
+    settingsUtxo,                        // required
+    voteScript: vote,
+    votes: votes.map((v) => ({ voteUtxo: v, ownerAddress: ownerAddressOf(v) })),
+  }),
+  { payer: wallet },
+);
 ```
 
 One proposal per tally transaction, and a canceled vote can never influence
@@ -402,18 +417,20 @@ transaction without being counted).
 
 ### End the proposal
 
-After `tally_end`, anyone closes the poll. The builder derives the strict
+After `tally_end`, anyone closes the poll. The parts derive the strict
 winner from the `EndProposal` redeemer you declare via `winnerEffect`.
 Pass it only when the winning option's total meets the `execute`
 threshold; otherwise omit it and the poll closes with nothing executed:
 
 ```ts
-await buildEndProposalTx({
-  txBuilder, script: proposal, proposalUtxo, datum: tallyDatum,
-  now,
-  winnerEffect: { script: effect },    // omit when there is no executable winner
-  utxos, changeAddress, collateralUtxo, network: "preprod",
-});
+await txBuilder.build(
+  endProposalParts({
+    script: proposal, proposalUtxo, datum: tallyDatum,
+    validFrom: now,
+    winnerEffect: { script: effect },    // omit when there is no executable winner
+  }),
+  { payer: wallet },
+);
 ```
 
 The declared effect runs as a withdraw-0 in the same transaction. Losing
@@ -582,7 +599,7 @@ Notes:
   `TallyVote { out_idx }` are counted; a `Cancel`-spent (or redeemer-less)
   vote halts the tally, which precludes tallying two proposals or mixing in
   a `Cancel` in one transaction. The Tx3 `tally` takes exactly one vote per
-  call; the MeshJS builder batches.
+  call; the MeshJS `tallyParts` batches.
 - **Vote cancellation has no deadline.** A voter can retract a vote
   mid-voting; the position's stake is freed when the lock expires, not at
   cancel time.
@@ -604,10 +621,10 @@ Notes:
   only lower-bounded (`now >= voting_end`), so someone must advance the poll
   promptly. Assume at least one honest actor (any voter wants their vote
   counted).
-- **Script credentials need manual wiring (MeshJS).** The DAO builders add
+- **Script credentials need manual wiring (MeshJS).** The DAO parts add
   required signers for key credentials only; to authorize by script
-  (multisig, DAO, smart wallet), attach the withdraw-0 authorizer to the
-  `txBuilder` yourself (see `applyAuthorization` in
+  (multisig, DAO, smart wallet), add the withdraw-0 authorizer's parts
+  yourself (see `authorizationParts` in
   [`offchain/meshjs/lib/src/authorization.ts`](../../offchain/meshjs/lib/src/authorization.ts)
   and ARCHITECTURE.md §3).
 
