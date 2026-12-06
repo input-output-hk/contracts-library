@@ -111,6 +111,13 @@ if (!reachable) {
   );
 }
 
+/**
+ * Which script refused a transaction, as the builder's local evaluator words
+ * it: a withdraw-0 (`REWARD`) or a certificate (`publish`) redeemer.
+ */
+const REJECTED_BY_WITHDRAW = /^withdrawal: script evaluation failed: Reward\[/;
+const REJECTED_BY_PUBLISH = /^certificate: script evaluation failed: Cert\[/;
+
 describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
   let provider: ReturnType<typeof makeProvider>;
   let slotConfig: Awaited<ReturnType<typeof devnetSlotConfig>>;
@@ -598,7 +605,7 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
           .complete();
         await signAndSubmit(governor, tx);
       })(),
-    ).rejects.toThrow(/purpose[^a-z]*publish/);
+    ).rejects.toThrow(REJECTED_BY_PUBLISH);
   });
 
   it("ticks the forwarder through the registered logic (forced)", async () => {
@@ -1008,7 +1015,7 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
           },
         ],
       }),
-    ).rejects.toThrow(/purpose[^a-z]*withdraw/);
+    ).rejects.toThrow(REJECTED_BY_WITHDRAW);
   });
 
   it("rejects a free mint of state tokens alongside a genuine tick", async () => {
@@ -1031,7 +1038,7 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
           },
         ],
       }),
-    ).rejects.toThrow(/purpose[^a-z]*withdraw/);
+    ).rejects.toThrow(REJECTED_BY_WITHDRAW);
   });
 
   it("a schema upgrade converts counters on touch, and a rollback strands converted ones", async () => {
@@ -1060,9 +1067,9 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
           },
         ],
       }),
-    ).rejects.toThrow(/purpose[^a-z]*withdraw/);
+    ).rejects.toThrow(REJECTED_BY_WITHDRAW);
     await expect(mintCounter(steppedScript)).rejects.toThrow(
-      /purpose[^a-z]*withdraw/,
+      REJECTED_BY_WITHDRAW,
     );
 
     // Convert on touch: the original counter continues as Stepped, step 1.
@@ -1106,7 +1113,7 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
           },
         ],
       }),
-    ).rejects.toThrow(/purpose[^a-z]*withdraw/);
+    ).rejects.toThrow(REJECTED_BY_WITHDRAW);
   });
 
   it("ignores a forged registry without the settings NFT", async () => {

@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@contracts-library/meshjs": "file:../meshjs/lib",
-    "@meshsdk/core": "^1.9.1",
+    "@meshsdk/core": "^2.0.1",
     "@noble/hashes": "2.4.0",
     "tx3-sdk": "^0.15.0"
   },

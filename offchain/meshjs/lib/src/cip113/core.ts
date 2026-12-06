@@ -136,11 +136,3 @@ export function withdrawalIndexOf(
   if (i === -1) throw new Error(`withdrawal ${target.hash} not in the set`);
   return i;
 }
-
-/**
- * Explicit per-redeemer execution budget for the real-core builders. Every
- * CIP-113 script here evaluates far below this (the heaviest observed is
- * ~0.6M mem), and keeping each budget bounded keeps multi-script transactions
- * under the 14M per-tx limit.
- */
-export const EX_UNITS = { mem: 1_500_000, steps: 700_000_000 };

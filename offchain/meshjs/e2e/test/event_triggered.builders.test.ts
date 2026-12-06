@@ -43,11 +43,13 @@ import {
   type WithdrawalKey,
 } from "@contracts-library/meshjs";
 import {
+  applyCborEncoding,
   DEFAULT_V1_COST_MODEL_LIST,
   DEFAULT_V2_COST_MODEL_LIST,
   DEFAULT_V3_COST_MODEL_LIST,
   MeshTxBuilder,
   pubKeyAddress,
+  resolveScriptHash,
   serializeAddressObj,
   type UTxO,
 } from "@meshsdk/core";
@@ -56,7 +58,6 @@ import { describe, expect, it } from "vitest";
 
 import { issuanceMintCompiledCode } from "../src/cip113/blueprint";
 import { applyCoreScripts } from "../src/cip113/scripts";
-import { ALWAYS_TRUE } from "../src/fixtures";
 
 // --------------------------------------------------------------- fixtures
 
@@ -142,17 +143,18 @@ function certificate(
 
 /** An authorizer whose script is read from a reference UTxO. */
 function refAuthorizer(
-  hash: string,
+  script: { cbor: string; hash: string },
   refTx: string,
 ): {
   authorizer: ScriptAuthorizer;
   ref: UTxO;
 } {
   const ref = utxo(refTx, PAYER, [lovelace(20_000_000)], {
-    scriptRef: ALWAYS_TRUE.cbor,
-    scriptHash: hash,
+    // Ledger `script` encoding: [3 (Plutus V3), script bytes].
+    scriptRef: `8203${script.cbor}`,
+    scriptHash: script.hash,
   });
-  return { authorizer: { reference: ref, scriptHash: hash }, ref };
+  return { authorizer: { reference: ref, scriptHash: script.hash }, ref };
 }
 
 /** A tx builder whose fetcher resolves only the given UTxOs. */
@@ -170,7 +172,15 @@ function builder(known: UTxO[]): MeshTxBuilder {
       DEFAULT_V3_COST_MODEL_LIST,
     ],
   };
-  const tb = new MeshTxBuilder({ fetcher: fetcher as never });
+  // The fixtures' scripts are stand-ins, so they are not evaluated: every
+  // redeemer keeps Mesh's default budget, which on a claim adds up past the
+  // per-transaction limit. These tests check indices, not budgets, so the
+  // limit is lifted.
+  const tb = new MeshTxBuilder({
+    fetcher: fetcher as never,
+    evaluator: null,
+    params: { maxTxExMem: "100000000", maxTxExSteps: "100000000000" },
+  });
   tb.setNetwork([
     DEFAULT_V1_COST_MODEL_LIST,
     DEFAULT_V2_COST_MODEL_LIST,
@@ -270,15 +280,42 @@ function refIndex(b: Built, u: UTxO): number {
 
 // ------------------------------------------------- item 4: index ordering
 
+/**
+ * The always-true fixture script padded with a nonce chosen so the script hash sorts before
+ * (`0000…`) or after (`ffff…`) every other withdrawal. The builder checks a
+ * reference script against the credential it witnesses, so the hashes must
+ * be real; scripts are not evaluated here, so the padding is harmless.
+ */
+function sortingScript(raw: string, prefix: string) {
+  const cbor = applyCborEncoding(raw);
+  const hash = resolveScriptHash(cbor, "V3");
+  if (!hash.startsWith(prefix)) throw new Error(`fixture hash ${hash}`);
+  return { cbor, hash };
+}
+
 const SIDES = [
-  { label: "sorting first", hash: "00".repeat(28), refTx: tx("00") },
-  { label: "sorting last", hash: "ff".repeat(28), refTx: tx("ff") },
-];
+  {
+    label: "sorting first",
+    script: sortingScript(
+      "5501010023259800a518a4d136564004ae6900001e88",
+      "0000",
+    ),
+    refTx: tx("00"),
+  },
+  {
+    label: "sorting last",
+    script: sortingScript(
+      "5501010023259800a518a4d136564004ae690000a213",
+      "ffff",
+    ),
+    refTx: tx("ff"),
+  },
+].map((side) => ({ ...side, hash: side.script.hash }));
 
 describe("builder indices include script-authorizer dependencies", () => {
   for (const side of SIDES) {
     it(`owner claim, script holder ${side.label}`, async () => {
-      const { authorizer, ref } = refAuthorizer(side.hash, side.refTx);
+      const { authorizer, ref } = refAuthorizer(side.script, side.refTx);
       const datum: CertificateDatum = {
         start: 0,
         commit: null,
@@ -309,7 +346,7 @@ describe("builder indices include script-authorizer dependencies", () => {
     });
 
     it(`transfer, script holder ${side.label}`, async () => {
-      const { authorizer, ref } = refAuthorizer(side.hash, side.refTx);
+      const { authorizer, ref } = refAuthorizer(side.script, side.refTx);
       const datum: CertificateDatum = {
         start: 0,
         commit: null,
@@ -343,7 +380,7 @@ describe("builder indices include script-authorizer dependencies", () => {
         ...config,
         issuer: { kind: "script", hash: side.hash },
       });
-      const { authorizer, ref } = refAuthorizer(side.hash, side.refTx);
+      const { authorizer, ref } = refAuthorizer(side.script, side.refTx);
       const datum: CertificateDatum = {
         start: 0,
         commit: { kind: "key" as const, hash: PAYER_KEY },

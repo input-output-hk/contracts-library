@@ -9,7 +9,6 @@ import {
   type CoreConfig,
   type CoreDeployment,
   type CoreRefs,
-  EX_UNITS,
   registryNodeToData,
   rewardAddressOf,
   scriptAddressOf,
@@ -21,7 +20,8 @@ import {
   type Account,
   collateralOf,
   type makeProvider,
-  newTxBuilderManualExUnits,
+  newTxBuilder,
+  registerStakeCredential,
   signAndSubmit,
   waitForTx,
 } from "../devnet";
@@ -118,7 +118,7 @@ export async function deployCore(
   const core = applyCoreScripts(config);
 
   async function complete(
-    builder: ReturnType<typeof newTxBuilderManualExUnits>,
+    builder: ReturnType<typeof newTxBuilder>,
   ): Promise<string> {
     // Refresh the payer's UTxOs per transaction: sequential genesis txs spend
     // each other's change, so a list captured once would offer already-spent
@@ -146,11 +146,10 @@ export async function deployCore(
   // attaching the script and a `publish` redeemer would leave an extraneous
   // redeemer. The withdraw-0 paths only need the reward account to exist.
   async function registerScriptStake(hash: string): Promise<void> {
-    await complete(
-      newTxBuilderManualExUnits(provider).registerStakeCertificate(
-        rewardAddressOf(hash, NETWORK_ID),
-      ),
+    const selectable = (await payer.wallet.getUtxos()).filter(
+      (u) => !reserved.has(outRefKey(u)),
     );
+    await registerStakeCredential(provider, payer, hash, selectable);
   }
 
   // 1. Register every withdraw-0 credential. The upgrade authority must be
@@ -168,7 +167,7 @@ export async function deployCore(
 
   // 2. Registry origin node.
   await complete(
-    newTxBuilderManualExUnits(provider)
+    newTxBuilder(provider)
       .txIn(
         registryRef.input.txHash,
         registryRef.input.outputIndex,
@@ -177,7 +176,7 @@ export async function deployCore(
       )
       .mintPlutusScriptV3()
       .mint("1", core.registryNodeCs, "")
-      .mintRedeemerValue(mConStr0([]), "Mesh", EX_UNITS)
+      .mintRedeemerValue(mConStr0([]))
       .mintingScript(core.registry.code)
       .txOut(scriptAddressOf(core.registryNodeCs, NETWORK_ID), [
         lovelace(),
@@ -205,7 +204,7 @@ export async function deployCore(
     core.paramsPolicy,
   );
   await complete(
-    newTxBuilderManualExUnits(provider)
+    newTxBuilder(provider)
       .txIn(
         cborRef.input.txHash,
         cborRef.input.outputIndex,
@@ -214,7 +213,7 @@ export async function deployCore(
       )
       .mintPlutusScriptV3()
       .mint("1", core.cborHexCs, ISSUANCE_CBOR_HEX_NAME)
-      .mintRedeemerValue(mConStr0([]), "Mesh", EX_UNITS)
+      .mintRedeemerValue(mConStr0([]))
       .mintingScript(core.issuanceCborHexMint.code)
       .txOut(scriptAddressOf(core.alwaysFailHash, NETWORK_ID), [
         lovelace(TEMPLATE_LOCK_ADA),
@@ -228,7 +227,7 @@ export async function deployCore(
   // 4. Upgrade-multisig config genesis: one-shot config NFT + approval tree
   //    held in a config UTxO at the upgrade authority's own address.
   await complete(
-    newTxBuilderManualExUnits(provider)
+    newTxBuilder(provider)
       .txIn(
         configRef.input.txHash,
         configRef.input.outputIndex,
@@ -237,7 +236,7 @@ export async function deployCore(
       )
       .mintPlutusScriptV3()
       .mint("1", core.upgradeMultisigHash, UPGRADE_MULTISIG_NAME)
-      .mintRedeemerValue(mConStr0([]), "Mesh", EX_UNITS)
+      .mintRedeemerValue(mConStr0([]))
       .mintingScript(core.upgradeMultisig.code)
       .txOut(scriptAddressOf(core.upgradeMultisigHash, NETWORK_ID), [
         lovelace(),
@@ -254,7 +253,7 @@ export async function deployCore(
   //    as a required signer — without it the withdraw-0 sees an empty
   //    signatory set (and the evaluated tx is rejected before submission).
   await complete(
-    newTxBuilderManualExUnits(provider)
+    newTxBuilder(provider)
       .txIn(
         paramsRef.input.txHash,
         paramsRef.input.outputIndex,
@@ -267,12 +266,12 @@ export async function deployCore(
       )
       .mintPlutusScriptV3()
       .mint("1", core.paramsPolicy, PROTOCOL_PARAMS_NAME)
-      .mintRedeemerValue(mConStr0([]), "Mesh", EX_UNITS)
+      .mintRedeemerValue(mConStr0([]))
       .mintingScript(core.protocolParams.code)
       .withdrawalPlutusScriptV3()
       .withdrawal(rewardAddressOf(core.upgradeMultisigHash, NETWORK_ID), "0")
       .withdrawalScript(core.upgradeMultisig.code)
-      .withdrawalRedeemerValue(mConStr0([]), "Mesh", EX_UNITS)
+      .withdrawalRedeemerValue(mConStr0([]))
       .requiredSignerHash(payer.keyHash)
       .txOut(scriptAddressOf(core.paramsPolicy, NETWORK_ID), [
         lovelace(),
