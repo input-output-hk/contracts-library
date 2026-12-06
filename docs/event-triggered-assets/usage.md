@@ -126,6 +126,12 @@ Before any instrument transaction, the core must be deployed:
 
 <!-- tab: MeshJS -->
 
+Each action below returns the parts of its transaction. A Mesh `TxBuilder`
+(`new TxBuilder({ network, provider })`) builds them with a payer, selecting
+its inputs, collateral and change. The redeemers that index the reference
+inputs (`params_idx`, `node_idx`) and the paired output read those positions
+from the final transaction.
+
 ## Deploying an instrument
 
 ```ts
@@ -159,29 +165,31 @@ one NFT per vault. The vault UTxO carries its `VaultDatum` (binding the
 coupon policy) and starts funded with the coupon reserve:
 
 ```ts
-import { buildCreateVaultTx } from "@contracts-library/meshjs";
+import { createVaultParts } from "@contracts-library/meshjs";
 
-await buildCreateVaultTx({
-  txBuilder,
-  deployment, bond,
-  vaultAda: 5_000_000n,        // coupon reserve + later deposits
-  funding, collateral, changeAddress,
-});
+await txBuilder.build(
+  createVaultParts({
+    deployment, bond,
+    vaultAda: 5_000_000n,        // coupon reserve + later deposits
+  }),
+  { payer: wallet },
+);
 ```
 
 Whoever creates a vault must fund it and keep it funded; the vault is an
 escrow. The owner can top it up at any time but cannot withdraw on-chain
-(§7). Top up a vault's coupon reserve with `buildVaultTopUpTx`:
+(§7). Top up a vault's coupon reserve with `vaultTopUpParts`:
 
 ```ts
-import { buildVaultTopUpTx } from "@contracts-library/meshjs";
+import { vaultTopUpParts } from "@contracts-library/meshjs";
 
-await buildVaultTopUpTx({
-  txBuilder,
-  bond, vault,                  // the vault UTxO to top up
-  amount: 2_000_000n,           // ADA added (any positive amount)
-  funding, collateral, changeAddress,
-});
+await txBuilder.build(
+  vaultTopUpParts({
+    bond, vault,                  // the vault UTxO to top up
+    amount: 2_000_000n,           // ADA added (any positive amount)
+  }),
+  { payer: wallet },
+);
 ```
 
 Never send ADA to the vault address with a plain transfer: a UTxO without the
@@ -203,16 +211,17 @@ logic, empty unfracking hook, empty global state). **No certificate is
 minted**: the same registration serves every later deposit:
 
 ```ts
-import { buildRegisterTx } from "@contracts-library/meshjs";
+import { registerParts } from "@contracts-library/meshjs";
 
-await buildRegisterTx({
-  txBuilder,
-  deployment, bond,
-  covering: deployment.refs.originNode, // the first insert covers the origin node
-  coveringNode: originNode,             // its datum (spent and re-emitted with
-                                        // `next` = cipPolicy)
-  funding, collateral, changeAddress,
-});
+await txBuilder.build(
+  registerParts({
+    deployment, bond,
+    covering: deployment.refs.originNode, // the first insert covers the origin node
+    coveringNode: originNode,             // its datum (spent and re-emitted with
+                                          // `next` = cipPolicy)
+  }),
+  { payer: wallet },
+);
 ```
 
 The issuer signs. The registration is checked by the minting logic's
@@ -226,21 +235,21 @@ the unit `principal` (I6). `start` must equal the transaction's finite
 validity upper bound:
 
 ```ts
-import { buildBondDepositTx } from "@contracts-library/meshjs";
+import { bondDepositParts, slotStart } from "@contracts-library/meshjs";
 
-const upperSlot = /* first slot at least ~30s ahead */;
-const start = /* POSIX-ms start time of upperSlot */;
+// ~30 s ahead, at a slot start: the builder keeps a slot-start bound exactly.
+const start = slotStart(txBuilder, Date.now() + 30_000);
 
-await buildBondDepositTx({
-  txBuilder,
-  deployment, bond,
-  node,                          // the registered RegistryNode UTxO
-  vault,                         // the chosen vault UTxO
-  depositorStakeHash: holderKeyHash,
-  start,                         // == the tx's validity upper bound
-  validHereafterSlot: upperSlot, // the slot whose upper bound is `start`
-  funding, collateral, changeAddress,
-});
+await txBuilder.build(
+  bondDepositParts({
+    deployment, bond,
+    node,                          // the registered RegistryNode UTxO
+    vault,                         // the chosen vault UTxO
+    depositorStakeHash: holderKeyHash,
+    start,                         // == the tx's validity upper bound (valid until `start`)
+  }),
+  { payer: wallet },
+);
 ```
 
 The certificate carries `commit: None` and the vault's `cnt_policy`; the
@@ -254,10 +263,10 @@ be cleared on an owner change. **Authorize** (§4.4) is a self-transfer that
 writes (or clears) the payout commitment, and only a self-transfer may change
 `commit`:
 
-| Builder | Purpose | Key args |
+| Parts | Purpose | Key args |
 | --- | --- | --- |
-| `buildTransferTx` | Plain transfer / owner change (§4.3) | `bond`, `node`, `certificate`, `recipientAddress`, `outputDatum`, `holderStakeHash` |
-| `buildAuthorizeTx` | Opt-in/out of the issuer trigger (§4.4) | `bond`, `node`, `certificate`, `datum`, `commit` (`{ kind: "key", hash }` to commit, `null` to revoke); a `{ kind: "script", hash }` commit also needs `scriptCommitSpendsWithoutDatum: true` |
+| `transferParts` | Plain transfer / owner change (§4.3) | `bond`, `node`, `certificate`, `recipientAddress`, `outputDatum`, `holderStakeHash` |
+| `authorizeParts` | Opt-in/out of the issuer trigger (§4.4) | `bond`, `node`, `certificate`, `datum`, `commit` (`{ kind: "key", hash }` to commit, `null` to revoke); a `{ kind: "script", hash }` commit also needs `scriptCommitSpendsWithoutDatum: true` |
 
 Both spend the certificate through the transfer dispatch chain and preserve
 `start` and `cnt_policy` byte-for-byte.
@@ -272,25 +281,26 @@ committed payment credential as a plain enterprise output, with no stake
 credential, datum or reference script (I9):
 
 ```ts
-import { buildClaimIssuerTx } from "@contracts-library/meshjs";
+import { claimIssuerParts } from "@contracts-library/meshjs";
 
 const step = 1;                       // 1-indexed: burns step 0, mints step 1
-await buildClaimIssuerTx({
-  txBuilder,
-  deployment, bond,
-  node,
-  certificate,                        // the committed certificate UTxO
-  step,
-  datum,                              // the preserved certificate datum
-  payoutAddress,                      // enterprise address; payment credential = the commit
-  validFromSlot,                      // first slot reaching start + step * interval
-  funding, collateral, changeAddress,
-});
+await txBuilder.build(
+  claimIssuerParts({
+    deployment, bond,
+    node,
+    certificate,                        // the committed certificate UTxO
+    step,
+    datum,                              // the preserved certificate datum
+    payoutAddress,                      // enterprise address; payment credential = the commit
+    validFrom,                          // POSIX ms reaching start + step * interval
+  }),
+  { payer: wallet },
+);
 ```
 
-| Builder | Purpose | Key args |
+| Parts | Purpose | Key args |
 | --- | --- | --- |
-| `buildClaimOwnerTx` | Owner-signed claim (§4.5) | same as above + `couponAddress`, `holderStakeHash` (coupon delivered to the holder) |
+| `claimOwnerParts` | Owner-signed claim (§4.5) | same as above + `couponAddress`, `holderStakeHash` (coupon delivered to the holder) |
 
 Every advance **carries its coupon**: the minting logic's `Advance` mode
 requires the coupon mint, and the coupon policy validates its amount and
@@ -308,16 +318,17 @@ over the named amount comes from the payer's wallet, so the vault's loss stays
 exactly the burned value:
 
 ```ts
-import { buildRedeemTx } from "@contracts-library/meshjs";
+import { redeemParts } from "@contracts-library/meshjs";
 
-await buildRedeemTx({
-  txBuilder,
-  deployment, bond,
-  vault: vaultUtxo,
-  coupons: [couponUtxo /*, … one entry per coupon UTxO being burned */],
-  payouts: [{ address: holderAddress, amount: 1040n }],
-  funding, collateral, changeAddress,
-});
+await txBuilder.build(
+  redeemParts({
+    deployment, bond,
+    vault: vaultUtxo,
+    coupons: [couponUtxo /*, … one entry per coupon UTxO being burned */],
+    payouts: [{ address: holderAddress, amount: 1040n }],
+  }),
+  { payer: wallet },
+);
 ```
 
 Anyone can submit it; the coupon holder signs the spend. Redemption spends
@@ -335,27 +346,28 @@ spent UTxO's address and datum byte-for-byte (the issuer can trigger but never
 redirect, stake or lock the coupon):
 
 ```ts
-import { buildGraduateIssuerTx } from "@contracts-library/meshjs";
+import { graduateIssuerParts } from "@contracts-library/meshjs";
 
 const final = bond.config.amounts.length;   // N, the maturity step
-await buildGraduateIssuerTx({
-  txBuilder,
-  deployment, bond,
-  node,
-  certificate,                        // the committed certificate at step N
-  step: final,
-  datum,
-  payoutAddress,                      // enterprise address; must be the commit
-  validFromSlot,                      // first slot reaching start + N * interval
-  funding, collateral, changeAddress,
-});
+await txBuilder.build(
+  graduateIssuerParts({
+    deployment, bond,
+    node,
+    certificate,                        // the committed certificate at step N
+    step: final,
+    datum,
+    payoutAddress,                      // enterprise address; must be the commit
+    validFrom,                          // POSIX ms reaching start + N * interval
+  }),
+  { payer: wallet },
+);
 ```
 
-| Builder | Purpose | Key args |
+| Parts | Purpose | Key args |
 | --- | --- | --- |
-| `buildGraduateOwnerTx` | Owner-signed retirement (§4.7) | `bond`, `node`, `certificate`, `step`, `couponAddress`, `holderStakeHash`, `validFromSlot` (no continuation) |
+| `graduateOwnerParts` | Owner-signed retirement (§4.7) | `bond`, `node`, `certificate`, `step`, `couponAddress`, `holderStakeHash`, `validFrom` (no continuation) |
 
-Finally, redeem the principal coupon at the vault with `buildRedeemTx`. The
+Finally, redeem the principal coupon at the vault with `redeemParts`. The
 vault pays the principal back and the unit is settled.
 
 <!-- tab: Tx3 -->
@@ -577,7 +589,7 @@ Notes:
   datum, and a Plutus V1/V2 script cannot spend an output without one, so every
   coupon and the principal the issuer pays to such a `commit` would be locked
   forever. Commit a key, a native script, or a Plutus V3 script that accepts a
-  missing datum. `buildAuthorizeTx` rejects a script commit unless you pass
+  missing datum. `authorizeParts` rejects a script commit unless you pass
   `scriptCommitSpendsWithoutDatum: true` to confirm you have checked this; the
   builder cannot read the script's language from its hash.
 - **The issuer path is enforced by the CIP-113 core.** A certificate spend is a
@@ -592,7 +604,7 @@ Notes:
   `vault_nft_cs` NFT; the deposit, top-up and redemption require it, so a fake
   output at the vault address can never back a certificate. Creation is out of
   scope; the vault is an escrow with no owner withdrawal path (§7), so fund it
-  through `buildBondDepositTx`/`buildVaultTopUpTx`. ADA sent to the vault
+  through `bondDepositParts`/`vaultTopUpParts`. ADA sent to the vault
   address without the NFT and inline datum is locked forever.
 - **Names are raw bytes.** The certificate's name is its step, exactly one
   byte (`N ≤ 255`); a coupon's name is the decimal bytes of its lovelace value

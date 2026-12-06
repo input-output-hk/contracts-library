@@ -116,9 +116,12 @@ adding the Settings UTxO to its transactions as a **reference input**:
 
 <!-- tab: MeshJS -->
 
-## Off-chain usage: MeshJS builders
+## Off-chain usage: MeshJS parts
 
-The MeshJS builders are the primary developer-facing API. Install:
+The MeshJS parts are the primary developer-facing API. Each action returns the
+parts of its transaction; a Mesh `TxBuilder` builds them, selecting the payer's
+inputs, collateral and change. Redeemers that point at the Settings output find
+its index in the final transaction, so you never pass one. Install:
 
 ```sh
 npm install @contracts-library/meshjs @meshsdk/core
@@ -152,97 +155,89 @@ variant (values must be `Constr(0, [_])`).
 ### 2. Launch
 
 ```ts
-await buildLaunchTx({
-  txBuilder,                    // a MeshTxBuilder wired to your provider/wallet
-  script,
-  seedUtxo,                     // must be the same UTxO the script was parameterized with
-  datum: { current: initialValue, next: null, nextApply: null },
-  outputIndex: 0,               // index of the Settings output
-  utxos: applierUtxos,
-  changeAddress: applierAddress,
-  collateralUtxo,
-  applyAuth: params.applyAuth,
-  network: "preprod",
-});
+const txBuilder = new TxBuilder({ network: "preprod", provider });
+
+const { tx } = await txBuilder.build(
+  launchParts({
+    script,
+    seedUtxo,                   // must be the same UTxO the script was parameterized with
+    datum: { current: initialValue, next: null, nextApply: null },
+    applyAuth: params.applyAuth,
+    networkId,                  // of the Settings address
+  }),
+  { payer: applierWallet },
+);
 ```
 
 ### 3. Propose
 
-The builder sets a **bounded validity window** for the propose transaction:
-`invalidBefore` is the enclosing slot of `now`, `invalidHereafter` is
-`validityWindowSlots` slots later (default `PROPOSE_WINDOW_SLOTS` = 30, ~30s on
-1s-slot networks). The validator anchors `next_apply` to the window's upper
-bound. The ledger only includes a tx whose range covers the actual slot, so
-the delay is measured from the proposal landing on-chain. The builder computes
-`nextApply` from the exclusive upper bound (the start of the slot after the
-window) with the same slot-start conversion the validator uses.
+The propose transaction has a **bounded validity window**: from `validFrom` to
+`validFrom + ttlMs` (default `DEFAULT_PROPOSE_TTL_MS`, 30 s). The validator
+anchors `next_apply` to the window's upper bound. The ledger only includes a
+tx whose range covers the actual slot, so the delay is measured from the
+proposal landing on-chain. The parts write `nextApply = validFrom + ttlMs +
+applyDelay`; the builder rounds the upper bound down to a slot start, which
+keeps `next_apply >= upper + apply_delay`. `proposalTiming` computes the same
+values.
 
 ```ts
 const settingsUtxo = /* fetch the NFT-bearing UTxO at scriptAddr */;
 
-await buildProposeTx({
-  txBuilder,
-  script,
-  settingsUtxo,
-  datum: spentDatum,            // the Settings UTxO's current datum
-  newValue,                     // proposed value (Data); must differ from `current`
-  now: Date.now(),
-  outputIndex: 0,
-  utxos: proposerUtxos,
-  changeAddress: proposerAddress,
-  collateralUtxo,
-  proposeAuth: params.proposeAuth,
-  applyDelay: params.applyDelay,
-  // validityWindowSlots: 30,   // optional; default PROPOSE_WINDOW_SLOTS
-  network: "preprod",
-});
+await txBuilder.build(
+  proposeParts({
+    script,
+    settingsUtxo,
+    datum: spentDatum,          // the Settings UTxO's current datum
+    newValue,                   // proposed value (Data); must differ from `current`
+    validFrom: slotStart(txBuilder, Date.now()),
+    proposeAuth: params.proposeAuth,
+    applyDelay: params.applyDelay,
+    // ttlMs: 30_000,           // optional; default DEFAULT_PROPOSE_TTL_MS
+  }),
+  { payer: proposerWallet },
+);
 ```
 
 Proposing always writes a **fresh** pending pair: it overwrites any pending
 proposal and resets the earliest apply time to `upper + apply_delay` (the
-builder uses the minimum; the validator accepts a later time).
+parts use the minimum; the validator accepts a later time).
 
 ### 4. Apply
 
 ```ts
-await buildApplyTx({
-  txBuilder,
-  script,
-  settingsUtxo,
-  datum: spentDatum,            // must carry the pending proposal (next, nextApply)
-  now: Date.now(),              // throws early if now < nextApply
-  outputIndex: 0,
-  utxos: applierUtxos,
-  changeAddress: applierAddress,
-  collateralUtxo,
-  applyAuth: params.applyAuth,
-  network: "preprod",
-});
+await txBuilder.build(
+  applyParts({
+    script,
+    settingsUtxo,
+    datum: spentDatum,          // must carry the pending proposal (next, nextApply)
+    validFrom: slotStart(txBuilder, Date.now()), // throws early if before nextApply
+    applyAuth: params.applyAuth,
+  }),
+  { payer: applierWallet },
+);
 ```
 
-The builder throws before building when there is nothing to apply
-(`next`/`nextApply` are `null`) or when the delay has not yet elapsed.
+`applyParts` throws when there is nothing to apply (`next`/`nextApply` are
+`null`) or when the delay has not yet elapsed.
 
 ### 5. Close
 
 ```ts
-await buildCloseTx({
-  txBuilder,
-  script,
-  settingsUtxo,
-  utxos: applierUtxos,
-  changeAddress: applierAddress,
-  collateralUtxo,
-  applyAuth: params.applyAuth,  // irreversible: burns the NFT
-  network: "preprod",
-});
+await txBuilder.build(
+  closeParts({
+    script,
+    settingsUtxo,
+    applyAuth: params.applyAuth, // irreversible: burns the NFT
+  }),
+  { payer: applierWallet },
+);
 ```
 
 ### Script-credential authorization
 
 To fill `proposeAuth` / `applyAuth` with a **script** credential, pass the
-approving script through the `authorizer` option on every builder call; the
-library verifies the hash matches the credential and wires the withdraw-0:
+approving script through the `authorizer` option on every action; the library
+verifies the hash matches the credential and includes the withdraw-0:
 
 ```ts
 proposeAuth: { kind: "script", hash: daoScriptHash },

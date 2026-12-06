@@ -22,7 +22,7 @@ Two mechanisms share this registry:
 | Forced reference validators | [`onchain/validators/upgradeability/counter_forwarder.ak`](../../onchain/validators/upgradeability/counter_forwarder.ak), [`counter_logic.ak`](../../onchain/validators/upgradeability/counter_logic.ak), [`counter_logic_stepped.ak`](../../onchain/validators/upgradeability/counter_logic_stepped.ak) |
 | Demo helpers | [`onchain/validators/upgradeability/counter.ak`](../../onchain/validators/upgradeability/counter.ak), [`stepped_counter.ak`](../../onchain/validators/upgradeability/stepped_counter.ak) |
 | Opt-in reference validators | [`onchain/validators/upgradeability/counter_v1.ak`](../../onchain/validators/upgradeability/counter_v1.ak), [`counter_migration.ak`](../../onchain/validators/upgradeability/counter_migration.ak), [`counter_v2.ak`](../../onchain/validators/upgradeability/counter_v2.ak) |
-| MeshJS library | [`offchain/meshjs/lib/src/upgradeability/`](../../offchain/meshjs/lib/src/upgradeability/) (registry, `addDelegateInvocation`) |
+| MeshJS library | [`offchain/meshjs/lib/src/upgradeability/`](../../offchain/meshjs/lib/src/upgradeability/) (registry, `delegateInvocationParts`) |
 | MeshJS demo builders | [`offchain/meshjs/lib/src/examples/upgradeability/`](../../offchain/meshjs/lib/src/examples/upgradeability/) (`@contracts-library/meshjs/examples/upgradeability`) |
 | On-chain unit tests | Library: [`contracts_library/upgradeability/upgradeability.test.ak`](https://github.com/input-output-hk/contracts-library-aiken/blob/v0.1.0/lib/contracts_library/upgradeability/upgradeability.test.ak). Demo: [`counter.test.ak`](../../onchain/validators/upgradeability/counter.test.ak), [`forwarding.test.ak`](../../onchain/validators/upgradeability/forwarding.test.ak), [`delegates.test.ak`](../../onchain/validators/upgradeability/delegates.test.ak) |
 | Unit tests (MeshJS) | [`offchain/meshjs/lib/test/upgradeability.test.ts`](../../offchain/meshjs/lib/test/upgradeability.test.ts) |
@@ -62,7 +62,7 @@ order.
 Because the registry is a settings value, **changing it is a normal
 `Propose` → wait `apply_delay` → `Apply`** flow, authorized by
 `propose_auth` / `apply_auth`. Use the existing settings builders
-(`buildProposeTx` / `buildApplyTx`) with `newValue` = the encoded map; carry
+(`proposeParts` / `applyParts`) with `newValue` = the encoded map; carry
 forward every entry you are not changing.
 
 ## Forced: deploy a forwarder + logic
@@ -88,7 +88,7 @@ forward every entry you are not changing.
 4. **Mint state** at the forwarder's address. Anyone can pay a UTxO to that
    address, so a paid-in UTxO proves nothing: the demo's genuine counters carry
    a state token minted under the forwarder's own policy, created by a genesis
-   mint the logic validates (`buildForwardMintTx`). From then on, every use of
+   mint the logic validates (`forwardMintParts`). From then on, every use of
    the forwarder (a spend, a mint, any other purpose) must be accompanied by a
    zero withdrawal from `logic_hash`, which validates what was delegated.
 
@@ -252,28 +252,31 @@ other action.
 
 ## Off-chain usage (MeshJS)
 
-The package root exports the reusable part: the registry codec and builders,
-and `addDelegateInvocation`, which wires what every forwarded or migrated
+The package root exports the reusable part: the registry codec and parts, and
+`delegateInvocationParts`, which gives what every forwarded or migrated
 transaction needs (the registered delegate's withdraw-0, checked against the
-registry, and the settings reference input). Your protocol's builders add their
-own inputs, outputs and mints around it:
+registry, and the settings reference input). Your protocol adds its own inputs,
+outputs and mints alongside, and a Mesh `TxBuilder` builds the lot:
 
 ```ts
-import { addDelegateInvocation } from "@contracts-library/meshjs";
+import { delegateInvocationParts } from "@contracts-library/meshjs";
 
-addDelegateInvocation({
-  txBuilder,
-  ownHash: forwarderHash, // or the V1 hash, for an opt-in migration
-  delegateAuthorizer: { scriptCbor: logicScript.code }, // or { reference }
-  settingsUtxo,
-});
-// ...then spend / mint / pay as your protocol requires.
+const { tx } = await txBuilder.build(
+  [
+    delegateInvocationParts({
+      ownHash: forwarderHash, // or the V1 hash, for an opt-in migration
+      delegateAuthorizer: { scriptCbor: logicScript.code }, // or { reference }
+      settingsUtxo,
+    }),
+    // ...then spend / mint / pay as your protocol requires.
+  ],
+  { payer: wallet },
+);
 ```
 
-The `counter_*` demo builders below are built that way. They are a separate
-entry point, `@contracts-library/meshjs/examples/upgradeability`, not part of
-the library API, and follow the settings conventions (a `MeshTxBuilder` +
-UTxOs in, cbor string out).
+The `counter_*` demo parts below are built that way. They are a separate entry
+point, `@contracts-library/meshjs/examples/upgradeability`, not part of the
+library API, and follow the settings conventions (parameters in, parts out).
 
 ### 1. Parameterize and hash the scripts
 
@@ -300,15 +303,20 @@ const migration = counterMigrationScript({ ...params, v2Address }); // bech32 in
 > record for you (`addressToData`) — do not pass raw address bytes as the
 > parameter.
 
-### 2. Change the registry (settings builders, reused)
+### 2. Change the registry (settings parts, reused)
 
 ```ts
-await buildRegistryProposeTx({
-  ...settingsProposeArgs,
-  registry: new Map([[forwarderHash, logicHash]]), // whole map, carried forward
-});
+await txBuilder.build(
+  registryProposeParts({
+    ...settingsProposeArgs,
+    registry: new Map([[forwarderHash, logicHash]]), // whole map, carried forward
+  }),
+  { payer: governorWallet },
+);
 // after apply_delay:
-await buildRegistryApplyTx(settingsApplyArgs);
+await txBuilder.build(registryApplyParts(settingsApplyArgs), {
+  payer: governorWallet,
+});
 ```
 
 ### 3. Forced: mint a counter, then spend it through the registered logic
@@ -316,48 +324,52 @@ await buildRegistryApplyTx(settingsApplyArgs);
 ```ts
 // Genesis: one state token under the forwarder's policy, into a fresh
 // count-0 counter at the forwarder address with no stake credential.
-await buildForwardMintTx({
-  txBuilder,
-  forwarderScript: forwarder,
-  logicAuthorizer: { scriptCbor: counterLogicScript(params).code },
-  settingsUtxo,
-  owner, // Credential
-  lovelace: 3_000_000n,
-  utxos, changeAddress, collateralUtxo,
-});
+await txBuilder.build(
+  forwardMintParts({
+    forwarderScript: forwarder,
+    logicAuthorizer: { scriptCbor: counterLogicScript(params).code },
+    settingsUtxo,
+    owner, // Credential
+    lovelace: 3_000_000n,
+  }),
+  { payer: wallet },
+);
 
-
-await buildForwardTx({
-  txBuilder,
-  forwarderScript: forwarder,
-  logicAuthorizer: { scriptCbor: counterLogicScript(params).code }, // or { reference }
-  forwarderUtxo,
-  settingsUtxo, // added as a reference input
-  utxos, changeAddress, collateralUtxo,
-});
+await txBuilder.build(
+  forwardParts({
+    forwarderScript: forwarder,
+    logicAuthorizer: { scriptCbor: counterLogicScript(params).code }, // or { reference }
+    forwarderUtxo,
+    settingsUtxo, // added as a reference input
+  }),
+  { payer: wallet },
+);
 ```
 
-The builder reads the registry, checks the provided logic script matches the
-registered delegate, and wires the withdraw-0 (`applyAuthorization`). Funds
+The parts read the registry, check the provided logic script matches the
+registered delegate, and include the withdraw-0 (`authorizationParts`). Funds
 never move.
 
 ### 4. Opt-in: tick natively, upgrade through the migration script
 
 ```ts
-await buildCounterTickTx({ txBuilder, script: v1Script, counterUtxo, ... });
-
-await buildUpgradeTx({
-  txBuilder,
-  v1Script,
-  migrationAuthorizer: { scriptCbor: counterMigrationScript(params).code },
-  v1Utxo,
-  settingsUtxo,
-  v2Address, // the blessed target
-  utxos, changeAddress, collateralUtxo,
+await txBuilder.build(counterTickParts({ script: v1Script, counterUtxo }), {
+  payer: wallet,
 });
+
+await txBuilder.build(
+  upgradeParts({
+    v1Script,
+    migrationAuthorizer: { scriptCbor: counterMigrationScript(params).code },
+    v1Utxo,
+    settingsUtxo,
+    v2Address, // the blessed target
+  }),
+  { payer: ownerWallet },
+);
 ```
 
-`buildUpgradeTx` requires the UTxO owner to be a key credential and adds it as
+`upgradeParts` requires the UTxO owner to be a key credential and adds it as
 a required signer (consent), checks the migration script against the registry,
 and re-creates the state at `v2Address` with `count`, `owner` and the non-ADA
 assets preserved (and no reference script).
@@ -400,9 +412,9 @@ The Tx3 reference protocol has its own devnet suite
   `carries_state_token`), or an equivalent check, and accept nothing else.
 - **Register the withdraw-0 stake credentials first.** The ledger only permits
   a withdrawal from a *registered* reward account: before any
-  `buildForwardTx` / `buildUpgradeTx`, register the stake credentials of the
-  logic and migration scripts with `registerWithdrawalScript(txBuilder, script,
-  networkId)`. It emits the Conway registration certificate, which runs the
+  `forwardParts` / `upgradeParts`, register the stake credentials of the
+  logic and migration scripts with the `registerWithdrawalScript(script)` part.
+  It is the Conway registration certificate, which runs the
   script's `publish` handler (the e2e harness's `registerScriptStakeCredential`
   wraps it). The handler accepts only registration, so the credential can never
   be deregistered and the deposit is not refunded. Register a delegate before
@@ -429,7 +441,7 @@ The Tx3 reference protocol has its own devnet suite
   the governance layer.
 - **The settings UTxO needs enough lovelace for the registry.** A map of script
   hashes inflates the inline datum, which raises the min-UTxO of every
-  continuation; the `buildLaunchTx` default (1.5 ADA) is rejected on-chain
+  continuation; the `launchParts` default (1.5 ADA) is rejected on-chain
   (`BabbageOutputTooSmallUTxO`) once the registry grows. Pass
   `minUtxoLovelace` to launch with headroom — the e2e suite uses 5 ADA — and
   remember that `propose` / `apply` carry the input amount forward, so the
@@ -447,10 +459,10 @@ The Tx3 reference protocol has its own devnet suite
   permissionless, anyone could otherwise bloat the UTxO or smuggle/drop
   tokens. Keep both checks when reusing the pattern.
 - **Off-chain: MeshJS and Tx3 ship.** The MeshJS library
-  (`offchain/meshjs/lib/src/upgradeability/`) has the registry builders
-  (`buildRegistryProposeTx` / `buildRegistryApplyTx`, reusing settings) and
-  `addDelegateInvocation`; the demo builders (`buildCounterTickTx`,
-  `buildForwardTx`, `buildUpgradeTx`) live in
+  (`offchain/meshjs/lib/src/upgradeability/`) has the registry parts
+  (`registryProposeParts` / `registryApplyParts`, reusing settings) and
+  `delegateInvocationParts`; the demo parts (`counterTickParts`,
+  `forwardParts`, `upgradeParts`) live in
   `offchain/meshjs/lib/src/examples/upgradeability/`. The Tx3
   reference protocol and its devnet tests live in
   [`offchain/tx3/upgradeability/`](../../offchain/tx3/upgradeability/).

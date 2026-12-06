@@ -23,18 +23,61 @@ the version everywhere. Merge that, then push the tag.
 
 - **Breaking:** `@contracts-library/meshjs` now requires `@meshsdk/core` and
   `@meshsdk/core-cst` ^2.0.0 as peer dependencies (was ^1.9.1).
+- **Breaking:** every action returns Mesh v2 transaction parts instead of
+  building a transaction with the deprecated `MeshTxBuilder`. Each
+  `build<Action>Tx(params)` is now `<action>Parts(params)` (for example
+  `buildClaimTx` → `claimParts`, `buildWalletSpendTx` → `walletSpendParts`),
+  built with a `TxBuilder`:
+
+  ```ts
+  const { tx } = await txBuilder.build(claimParts({ ... }), { payer: wallet });
+  ```
+
+  The `TxBuilder` selects the payer's inputs, collateral and change, measures
+  the scripts and converts validity times to slots with its own network, so
+  the parameters for those are gone: `txBuilder`, `utxos` / `funding`,
+  `changeAddress` (and `beneficiaryAddress` / `lockerAddress`, which only set
+  the change), `collateralUtxo` / `collateral`, `network` and
+  `customSlotConfig`. Script addresses take `networkId` instead of `network`.
+- **Breaking:** validity bounds are POSIX milliseconds: `now` is `validFrom`,
+  and the smart wallet's `invalidBeforeSlot` / `invalidHereafterSlot` are
+  `validFrom` / `validUntil`. The event-triggered `validFromSlot` is
+  `validFrom`, and `validHereafterSlot` is gone (`start` is the upper bound).
+  `createProposalParts` takes `validUntil`, which becomes the proposal's
+  `startTime`. Where a validator compares a bound with a datum field, pass a
+  slot start: the new `slotStart(txBuilder, time)` gives one.
+- **Breaking:** redeemers that index inputs, reference inputs or outputs read
+  those positions from the final transaction, so the `outputIndex` parameters
+  are gone.
+- **Breaking:** `proposalTiming` takes `validFrom` and no slot config and
+  returns `{ untilMs, nextApply }`; `DEFAULT_PROPOSE_TTL_MS` is 30 s, the
+  window the builder already used.
+- **Breaking:** `addDelegateInvocation` is `delegateInvocationParts`, and
+  `registeredDelegate` reads a registry entry. `registerWithdrawalScript`,
+  `deregisterWithdrawalScript` and `invokeWithdrawalScript` take a script and
+  return one part. `applyAuthorization` is `authorizationParts`.
 - `registerWithdrawalScript` / `deregisterWithdrawalScript` no longer patch the
   builder's serializer. Mesh v2 emits the Conway `reg_cert` / `unreg_cert`
   certificates itself.
 - The event-triggered builders no longer declare execution budgets on their
   redeemers; the transaction builder's evaluator measures them (Mesh v2
-  evaluates locally by default). Builders with evaluation turned off get
-  Mesh's default budget per redeemer.
+  evaluates locally by default).
+
+### Fixed
+
+- The smart wallet's spend continuation keeps the wallet UTxO's own address
+  (stake part included), as deposit and update already did. It used the bare
+  script address, which the validator rejects for a wallet with a stake part.
+- DAO deposit and withdraw no longer modify the caller's stake UTxO value.
 
 ### Removed
 
 - **Breaking:** the `EX_UNITS` export, the flat per-redeemer budget the
   event-triggered builders declared.
+- **Breaking:** `finalizeTx`, `slotBound`, `enclosingSlotBound`,
+  `networkIdOf`, the `Network` type, `PROPOSE_WINDOW_SLOTS`,
+  `CREATE_WINDOW_SLOTS` and `createProposalTiming`, which only served the
+  `MeshTxBuilder` builders.
 
 ## [0.1.0] - 2026-11-29
 

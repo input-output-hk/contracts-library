@@ -121,28 +121,31 @@ at the boundary (spec §4.3).
 
 <!-- tab: MeshJS -->
 
-## Off-chain usage: MeshJS builders
+## Off-chain usage: MeshJS parts
 
 See the [MeshJS vesting README](../../offchain/meshjs/lib/src/vesting/README.md)
-for the full API, parameters, and a complete example. The three entry points
-are:
+for the full API, parameters, and a complete example. Each action returns the
+parts of its transaction; a Mesh `TxBuilder` builds them, selecting the payer's
+inputs, collateral and change:
 
 ```ts
-await buildLockTx({ txBuilder, datum, utxos, changeAddress, networkId });
-await buildClaimTx({
-  txBuilder, vestingUtxo, datum, now,
-  beneficiaryAddress, collateralUtxo, utxos, network,
-});
-await buildCancelTx({
-  txBuilder, vestingUtxo, datum, now,
-  lockerAddress, collateralUtxo, utxos, network,
-});
+const txBuilder = new TxBuilder({ network: "preprod", provider });
+
+await txBuilder.build(lockParts({ datum, networkId }), { payer: wallet });
+await txBuilder.build(
+  claimParts({ vestingUtxo, datum, validFrom: Date.now() - 30_000 }),
+  { payer: wallet },
+);
+await txBuilder.build(
+  cancelParts({ vestingUtxo, datum, validFrom }),
+  { payer: wallet },
+);
 ```
 
 For a script `beneficiary`/`locker`, pass an `authorizer`
-(`{ scriptCbor, redeemer }` or a reference script). On non-public networks
-(Yaci, private chains), pass `customSlotConfig` so the millisecond `now` maps to
-the right slot.
+(`{ scriptCbor, redeemer }` or a reference script). The `TxBuilder` converts
+`validFrom` to a slot with its own network; on a devnet or private chain, give
+it a `customNetwork(...)` with that chain's slot clock.
 
 <!-- tab: Tx3 -->
 
