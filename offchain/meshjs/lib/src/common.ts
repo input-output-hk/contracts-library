@@ -5,15 +5,12 @@
 import {
   type Data,
   deserializeAddress,
-  type MeshTxBuilder,
   mConStr0,
   mConStr1,
   resolveDataHash,
-  SLOT_CONFIG_NETWORK,
-  type SlotConfig,
+  type TxBuilder,
   type TxInput,
   type UTxO,
-  unixTimeToEnclosingSlot,
 } from "@meshsdk/core";
 
 /**
@@ -87,54 +84,17 @@ export function nftNameFromRef(ref: TxInput): string {
   return resolveDataHash(mConStr0([ref.txHash, ref.outputIndex]));
 }
 
-/** The enclosing slot and its start time (POSIX ms) for a wall-clock instant. */
-interface SlotBound {
-  slot: number;
-  startMs: number;
-}
-
 /**
- * Convert a POSIX-milliseconds instant into the enclosing slot and that slot's
- * start time, using the given slot config. A validator reading
- * `validity_range.lower_bound` after `.invalidBefore(slot)` sees exactly
- * `startMs`, so datum fields that must equal "now" should use `startMs`.
+ * The start (POSIX ms) of the slot containing `time`, on the builder's
+ * network. A validity bound at a slot start is kept exactly when the builder
+ * converts it to a slot, so a validator that compares a bound with a datum
+ * field sees the value written there.
  */
-export function enclosingSlotBound(
-  nowMs: number,
-  slotConfig: SlotConfig,
-): SlotBound {
-  const slot = unixTimeToEnclosingSlot(nowMs, slotConfig);
-  const startMs =
-    slotConfig.zeroTime + (slot - slotConfig.zeroSlot) * slotConfig.slotLength;
-  return { slot, startMs };
-}
-
-/** The networks every builder accepts. */
-export type Network = "mainnet" | "preprod" | "preview";
-
-/**
- * `mainnet` is network id 1; every devnet (and Mesh's legacy "testnet") is 0.
- * Accepts Mesh's wider `Network` union so builders typed against it can call
- * this without casts.
- */
-export function networkIdOf(network: Network | "testnet"): 0 | 1 {
-  return network === "mainnet" ? 1 : 0;
-}
-
-/**
- * The enclosing slot + start time (POSIX ms) for a wall-clock instant. Accepts
- * Mesh's wider `Network` union so builders typed against it can call this
- * without casts.
- */
-export function slotBound(
-  network: Network | "testnet",
-  now: number,
-  customSlotConfig?: SlotConfig,
-) {
-  return enclosingSlotBound(
-    now,
-    customSlotConfig ?? SLOT_CONFIG_NETWORK[network],
-  );
+export function slotStart(
+  txBuilder: Pick<TxBuilder, "slotAt" | "timeAt">,
+  time: number,
+): number {
+  return txBuilder.timeAt(txBuilder.slotAt(time));
 }
 
 /** The NFT token name held by `utxo` under `policyId`, or "" if none. */
@@ -143,31 +103,4 @@ export function nftNameOf(utxo: UTxO, policyId: string): string {
     .map((a) => a.unit)
     .find((u) => u !== "lovelace" && u.startsWith(policyId));
   return unit ? unit.slice(policyId.length) : "";
-}
-
-/** Builder options shared by every transaction's closing calls. */
-interface FinalizeOptions {
-  collateral: UTxO;
-  changeAddress: string;
-  utxos: UTxO[];
-}
-
-/**
- * The closing chain every builder ends with: collateral + change + selection
- * + completion, returning the unsigned transaction hex.
- */
-export async function finalizeTx(
-  txBuilder: MeshTxBuilder,
-  o: FinalizeOptions,
-): Promise<string> {
-  return txBuilder
-    .txInCollateral(
-      o.collateral.input.txHash,
-      o.collateral.input.outputIndex,
-      o.collateral.output.amount,
-      o.collateral.output.address,
-    )
-    .changeAddress(o.changeAddress)
-    .selectUtxosFrom(o.utxos)
-    .complete();
 }

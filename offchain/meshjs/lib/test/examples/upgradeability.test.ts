@@ -3,9 +3,9 @@ import {
   type Data,
   deserializeAddress,
   deserializeDatum,
-  type MeshTxBuilder,
   mConStr0,
   mConStr1,
+  type PartEntry,
   resolveScriptHash,
   serializeData,
   type UTxO,
@@ -27,9 +27,6 @@ import {
 } from "../../src/examples/upgradeability/blueprint";
 import {
   addressToData,
-  buildForwardMintTx,
-  buildForwardTx,
-  buildUpgradeTx,
   STATE_TOKEN_NAME as COUNTER_STATE_TOKEN_NAME,
   counterForwarderScript,
   counterLogicScript,
@@ -38,6 +35,9 @@ import {
   counterScriptHash,
   counterV1Script,
   counterV2Script,
+  forwardMintParts,
+  forwardParts,
+  upgradeParts,
 } from "../../src/examples/upgradeability/counter";
 import {
   counterDatumFromUtxo,
@@ -57,25 +57,24 @@ import type {
   SettingsRefParams,
 } from "../../src/upgradeability/types";
 
-/** A MeshTxBuilder stand-in that records the methods called on it. */
-function recorder() {
-  const calls: { method: string; args: unknown[] }[] = [];
-  const proxy: unknown = new Proxy(
-    {},
-    {
-      get(_t, prop) {
-        // `await proxy` would treat the recorder as a pending thenable and hang.
-        if (prop === "then" || prop === "catch" || prop === "finally") {
-          return undefined;
-        }
-        return (...args: unknown[]) => {
-          calls.push({ method: String(prop), args });
-          return proxy;
-        };
-      },
-    },
+/** A part as plain data, for assertions. */
+type Part = { kind: string } & Record<string, unknown>;
+
+/** The parts, flattened and with skipped entries dropped. */
+function flat(parts: PartEntry[]): Part[] {
+  return ((parts as unknown[]).flat(Infinity) as unknown[]).filter(
+    (p): p is Part => typeof p === "object" && p !== null,
   );
-  return { txBuilder: proxy as MeshTxBuilder, calls };
+}
+
+function partsOf(parts: PartEntry[], kind: string): Part[] {
+  return flat(parts).filter((p) => p.kind === kind);
+}
+
+/** An output part's inline datum, decoded. */
+function outputDatum(part: Part) {
+  const output = part.output as { plutus_data: { value: { hex: string } } };
+  return deserializeDatum(output.plutus_data.value.hex);
 }
 
 // ------------------------------------------------------------------- fixtures
@@ -95,26 +94,26 @@ const SCRIPT_OWNER: Credential = { kind: "script", hash: "22".repeat(28) };
 const V2_ADDR = counterScriptAddress(counterV2Script(), 0);
 const V2_ADDR_ALT = counterScriptAddress(counterLogicScript(PARAMS), 0);
 
-const collat: UTxO = {
-  input: { txHash: "cc".repeat(32), outputIndex: 0 },
-  output: {
-    address: "addr_test_collateral",
-    amount: [{ unit: "lovelace", quantity: "5000000" }],
-  },
-};
-
 /** A UTxO reference for `prevInput` fixtures. */
 const PREV_REF = { txHash: "aa".repeat(32), outputIndex: 3 };
 
-function counterUtxo(d: CounterDatum, index = 0): UTxO {
-  return datumUtxo(counterDatumToData(d), index);
+function counterUtxo(
+  d: CounterDatum,
+  index = 0,
+  address = counterScriptAddress(counterV1Script(PARAMS), 0),
+): UTxO {
+  return datumUtxo(counterDatumToData(d), index, address);
 }
 
-function datumUtxo(datum: Data, index = 0): UTxO {
+function datumUtxo(
+  datum: Data,
+  index = 0,
+  address = counterScriptAddress(counterV1Script(PARAMS), 0),
+): UTxO {
   return {
     input: { txHash: "bb".repeat(32), outputIndex: index },
     output: {
-      address: "addr_test_counter",
+      address,
       amount: [{ unit: "lovelace", quantity: "2000000" }],
       plutusData: serializeData(datum),
     },
@@ -126,7 +125,7 @@ function settingsUtxo(registry: Registry): UTxO {
   return {
     input: { txHash: "dd".repeat(32), outputIndex: 9 },
     output: {
-      address: "addr_test_settings",
+      address: V2_ADDR,
       amount: [{ unit: "lovelace", quantity: "2000000" }],
       plutusData: serializeData(
         mConStr0([registryToData(registry), mConStr1([]), mConStr1([])]),
@@ -135,31 +134,29 @@ function settingsUtxo(registry: Registry): UTxO {
   };
 }
 
-function forwardTxParams(
+function forwardParams(
   registry: Registry,
-  overrides: Partial<Parameters<typeof buildForwardTx>[0]> = {},
-): Parameters<typeof buildForwardTx>[0] {
-  const forwarderScript = counterForwarderScript(PARAMS);
+  overrides: Partial<Parameters<typeof forwardParts>[0]> = {},
+): Parameters<typeof forwardParts>[0] {
   return {
-    txBuilder: recorder().txBuilder,
-    forwarderScript,
+    forwarderScript: counterForwarderScript(PARAMS),
     logicAuthorizer: { scriptCbor: counterLogicScript(PARAMS).code },
-    forwarderUtxo: counterUtxo({ count: 3, owner: OWNER, prevInput: null }),
+    forwarderUtxo: counterUtxo(
+      { count: 3, owner: OWNER, prevInput: null },
+      0,
+      counterScriptAddress(counterForwarderScript(PARAMS), 0),
+    ),
     settingsUtxo: settingsUtxo(registry),
-    utxos: [],
-    changeAddress: "addr_test_change",
-    collateralUtxo: collat,
     ...overrides,
   };
 }
 
-function upgradeTxParams(
+function upgradeParams(
   registry: Registry,
-  overrides: Partial<Parameters<typeof buildUpgradeTx>[0]> = {},
-): Parameters<typeof buildUpgradeTx>[0] {
+  overrides: Partial<Parameters<typeof upgradeParts>[0]> = {},
+): Parameters<typeof upgradeParts>[0] {
   const v1Script = counterV1Script(PARAMS);
   return {
-    txBuilder: recorder().txBuilder,
     v1Script,
     migrationAuthorizer: {
       scriptCbor: counterMigrationScript({
@@ -170,9 +167,6 @@ function upgradeTxParams(
     v1Utxo: counterUtxo({ count: 5, owner: OWNER, prevInput: PREV_REF }, 1),
     settingsUtxo: settingsUtxo(registry),
     v2Address: V2_ADDR,
-    utxos: [],
-    changeAddress: "addr_test_change",
-    collateralUtxo: collat,
     ...overrides,
   };
 }
@@ -317,60 +311,45 @@ describe("datum/redeemer encoding", () => {
 
 // ------------------------------------------------------------- builder guards
 
-describe("buildForwardTx guards", () => {
-  it("throws when the forwarder is not registered in the registry", async () => {
-    await expect(buildForwardTx(forwardTxParams(new Map()))).rejects.toThrow(
+describe("forwardParts guards", () => {
+  const registered = (): Registry =>
+    new Map([
+      [
+        counterScriptHash(counterForwarderScript(PARAMS)),
+        counterScriptHash(counterLogicScript(PARAMS)),
+      ],
+    ]);
+
+  it("throws when the forwarder is not registered in the registry", () => {
+    expect(() => forwardParts(forwardParams(new Map()))).toThrow(
       /not registered/i,
     );
   });
 
-  it("throws when the logic script does not match the registry entry", async () => {
+  it("throws when the logic script does not match the registry entry", () => {
     const registered: Registry = new Map([
       [counterScriptHash(counterForwarderScript(PARAMS)), "ee".repeat(28)],
     ]);
-    await expect(
-      buildForwardTx(
-        forwardTxParams(registered, {
+    expect(() =>
+      forwardParts(
+        forwardParams(registered, {
           logicAuthorizer: { scriptCbor: counterV2Script().code },
         }),
       ),
-    ).rejects.toThrow(/does not match the credential/i);
+    ).toThrow(/does not match the credential/i);
   });
 
-  it("wires the settings reference input and the logic withdraw-0", async () => {
-    const registered: Registry = new Map([
-      [
-        counterScriptHash(counterForwarderScript(PARAMS)),
-        counterScriptHash(counterLogicScript(PARAMS)),
-      ],
-    ]);
-    const { txBuilder, calls } = recorder();
-    await buildForwardTx(forwardTxParams(registered, { txBuilder }));
-
-    const methods = calls.map((c) => c.method);
-    expect(methods).toContain("spendingPlutusScriptV3");
-    expect(methods).toContain("txInInlineDatumPresent");
-    expect(methods).toContain("readOnlyTxInReference");
-    expect(methods).toContain("withdrawalPlutusScriptV3");
-    expect(methods).toContain("withdrawalScript");
-
-    const ref = calls.find((c) => c.method === "readOnlyTxInReference");
-    expect(ref?.args[0]).toBe("dd".repeat(32));
-    expect(ref?.args[1]).toBe(9);
+  it("wires the settings reference input and the logic withdraw-0", () => {
+    const parts = forwardParts(forwardParams(registered()));
+    expect(partsOf(parts, "spend")).toHaveLength(1);
+    expect(partsOf(parts, "withdrawal")).toHaveLength(1);
+    const [ref] = partsOf(parts, "referenceInput");
+    expect(ref?.input).toEqual({ transaction_id: "dd".repeat(32), index: 9 });
   });
 
-  it("tags the continuation with the spent UTxO as prevInput", async () => {
-    const registered: Registry = new Map([
-      [
-        counterScriptHash(counterForwarderScript(PARAMS)),
-        counterScriptHash(counterLogicScript(PARAMS)),
-      ],
-    ]);
-    const { txBuilder, calls } = recorder();
-    await buildForwardTx(forwardTxParams(registered, { txBuilder }));
-
-    const out = calls.find((c) => c.method === "txOutInlineDatumValue");
-    const json = deserializeDatum(serializeData(out?.args[0]));
+  it("tags the continuation with the spent UTxO as prevInput", () => {
+    const [out] = partsOf(forwardParts(forwardParams(registered())), "output");
+    const json = outputDatum(out);
     expect(Number(json.fields[0].int)).toBe(4); // count + 1
     expect(json.fields[2].constructor).toBe(0n); // Some
     expect(json.fields[2].fields[0].fields[0].bytes).toBe("bb".repeat(32));
@@ -378,24 +357,18 @@ describe("buildForwardTx guards", () => {
   });
 });
 
-describe("buildForwardMintTx", () => {
+describe("forwardMintParts", () => {
   const forwarderHash = () => counterScriptHash(counterForwarderScript(PARAMS));
   const registered = (): Registry =>
     new Map([[forwarderHash(), counterScriptHash(counterLogicScript(PARAMS))]]);
   const mintParams = (
     registry: Registry,
-    overrides: Partial<Parameters<typeof buildForwardMintTx>[0]> = {},
-  ): Parameters<typeof buildForwardMintTx>[0] => ({
-    txBuilder: recorder().txBuilder,
+  ): Parameters<typeof forwardMintParts>[0] => ({
     forwarderScript: counterForwarderScript(PARAMS),
     logicAuthorizer: { scriptCbor: counterLogicScript(PARAMS).code },
     settingsUtxo: settingsUtxo(registry),
     owner: OWNER,
     lovelace: 3_000_000n,
-    utxos: [],
-    changeAddress: "addr_test_change",
-    collateralUtxo: collat,
-    ...overrides,
   });
 
   it('names the state token "counter"', () => {
@@ -404,73 +377,68 @@ describe("buildForwardMintTx", () => {
     );
   });
 
-  it("throws when the forwarder is not registered in the registry", async () => {
-    await expect(buildForwardMintTx(mintParams(new Map()))).rejects.toThrow(
+  it("throws when the forwarder is not registered in the registry", () => {
+    expect(() => forwardMintParts(mintParams(new Map()))).toThrow(
       /not registered/i,
     );
   });
 
-  it("mints one state token under the forwarder policy into a fresh counter", async () => {
-    const { txBuilder, calls } = recorder();
-    await buildForwardMintTx(mintParams(registered(), { txBuilder }));
+  it("mints one state token under the forwarder policy into a fresh counter", () => {
+    const parts = forwardMintParts(mintParams(registered()));
 
-    const mint = calls.find((c) => c.method === "mint");
-    expect(mint?.args).toEqual([
-      "1",
-      forwarderHash(),
-      COUNTER_STATE_TOKEN_NAME,
-    ]);
-    expect(calls.map((c) => c.method)).toContain("withdrawalScript");
+    const [mint] = partsOf(parts, "mint");
+    expect(mint?.policyId).toBe(forwarderHash());
+    expect(mint?.assets).toEqual({ [COUNTER_STATE_TOKEN_NAME]: "1" });
+    expect(partsOf(parts, "withdrawal")).toHaveLength(1);
 
-    const out = calls.find((c) => c.method === "txOut");
-    expect(out?.args[1]).toContainEqual({
-      unit: forwarderHash() + COUNTER_STATE_TOKEN_NAME,
-      quantity: "1",
+    const [out] = partsOf(parts, "output");
+    const amount = (out.output as { amount: { multiasset: unknown } }).amount;
+    expect(amount.multiasset).toEqual({
+      [forwarderHash()]: { [COUNTER_STATE_TOKEN_NAME]: "1" },
     });
-    const datum = calls.find((c) => c.method === "txOutInlineDatumValue");
-    const json = deserializeDatum(serializeData(datum?.args[0]));
+    const json = outputDatum(out);
     expect(Number(json.fields[0].int)).toBe(0); // count 0
     expect(json.fields[2].constructor).toBe(1n); // prevInput: None
   });
 });
 
-describe("buildUpgradeTx guards", () => {
-  it("throws when the owner is a script credential (no consent signer)", async () => {
+describe("upgradeParts guards", () => {
+  it("throws when the owner is a script credential (no consent signer)", () => {
     const registered: Registry = new Map([
       [counterScriptHash(counterV1Script(PARAMS)), "ee".repeat(28)],
     ]);
-    await expect(
-      buildUpgradeTx(
-        upgradeTxParams(registered, {
+    expect(() =>
+      upgradeParts(
+        upgradeParams(registered, {
           v1Utxo: counterUtxo(
             { count: 5, owner: SCRIPT_OWNER, prevInput: PREV_REF },
             1,
           ),
         }),
       ),
-    ).rejects.toThrow(/owner to be a key/i);
+    ).toThrow(/owner to be a key/i);
   });
 
-  it("throws when V1 is not registered in the registry", async () => {
-    await expect(buildUpgradeTx(upgradeTxParams(new Map()))).rejects.toThrow(
+  it("throws when V1 is not registered in the registry", () => {
+    expect(() => upgradeParts(upgradeParams(new Map()))).toThrow(
       /not registered/i,
     );
   });
 
-  it("throws when the migration script does not match the registry entry", async () => {
+  it("throws when the migration script does not match the registry entry", () => {
     const registered: Registry = new Map([
       [counterScriptHash(counterV1Script(PARAMS)), "ee".repeat(28)],
     ]);
-    await expect(
-      buildUpgradeTx(
-        upgradeTxParams(registered, {
+    expect(() =>
+      upgradeParts(
+        upgradeParams(registered, {
           migrationAuthorizer: { scriptCbor: counterV2Script().code },
         }),
       ),
-    ).rejects.toThrow(/does not match the credential/i);
+    ).toThrow(/does not match the credential/i);
   });
 
-  it("requires the owner signature and wires the migration withdraw-0 to V2", async () => {
+  it("requires the owner signature and wires the migration withdraw-0 to V2", () => {
     const migrationScript = counterMigrationScript({
       ...PARAMS,
       v2Address: V2_ADDR,
@@ -481,22 +449,16 @@ describe("buildUpgradeTx guards", () => {
         counterScriptHash(migrationScript),
       ],
     ]);
-    const { txBuilder, calls } = recorder();
-    await buildUpgradeTx(upgradeTxParams(registered, { txBuilder }));
+    const parts = upgradeParts(upgradeParams(registered));
 
-    const signer = calls.find((c) => c.method === "requiredSignerHash");
-    expect(signer?.args[0]).toBe(OWNER.hash);
+    const [signer] = partsOf(parts, "guard");
+    expect(signer?.credential).toEqual({ type: "KEY", value: OWNER.hash });
+    expect(partsOf(parts, "referenceInput")).toHaveLength(1);
+    expect(partsOf(parts, "withdrawal")).toHaveLength(1);
 
-    const methods = calls.map((c) => c.method);
-    expect(methods).toContain("readOnlyTxInReference");
-    expect(methods).toContain("withdrawalPlutusScriptV3");
-    expect(methods).toContain("withdrawalScript");
-
-    const out = calls.find((c) => c.method === "txOut");
-    expect(out?.args[0]).toBe(V2_ADDR);
-
-    const datum = calls.find((c) => c.method === "txOutInlineDatumValue");
-    const json = deserializeDatum(serializeData(datum?.args[0]));
+    const [out] = partsOf(parts, "output");
+    expect((out.output as { address: string }).address).toBe(V2_ADDR);
+    const json = outputDatum(out);
     expect(Number(json.fields[0].int)).toBe(5); // count preserved
     expect(json.fields[2].constructor).toBe(0n); // Some
     expect(json.fields[2].fields[0].fields[0].bytes).toBe("bb".repeat(32));

@@ -1,35 +1,32 @@
 /**
- * Transaction builders for the settings contract (MeshJS).
+ * Transaction parts for the settings contract (MeshJS).
  *
  * Action set:
- *   - `buildLaunchTx`   create the settings state (mint NFT, spend seed UTxO)
- *   - `buildProposeTx` propose a new value (update datum.next / next_apply)
- *   - `buildApplyTx`   apply a pending proposal after delay
- *   - `buildCloseTx`   burn the NFT and close the settings instance
+ *   - `launchParts`  create the settings state (mint NFT, spend seed UTxO)
+ *   - `proposeParts` propose a new value (update datum.next / next_apply)
+ *   - `applyParts`   apply a pending proposal after delay
+ *   - `closeParts`   burn the NFT and close the settings instance
+ *
+ * Each returns the parts of the transaction; build them with a Mesh
+ * `TxBuilder`, which selects the payer's inputs, collateral and change.
  */
 
 import {
-  type Asset,
   applyParamsToScript,
   type Data,
-  type MeshTxBuilder,
-  type Network,
+  mint,
+  output,
+  type PartEntry,
   type PlutusScript,
   resolveScriptHash,
-  SLOT_CONFIG_NETWORK,
-  type SlotConfig,
   serializePlutusScript,
+  spend,
   type UTxO,
+  validity,
 } from "@meshsdk/core";
 
-import { applyAuthorization, type ScriptAuthorizer } from "../authorization.js";
-import {
-  type Credential,
-  enclosingSlotBound,
-  finalizeTx,
-  networkIdOf,
-  slotBound,
-} from "../common.js";
+import { authorizationParts, type ScriptAuthorizer } from "../authorization.js";
+import type { Credential } from "../common.js";
 import { compiledCode, plutusVersion, typedCompiledCode } from "./blueprint.js";
 import {
   applyRedeemer,
@@ -46,12 +43,8 @@ const DEFAULT_MIN_UTXO_LOVELACE = 1_500_000n;
 
 export const SETTINGS_TOKEN_NAME = "73657474696e6773"; // hex-encoded "settings"
 
-/**
- * The propose transaction's bounded validity window, in slots past the
- * enclosing slot of `now` (spec §5.b): the validator anchors `next_apply` to
- * the window's upper bound, which must cover the inclusion slot.
- */
-export const PROPOSE_WINDOW_SLOTS = 30;
+/** Label of the settings output, which the redeemers point at. */
+const SETTINGS_OUTPUT = "settings";
 
 export function settingsScript(params: SettingsParams): PlutusScript {
   const code = applyParamsToScript(compiledCode, paramsToData(params), "Mesh");
@@ -79,278 +72,179 @@ export function settingsScriptAddress(
   return serializePlutusScript(script, undefined, networkId).address;
 }
 
-// ---------------------------------------------------- Mint
+// ---------------------------------------------------- Launch
 
-export interface MintParams {
-  txBuilder: MeshTxBuilder;
+export interface LaunchParams {
   script: PlutusScript;
+  /** The UTxO the launch spends, which makes the settings NFT unique. */
   seedUtxo: UTxO;
   datum: SettingsDatum;
-  outputIndex: number;
-  utxos: UTxO[];
-  changeAddress: string;
-  collateralUtxo: UTxO;
   authorizer?: ScriptAuthorizer;
   applyAuth: Credential;
-  network?: Network;
+  /** Network id of the script address: 0 for test networks, 1 for mainnet. */
+  networkId?: 0 | 1;
   /** Minimum lovelace on the settings output (default `DEFAULT_MIN_UTXO_LOVELACE`). */
   minUtxoLovelace?: bigint;
 }
 
-export async function buildLaunchTx(p: MintParams): Promise<string> {
-  const network = p.network ?? "preprod";
-  const networkId = networkIdOf(network);
-  const scriptAddr = settingsScriptAddress(p.script, networkId);
+export function launchParts(p: LaunchParams): PartEntry[] {
   const policyId = resolveScriptHash(p.script.code, p.script.version);
   const minLovelace = p.minUtxoLovelace ?? DEFAULT_MIN_UTXO_LOVELACE;
 
-  const settingsAsset: Asset = {
-    unit: policyId + SETTINGS_TOKEN_NAME,
-    quantity: "1",
-  };
-
-  applyAuthorization(p.txBuilder, p.applyAuth, p.authorizer, networkId);
-
-  p.txBuilder
-    .mintPlutusScriptV3()
-    .mint("1", policyId, SETTINGS_TOKEN_NAME)
-    .mintRedeemerValue(mintRedeemer(p.outputIndex))
-    .mintingScript(p.script.code)
-    .txIn(
-      p.seedUtxo.input.txHash,
-      p.seedUtxo.input.outputIndex,
-      p.seedUtxo.output.amount,
-      p.seedUtxo.output.address,
-    )
-    .txOut(scriptAddr, [
-      { unit: "lovelace", quantity: minLovelace.toString() },
-      settingsAsset,
-    ])
-    .txOutInlineDatumValue(settingsDatumToData(p.datum));
-
-  return finalizeTx(p.txBuilder, {
-    collateral: p.collateralUtxo,
-    changeAddress: p.changeAddress,
-    utxos: p.utxos,
-  });
+  return [
+    authorizationParts(p.applyAuth, p.authorizer),
+    mint.plutus({
+      script: p.script,
+      redeemer: { data: (tx) => mintRedeemer(tx.output(SETTINGS_OUTPUT)) },
+      assets: { [SETTINGS_TOKEN_NAME]: 1n },
+    }),
+    spend.pubKey({ utxo: p.seedUtxo }),
+    output({
+      label: SETTINGS_OUTPUT,
+      address: settingsScriptAddress(p.script, p.networkId ?? 0),
+      value: { lovelace: minLovelace, [policyId + SETTINGS_TOKEN_NAME]: 1n },
+      datum: { type: "inline", data: settingsDatumToData(p.datum) },
+    }),
+  ];
 }
 
 // ---------------------------------------------------- Propose
 
-/** Default validity window of a propose transaction: 10 minutes after `now`. */
-export const DEFAULT_PROPOSE_TTL_MS = 10 * 60 * 1000;
+/**
+ * Default validity window of a propose transaction: 30 seconds after
+ * `validFrom`. `next_apply` counts from the window's end, so a longer window
+ * gives the transaction more time to land but delays the apply.
+ */
+export const DEFAULT_PROPOSE_TTL_MS = 30 * 1000;
 
 /** The propose transaction's validity window and the `next_apply` it bakes. */
 export interface ProposalTiming {
-  /** Slot passed to `invalidBefore`: the transaction is invalid before it. */
-  sinceSlot: number;
-  /** Slot passed to `invalidHereafter`: the transaction is invalid from it on. */
-  untilSlot: number;
-  /** POSIX ms the validator reads as the validity range's exclusive upper bound. */
+  /** POSIX ms the transaction is valid until: the window's upper bound. */
   untilMs: number;
   /** `untilMs + applyDelay`: the earliest time the proposal can be applied. */
   nextApply: number;
 }
 
 /**
- * Timing of a proposal submitted at `now`. The validator anchors the delay on
- * the validity range's upper bound (it requires `next_apply >= upper +
- * apply_delay`), because a transaction cannot land after it. The window is
- * `ttlMs` of slots past the slot enclosing `now`; `invalidHereafter(untilSlot)`
- * makes the transaction invalid from `untilSlot` on, so the exclusive upper
- * bound the validator sees is `untilSlot`'s start time.
+ * Timing of a proposal valid from `validFrom`. The validator anchors the delay
+ * on the validity range's upper bound (it requires `next_apply >= upper +
+ * apply_delay`), because a transaction cannot land after it. The builder
+ * rounds `untilMs` down to a slot boundary, which keeps that inequality.
  */
 export function proposalTiming(p: {
-  now: number;
+  validFrom: number;
   applyDelay: number;
-  slotConfig: SlotConfig;
-  /** Validity window in ms after `now` (default `DEFAULT_PROPOSE_TTL_MS`). */
+  /** Validity window in ms after `validFrom` (default `DEFAULT_PROPOSE_TTL_MS`). */
   ttlMs?: number;
 }): ProposalTiming {
-  const { slot: sinceSlot } = enclosingSlotBound(p.now, p.slotConfig);
-  const windowSlots = Math.ceil(
-    (p.ttlMs ?? DEFAULT_PROPOSE_TTL_MS) / p.slotConfig.slotLength,
-  );
-  const untilSlot = sinceSlot + windowSlots;
-  const untilMs =
-    p.slotConfig.zeroTime +
-    (untilSlot - p.slotConfig.zeroSlot) * p.slotConfig.slotLength;
-  return { sinceSlot, untilSlot, untilMs, nextApply: untilMs + p.applyDelay };
+  const untilMs = p.validFrom + (p.ttlMs ?? DEFAULT_PROPOSE_TTL_MS);
+  return { untilMs, nextApply: untilMs + p.applyDelay };
 }
 
 export interface ProposeParams {
-  txBuilder: MeshTxBuilder;
   script: PlutusScript;
   settingsUtxo: UTxO;
   datum: SettingsDatum;
   newValue: Data;
-  now: number;
-  outputIndex: number;
-  utxos: UTxO[];
-  changeAddress: string;
-  collateralUtxo: UTxO;
+  /** POSIX ms the transaction is valid from. */
+  validFrom: number;
   authorizer?: ScriptAuthorizer;
   proposeAuth: Credential;
   applyDelay: number;
-  network?: Network;
-  customSlotConfig?: SlotConfig;
-  /** Propose validity window in slots past `now` (default `PROPOSE_WINDOW_SLOTS`). */
-  validityWindowSlots?: number;
-  /** Validity window in ms after `now`; overrides `validityWindowSlots`. */
+  /** Validity window in ms after `validFrom` (default `DEFAULT_PROPOSE_TTL_MS`). */
   ttlMs?: number;
 }
 
-export async function buildProposeTx(p: ProposeParams): Promise<string> {
-  const network = p.network ?? "preprod";
-  const networkId = networkIdOf(network);
-  const slotConfig = p.customSlotConfig ?? SLOT_CONFIG_NETWORK[network];
-  const timing = proposalTiming({
-    now: p.now,
-    applyDelay: p.applyDelay,
-    slotConfig,
-    ttlMs:
-      p.ttlMs ??
-      (p.validityWindowSlots ?? PROPOSE_WINDOW_SLOTS) * slotConfig.slotLength,
-  });
-  const scriptAddr = settingsScriptAddress(p.script, networkId);
-
+export function proposeParts(p: ProposeParams): PartEntry[] {
+  const timing = proposalTiming(p);
   const newDatum: SettingsDatum = {
     current: p.datum.current,
     next: p.newValue,
     nextApply: timing.nextApply,
   };
 
-  applyAuthorization(p.txBuilder, p.proposeAuth, p.authorizer, networkId);
-
-  p.txBuilder
-    .spendingPlutusScriptV3()
-    .txIn(
-      p.settingsUtxo.input.txHash,
-      p.settingsUtxo.input.outputIndex,
-      p.settingsUtxo.output.amount,
-      p.settingsUtxo.output.address,
-    )
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(proposeRedeemer(p.outputIndex))
-    .txInScript(p.script.code)
-    .txOut(scriptAddr, p.settingsUtxo.output.amount)
-    .txOutInlineDatumValue(settingsDatumToData(newDatum))
-    .invalidBefore(timing.sinceSlot)
-    .invalidHereafter(timing.untilSlot);
-  return finalizeTx(p.txBuilder, {
-    collateral: p.collateralUtxo,
-    changeAddress: p.changeAddress,
-    utxos: p.utxos,
-  });
+  return [
+    authorizationParts(p.proposeAuth, p.authorizer),
+    spend.plutus({
+      utxo: p.settingsUtxo,
+      script: p.script,
+      redeemer: { data: (tx) => proposeRedeemer(tx.output(SETTINGS_OUTPUT)) },
+    }),
+    output({
+      label: SETTINGS_OUTPUT,
+      address: p.settingsUtxo.output.address,
+      value: p.settingsUtxo.output.amount,
+      datum: { type: "inline", data: settingsDatumToData(newDatum) },
+    }),
+    validity({ from: p.validFrom, until: timing.untilMs }),
+  ];
 }
 
 // ---------------------------------------------------- Apply
 
 export interface ApplyParams {
-  txBuilder: MeshTxBuilder;
   script: PlutusScript;
   settingsUtxo: UTxO;
   datum: SettingsDatum;
-  now: number;
-  outputIndex: number;
-  utxos: UTxO[];
-  changeAddress: string;
-  collateralUtxo: UTxO;
+  /** POSIX ms the transaction is valid from; must be >= the datum's next_apply. */
+  validFrom: number;
   authorizer?: ScriptAuthorizer;
   applyAuth: Credential;
-  network?: Network;
-  customSlotConfig?: SlotConfig;
 }
 
-export async function buildApplyTx(p: ApplyParams): Promise<string> {
+export function applyParts(p: ApplyParams): PartEntry[] {
   if (p.datum.next === null || p.datum.nextApply === null) {
     throw new Error("No pending proposal to apply");
   }
-
-  const network = p.network ?? "preprod";
-  const networkId = networkIdOf(network);
-  const { slot: lowerBoundSlot, startMs: slotStartMs } = slotBound(
-    network,
-    p.now,
-    p.customSlotConfig,
-  );
-
-  if (slotStartMs < p.datum.nextApply) {
+  if (p.validFrom < p.datum.nextApply) {
     throw new Error(
-      `Cannot apply before next_apply (${p.datum.nextApply}, now ${slotStartMs})`,
+      `Cannot apply before next_apply (${p.datum.nextApply}, valid from ${p.validFrom})`,
     );
   }
-
-  const scriptAddr = settingsScriptAddress(p.script, networkId);
-
   const newDatum: SettingsDatum = {
     current: p.datum.next,
     next: null,
     nextApply: null,
   };
 
-  applyAuthorization(p.txBuilder, p.applyAuth, p.authorizer, networkId);
-
-  p.txBuilder
-    .spendingPlutusScriptV3()
-    .txIn(
-      p.settingsUtxo.input.txHash,
-      p.settingsUtxo.input.outputIndex,
-      p.settingsUtxo.output.amount,
-      p.settingsUtxo.output.address,
-    )
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(applyRedeemer(p.outputIndex))
-    .txInScript(p.script.code)
-    .txOut(scriptAddr, p.settingsUtxo.output.amount)
-    .txOutInlineDatumValue(settingsDatumToData(newDatum))
-    .invalidBefore(lowerBoundSlot);
-  return finalizeTx(p.txBuilder, {
-    collateral: p.collateralUtxo,
-    changeAddress: p.changeAddress,
-    utxos: p.utxos,
-  });
+  return [
+    authorizationParts(p.applyAuth, p.authorizer),
+    spend.plutus({
+      utxo: p.settingsUtxo,
+      script: p.script,
+      redeemer: { data: (tx) => applyRedeemer(tx.output(SETTINGS_OUTPUT)) },
+    }),
+    output({
+      label: SETTINGS_OUTPUT,
+      address: p.settingsUtxo.output.address,
+      value: p.settingsUtxo.output.amount,
+      datum: { type: "inline", data: settingsDatumToData(newDatum) },
+    }),
+    validity({ from: p.validFrom }),
+  ];
 }
 
 // ---------------------------------------------------- Close
 
 export interface CloseParams {
-  txBuilder: MeshTxBuilder;
   script: PlutusScript;
   settingsUtxo: UTxO;
-  utxos: UTxO[];
-  changeAddress: string;
-  collateralUtxo: UTxO;
   authorizer?: ScriptAuthorizer;
   applyAuth: Credential;
-  network?: Network;
 }
 
-export async function buildCloseTx(p: CloseParams): Promise<string> {
-  const network = p.network ?? "preprod";
-  const networkId = networkIdOf(network);
-  const policyId = resolveScriptHash(p.script.code, p.script.version);
-
-  applyAuthorization(p.txBuilder, p.applyAuth, p.authorizer, networkId);
-
-  p.txBuilder
-    .spendingPlutusScriptV3()
-    .txIn(
-      p.settingsUtxo.input.txHash,
-      p.settingsUtxo.input.outputIndex,
-      p.settingsUtxo.output.amount,
-      p.settingsUtxo.output.address,
-    )
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(closeRedeemer())
-    .txInScript(p.script.code)
-    .mintPlutusScriptV3()
-    .mint("-1", policyId, SETTINGS_TOKEN_NAME)
-    .mintRedeemerValue(burnRedeemer())
-    .mintingScript(p.script.code);
-  return finalizeTx(p.txBuilder, {
-    collateral: p.collateralUtxo,
-    changeAddress: p.changeAddress,
-    utxos: p.utxos,
-  });
+export function closeParts(p: CloseParams): PartEntry[] {
+  return [
+    authorizationParts(p.applyAuth, p.authorizer),
+    spend.plutus({
+      utxo: p.settingsUtxo,
+      script: p.script,
+      redeemer: { data: closeRedeemer() },
+    }),
+    mint.plutus({
+      script: p.script,
+      redeemer: { data: burnRedeemer() },
+      assets: { [SETTINGS_TOKEN_NAME]: -1n },
+    }),
+  ];
 }

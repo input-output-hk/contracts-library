@@ -1,10 +1,10 @@
-import type { Asset, MeshTxBuilder } from "@meshsdk/core";
+import type { Asset } from "@meshsdk/core";
 import { describe, expect, it, vi } from "vitest";
 import type { VestingDatum } from "../../src/vesting/types";
 import {
   assertLockValue,
-  buildLockTx,
   type LockValueOptions,
+  lockParts,
 } from "../../src/vesting/vesting";
 
 const ADA = 1_000_000n;
@@ -161,45 +161,39 @@ describe("assertLockValue", () => {
   });
 });
 
-describe("buildLockTx lock checks", () => {
-  const params = (overrides: Partial<Parameters<typeof buildLockTx>[0]>) => ({
-    txBuilder: {} as MeshTxBuilder,
+describe("lockParts lock checks", () => {
+  const params = (overrides: Partial<Parameters<typeof lockParts>[0]>) => ({
     datum,
-    utxos: [],
-    changeAddress: "addr_test1...",
     ...overrides,
   });
 
-  it("rejects a degenerate schedule before building", async () => {
-    await expect(
-      buildLockTx(params({ datum: { ...datum, endTime: datum.startTime } })),
-    ).rejects.toThrow(/startTime < endTime < recoveryTime/);
-    await expect(
-      buildLockTx(
-        params({
-          datum: { ...datum, recoveryTime: datum.endTime },
-        }),
-      ),
-    ).rejects.toThrow(/startTime < endTime < recoveryTime/);
+  it("rejects a degenerate schedule before building", () => {
+    expect(() =>
+      lockParts(params({ datum: { ...datum, endTime: datum.startTime } })),
+    ).toThrow(/startTime < endTime < recoveryTime/);
+    expect(() =>
+      lockParts(params({ datum: { ...datum, recoveryTime: datum.endTime } })),
+    ).toThrow(/startTime < endTime < recoveryTime/);
   });
 
-  it("rejects a lock value that does not cover the datum", async () => {
-    await expect(
-      buildLockTx(
-        params({
-          lockAssets: assets(["lovelace", 5n * ADA], [TOKEN, 10n]),
-        }),
+  it("rejects a lock value that does not cover the datum", () => {
+    expect(() =>
+      lockParts(
+        params({ lockAssets: assets(["lovelace", 5n * ADA], [TOKEN, 10n]) }),
       ),
-    ).rejects.toThrow(/short of the datum totals/);
+    ).toThrow(/short of the datum totals/);
   });
 
-  it("rejects unprotected value by default", async () => {
-    await expect(
-      buildLockTx(
-        params({
-          lockAssets: assets(["lovelace", 101n * ADA], [TOKEN, 10n]),
-        }),
+  it("rejects unprotected value by default", () => {
+    expect(() =>
+      lockParts(
+        params({ lockAssets: assets(["lovelace", 101n * ADA], [TOKEN, 10n]) }),
       ),
-    ).rejects.toThrow(/exceeds the datum totals/);
+    ).toThrow(/exceeds the datum totals/);
+  });
+
+  it("locks the default bundle at the script with an inline datum", () => {
+    const parts = lockParts(params({}));
+    expect(parts).toHaveLength(1);
   });
 });

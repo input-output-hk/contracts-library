@@ -1,7 +1,6 @@
 import {
   applyCborEncoding,
   deserializeDatum,
-  type MeshTxBuilder,
   mConStr0,
   mConStr1,
   serializeData,
@@ -15,30 +14,10 @@ import {
 } from "../src/upgradeability/datum";
 import type { Registry } from "../src/upgradeability/types";
 import {
-  addDelegateInvocation,
+  delegateInvocationParts,
   readRegistry,
 } from "../src/upgradeability/upgradeability";
 import { compiledCode, validatorHash } from "../src/vesting/blueprint";
-
-/** A MeshTxBuilder stand-in that records the methods called on it. */
-function recorder() {
-  const calls: { method: string; args: unknown[] }[] = [];
-  const proxy: unknown = new Proxy(
-    {},
-    {
-      get(_t, prop) {
-        if (prop === "then" || prop === "catch" || prop === "finally") {
-          return undefined;
-        }
-        return (...args: unknown[]) => {
-          calls.push({ method: String(prop), args });
-          return proxy;
-        };
-      },
-    },
-  );
-  return { txBuilder: proxy as MeshTxBuilder, calls };
-}
 
 // ------------------------------------------------------------------- fixtures
 
@@ -46,13 +25,15 @@ function recorder() {
 const DELEGATE_CBOR = applyCborEncoding(compiledCode);
 const DELEGATE_HASH = validatorHash;
 const OWN_HASH = "aa".repeat(28);
+const SETTINGS_ADDRESS =
+  "addr_test1wz7n46v3kk40ejh7tjnswk9ax65m97rj74lk6wsllg8twac0ke9dm";
 
 /** A settings UTxO whose `current` value is the given registry. */
 function settingsUtxo(registry: Registry): UTxO {
   return {
     input: { txHash: "dd".repeat(32), outputIndex: 9 },
     output: {
-      address: "addr_test_settings",
+      address: SETTINGS_ADDRESS,
       amount: [{ unit: "lovelace", quantity: "2000000" }],
       plutusData: serializeData(
         mConStr0([registryToData(registry), mConStr1([]), mConStr1([])]),
@@ -78,7 +59,7 @@ function rawRegistryUtxo(entries: [string, string][]): UTxO {
   return {
     input: { txHash: "ee".repeat(32), outputIndex: 0 },
     output: {
-      address: "addr_test_settings",
+      address: SETTINGS_ADDRESS,
       amount: [],
       plutusData: serializeData(datum, "JSON"),
     },
@@ -134,7 +115,7 @@ describe("registry encoding", () => {
     const bad: UTxO = {
       input: { txHash: "dd".repeat(32), outputIndex: 9 },
       output: {
-        address: "addr_test_settings",
+        address: SETTINGS_ADDRESS,
         amount: [],
         plutusData: serializeData(mConStr0([5, mConStr1([]), mConStr1([])])),
       },
@@ -151,12 +132,11 @@ describe("registry encoding", () => {
 
 // ------------------------------------------------------- delegate invocation
 
-describe("addDelegateInvocation", () => {
+describe("delegateInvocationParts", () => {
   const params = (
     registry: Registry,
-    overrides: Partial<Parameters<typeof addDelegateInvocation>[0]> = {},
-  ): Parameters<typeof addDelegateInvocation>[0] => ({
-    txBuilder: recorder().txBuilder,
+    overrides: Partial<Parameters<typeof delegateInvocationParts>[0]> = {},
+  ): Parameters<typeof delegateInvocationParts>[0] => ({
     ownHash: OWN_HASH,
     delegateAuthorizer: { scriptCbor: DELEGATE_CBOR },
     settingsUtxo: settingsUtxo(registry),
@@ -164,14 +144,14 @@ describe("addDelegateInvocation", () => {
   });
 
   it("throws when the own hash is not registered", () => {
-    expect(() => addDelegateInvocation(params(new Map()))).toThrow(
+    expect(() => delegateInvocationParts(params(new Map()))).toThrow(
       /not registered/i,
     );
   });
 
   it("throws when the authorizer is not the registered delegate", () => {
     const registry: Registry = new Map([[OWN_HASH, "ee".repeat(28)]]);
-    expect(() => addDelegateInvocation(params(registry))).toThrow(
+    expect(() => delegateInvocationParts(params(registry))).toThrow(
       /does not match the credential/i,
     );
   });
@@ -179,22 +159,28 @@ describe("addDelegateInvocation", () => {
   it("refuses a manual authorizer, which cannot be checked", () => {
     const registry: Registry = new Map([[OWN_HASH, DELEGATE_HASH]]);
     expect(() =>
-      addDelegateInvocation(
+      delegateInvocationParts(
         params(registry, { delegateAuthorizer: { manual: true } }),
       ),
     ).toThrow(/manual/);
   });
 
-  it("wires the delegate's withdraw-0 and the settings reference input", () => {
+  it("gives the delegate's withdraw-0 and the settings reference input", () => {
     const registry: Registry = new Map([[OWN_HASH, DELEGATE_HASH]]);
-    const { txBuilder, calls } = recorder();
-    const delegate = addDelegateInvocation(params(registry, { txBuilder }));
+    const parts = (delegateInvocationParts(params(registry)) as unknown[]).flat(
+      Infinity,
+    ) as {
+      kind: string;
+      input?: unknown;
+      witness?: unknown;
+    }[];
 
-    expect(delegate).toBe(DELEGATE_HASH);
-    const methods = calls.map((c) => c.method);
-    expect(methods).toContain("withdrawalPlutusScriptV3");
-    expect(methods).toContain("withdrawalScript");
-    const ref = calls.find((c) => c.method === "readOnlyTxInReference");
-    expect(ref?.args).toEqual(["dd".repeat(32), 9]);
+    const withdrawal = parts.find((p) => p.kind === "withdrawal");
+    expect(withdrawal?.witness).toMatchObject({
+      type: "plutus",
+      script: { scriptHash: DELEGATE_HASH },
+    });
+    const ref = parts.find((p) => p.kind === "referenceInput");
+    expect(ref?.input).toEqual({ transaction_id: "dd".repeat(32), index: 9 });
   });
 });

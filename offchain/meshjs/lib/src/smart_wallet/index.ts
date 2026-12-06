@@ -33,11 +33,6 @@ export {
   walletUpdatePermissionsRedeemer,
 } from "./datum.js";
 export {
-  buildWalletCloseTx,
-  buildWalletDepositTx,
-  buildWalletMintTx,
-  buildWalletSpendTx,
-  buildWalletUpdatePermissionsTx,
   smartWalletScript,
   smartWalletScriptAddress,
   type WalletCloseParams,
@@ -45,6 +40,11 @@ export {
   type WalletMintParams,
   type WalletSpendParams,
   type WalletUpdatePermissionsParams,
+  walletCloseParts,
+  walletDepositParts,
+  walletMintParts,
+  walletSpendParts,
+  walletUpdatePermissionsParts,
 } from "./smart_wallet.js";
 export * from "./types.js";
 export {
