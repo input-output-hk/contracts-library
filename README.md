@@ -31,7 +31,7 @@ npm install @contracts-library/meshjs@next @meshsdk/core @meshsdk/core-cst
 ```toml
 [[dependencies]]
 name = "input-output-hk/contracts-library-aiken"
-version = "v0.1.0"
+version = "v0.2.0"
 source = "github"
 ```
 

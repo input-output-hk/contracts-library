@@ -23,7 +23,7 @@ they can change without redeploying the wallet.
 
 | Part | Where |
 | --- | --- |
-| On-chain validator | [`onchain/validators/smart_wallet/`](../../onchain/validators/smart_wallet/) (+ composable predicates in [`contracts_library/smart_wallet/`](https://github.com/input-output-hk/contracts-library-aiken/tree/v0.1.0/lib/contracts_library/smart_wallet)) |
+| On-chain validator | [`onchain/validators/smart_wallet/`](../../onchain/validators/smart_wallet/) (+ composable predicates in [`contracts_library/smart_wallet/`](https://github.com/input-output-hk/contracts-library-aiken/tree/v0.2.0/lib/contracts_library/smart_wallet)) |
 | MeshJS library | [`offchain/meshjs/lib/src/smart_wallet/`](../../offchain/meshjs/lib/src/smart_wallet/) |
 | Tx3 protocol + client | [`offchain/tx3/smart_wallet/`](../../offchain/tx3/smart_wallet/) |
 | Compiled blueprint | [`onchain/plutus.json`](../../onchain/plutus.json) |
@@ -142,7 +142,7 @@ must have unique keys.
 The settings instance is the **reference configuration source, not a fixed
 part of the mechanism**. The floor itself is a pure predicate
 (`members_signed` in
-[`contracts_library/smart_wallet/checks.ak`](https://github.com/input-output-hk/contracts-library-aiken/blob/v0.1.0/lib/contracts_library/smart_wallet/checks.ak))
+[`contracts_library/smart_wallet/checks.ak`](https://github.com/input-output-hk/contracts-library-aiken/blob/v0.2.0/lib/contracts_library/smart_wallet/checks.ak))
 over `(members, threshold, extra_signatories)`; the reference `Spend` branch
 just happens to read the first two from a settings UTxO. If you embed the
 predicates in your own validator (or fork the reference), source the config
@@ -1039,7 +1039,7 @@ tests use a 1-of-1 wallet.
   permissions, deposit, close, and the stateful spending-window example.
 - [On-chain code](../../onchain/validators/smart_wallet/): reference
   validators; composable predicates and the withdrawal-script framework in
-  [`contracts_library/smart_wallet/`](https://github.com/input-output-hk/contracts-library-aiken/tree/v0.1.0/lib/contracts_library/smart_wallet).
+  [`contracts_library/smart_wallet/`](https://github.com/input-output-hk/contracts-library-aiken/tree/v0.2.0/lib/contracts_library/smart_wallet).
 - [MeshJS e2e tests](../../offchain/meshjs/e2e/test/smart_wallet.e2e.test.ts):
   the core lifecycle plus `lovelace_spending_limit` / `spending_window` against a Yaci
   devnet, including must-reject cases.
