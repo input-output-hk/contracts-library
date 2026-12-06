@@ -36,7 +36,6 @@ import {
   couponPolicyScript,
   plbAddress,
   type RegistryNode,
-  rewardAddressOf,
   scriptHashOf,
   stepName,
   vaultAddress,
@@ -55,6 +54,7 @@ import {
   makeProvider,
   newTxBuilderManualExUnits,
   REACHABLE,
+  registerStakeCredential,
   scriptOutputOf,
   signAndSubmit,
   waitForTx,
@@ -131,19 +131,7 @@ describe.skipIf(!REACHABLE)(
       scriptHash: string,
     ): Promise<void> {
       if (registeredStakes.has(scriptHash)) return;
-      const collateral = await collateralOf(payer);
-      const tx = await newTxBuilderManualExUnits(provider)
-        .registerStakeCertificate(rewardAddressOf(scriptHash, 0))
-        .txInCollateral(
-          collateral.input.txHash,
-          collateral.input.outputIndex,
-          collateral.output.amount,
-          collateral.output.address,
-        )
-        .changeAddress(payer.address)
-        .selectUtxosFrom(await payer.wallet.getUtxos())
-        .complete();
-      await waitForTx(provider, await signAndSubmit(payer, tx));
+      await registerStakeCredential(provider, payer, scriptHash);
       registeredStakes.add(scriptHash);
     }
 

@@ -22,6 +22,7 @@ import {
   collateralOf,
   type makeProvider,
   newTxBuilderManualExUnits,
+  registerStakeCredential,
   signAndSubmit,
   waitForTx,
 } from "../devnet";
@@ -146,11 +147,10 @@ export async function deployCore(
   // attaching the script and a `publish` redeemer would leave an extraneous
   // redeemer. The withdraw-0 paths only need the reward account to exist.
   async function registerScriptStake(hash: string): Promise<void> {
-    await complete(
-      newTxBuilderManualExUnits(provider).registerStakeCertificate(
-        rewardAddressOf(hash, NETWORK_ID),
-      ),
+    const selectable = (await payer.wallet.getUtxos()).filter(
+      (u) => !reserved.has(outRefKey(u)),
     );
+    await registerStakeCredential(provider, payer, hash, selectable);
   }
 
   // 1. Register every withdraw-0 credential. The upgrade authority must be

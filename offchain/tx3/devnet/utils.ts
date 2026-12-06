@@ -23,7 +23,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { cst, MeshTxBuilder, serializeRewardAddress } from "@meshsdk/core";
+import { cst } from "@meshsdk/core";
 import { ed25519 } from "@noble/curves/ed25519";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { bech32 } from "bech32";
@@ -518,29 +518,41 @@ export class TrixDevnet {
       );
     }
 
-    const tx = new MeshTxBuilder()
-      .registerStakeCertificate(
-        serializeRewardAddress(scriptHash, true, NETWORK_ID as 0),
-      )
-      .txIn(
-        input.txHash,
-        input.outputIndex,
-        [{ unit: "lovelace", quantity: input.lovelace.toString() }],
-        payer.address,
-      )
-      .txOut(payer.address, [{ unit: "lovelace", quantity: change.toString() }])
-      .setFee(STAKE_REGISTRATION_FEE.toString())
-      .changeAddress(payer.address)
-      .selectUtxosFrom([
-        {
-          input: { txHash: input.txHash, outputIndex: input.outputIndex },
-          output: {
-            address: payer.address,
-            amount: [{ unit: "lovelace", quantity: input.lovelace.toString() }],
-          },
-        },
-      ])
-      .completeSync();
+    // Legacy `stake_registration` (certificate tag 0): no script approval and
+    // no stated deposit. Mesh v2's builders only emit the Conway `reg_cert`,
+    // which would run the script, so the body is assembled by hand.
+    const S = cst.Serialization;
+    const certs = S.CborSet.fromCore([], S.Certificate.fromCore);
+    certs.setValues([
+      S.Certificate.newStakeRegistration(
+        new S.StakeRegistration({
+          type: cst.CredentialType.ScriptHash,
+          hash: cst.Hash28ByteBase16(scriptHash),
+        }),
+      ),
+    ]);
+    const inputs = S.CborSet.fromCore([], S.TransactionInput.fromCore);
+    inputs.setValues([
+      new S.TransactionInput(
+        cst.TransactionId(input.txHash),
+        BigInt(input.outputIndex),
+      ),
+    ]);
+    const txBody = new S.TransactionBody(
+      inputs,
+      [
+        new S.TransactionOutput(
+          cst.Address.fromBech32(payer.address),
+          new S.Value(change),
+        ),
+      ],
+      STAKE_REGISTRATION_FEE,
+    );
+    txBody.setCerts(certs);
+    const tx = new S.Transaction(
+      txBody,
+      new S.TransactionWitnessSet(),
+    ).toCbor();
     const parsed = cst.deserializeTx(tx);
     const body = parsed.body().toCbor();
     const signer = Ed25519Signer.fromHex(payer.address, payer.privateKeyHex);

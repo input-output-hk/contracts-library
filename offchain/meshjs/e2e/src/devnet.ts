@@ -9,6 +9,8 @@
 
 import { registerWithdrawalScript } from "@contracts-library/meshjs";
 import {
+  certificate,
+  customNetwork,
   deserializeAddress,
   MeshTxBuilder,
   MeshWallet,
@@ -17,6 +19,7 @@ import {
   type SlotConfig,
   serializeAddressObj,
   serializeRewardAddress,
+  TxBuilder,
   type UTxO,
   YaciProvider,
 } from "@meshsdk/core";
@@ -155,13 +158,19 @@ export function makeProvider(): YaciProvider {
           certificate: "CERT",
           publish: "CERT",
           reward: "REWARD",
+          // Ogmios 6 names withdrawals `withdraw`. Mesh v1 kept its default
+          // budget for a redeemer missing from the result; v2 rejects it.
+          withdraw: "REWARD",
           vote: "VOTE",
+          propose: "PROPOSE",
         };
         return Object.keys(evaluationResult).map((key) => {
           const [tagKey, index] = key.split(":");
           const { memory, steps } = evaluationResult[key];
+          const tag = tagMap[tagKey];
+          if (!tag) throw new Error(`unknown redeemer purpose ${tagKey}`);
           return {
-            tag: tagMap[tagKey],
+            tag,
             index: Number(index),
             budget: { mem: memory, steps },
           };
@@ -269,6 +278,9 @@ export function newTxBuilderManualExUnits(
   const builder = new MeshTxBuilder({
     fetcher: provider,
     submitter: provider,
+    // Mesh v2 evaluates locally when no evaluator is given; `null` keeps the
+    // declared budgets.
+    evaluator: null,
   });
   return builder;
 }
@@ -489,20 +501,41 @@ export async function signAndSubmit(
 
 /**
  * Register a (script) stake credential so its reward account exists and a
- * withdraw-0 against it is permitted by the ledger. Registration does not run
- * the credential's script, so it works even for the reject-withdraw fixture.
+ * withdraw-0 against it is permitted by the ledger. Uses the legacy
+ * `stake_registration` certificate (tag 0), which needs no script approval,
+ * so it works even for the reject-withdraw fixture. Mesh's `MeshTxBuilder`
+ * only emits the Conway `reg_cert`, so this builds with `TxBuilder`.
+ *
+ * `utxos` limits what the payer may spend (defaults to all of its UTxOs).
  */
 export async function registerStakeCredential(
   provider: YaciProvider,
   payer: Account,
   scriptHash: string,
+  utxos?: UTxO[],
 ): Promise<void> {
-  const rewardAddress = serializeRewardAddress(scriptHash, true, NETWORK_ID);
-  const tx = await newTxBuilder(provider)
-    .registerStakeCertificate(rewardAddress)
-    .changeAddress(payer.address)
-    .selectUtxosFrom(await payer.wallet.getUtxos())
-    .complete();
+  const slots = await devnetSlotConfig();
+  const builder = new TxBuilder({
+    network: customNetwork({
+      networkId: NETWORK_ID,
+      systemStart: slots.zeroTime,
+      slotLengthMs: slots.slotLength,
+      epochLength: slots.epochLength,
+    }),
+    provider,
+    evaluator: null,
+  });
+  const { tx } = await builder.build(
+    certificate.legacyStakeRegistration({
+      stake: serializeRewardAddress(scriptHash, true, NETWORK_ID),
+    }),
+    {
+      payer: {
+        changeAddress: payer.address,
+        utxos: utxos ?? (await payer.wallet.getUtxos()),
+      },
+    },
+  );
   const hash = await payer.wallet.submitTx(await payer.wallet.signTx(tx, true));
   await waitForTx(provider, hash);
 }
