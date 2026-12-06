@@ -9,9 +9,12 @@
 
 import { registerWithdrawalScript } from "@contracts-library/meshjs";
 import {
+  type Action,
   certificate,
   customNetwork,
   deserializeAddress,
+  type IEvaluator,
+  type IFetcher,
   MeshTxBuilder,
   MeshWallet,
   type PlutusScript,
@@ -23,7 +26,7 @@ import {
   type UTxO,
   YaciProvider,
 } from "@meshsdk/core";
-import { Serialization } from "@meshsdk/core-cst";
+import { OfflineEvaluatorScalus } from "@meshsdk/core-cst";
 
 export type { YaciProvider };
 
@@ -64,63 +67,6 @@ function describeError(err: unknown): string {
   }
 }
 
-/** The yaci store's `Utxo` shape accepted by `utils/txs/evaluate/utxos`. */
-interface StoreUtxo {
-  tx_hash: string;
-  output_index: number;
-  address: string;
-  amount: Array<{
-    unit: string;
-    quantity: number;
-    policy_id: string | null;
-    asset_name: string;
-  }>;
-  inline_datum?: string;
-  data_hash?: string;
-}
-
-/** Convert a MeshJS `UTxO` into the yaci store's `Utxo` JSON shape. */
-function toStoreUtxo(utxo: UTxO): StoreUtxo {
-  const out: Record<string, unknown> = {
-    tx_hash: utxo.input.txHash,
-    output_index: utxo.input.outputIndex,
-    address: utxo.output.address,
-    amount: (utxo.output.amount ?? []).map((a) => ({
-      unit: a.unit,
-      policy_id: (a as unknown as { policyId?: string }).policyId ?? null,
-      asset_name:
-        (a as unknown as { assetName?: string }).assetName ??
-        (a.unit === "lovelace" ? "lovelace" : a.unit.slice(56)),
-      quantity: Number(a.quantity),
-    })),
-  };
-  if (utxo.output.plutusData !== undefined) {
-    out.inline_datum = String(utxo.output.plutusData);
-  }
-  return out as unknown as StoreUtxo;
-}
-
-/**
- * Resolve the inputs a transaction references back into full UTxOs (with their
- * on-chain values and inline datums) so the evaluator sees the correct script
- * context.
- */
-async function resolveInputUtxos(
-  txHex: string,
-  provider: YaciProvider,
-): Promise<StoreUtxo[]> {
-  const tx = Serialization.Transaction.fromCbor(txHex);
-  const inputs = tx.body().inputs();
-  const resolved: StoreUtxo[] = [];
-  for (const input of inputs.values()) {
-    const { txId, index } = input.toCore();
-    const utxos = await provider.fetchUTxOs(txId);
-    const utxo = utxos.find((u) => u.input.outputIndex === index);
-    if (utxo) resolved.push(toStoreUtxo(utxo));
-  }
-  return resolved;
-}
-
 export function makeProvider(): YaciProvider {
   const provider = new YaciProvider(STORE_URL, ADMIN_URL);
   // YaciProvider surfaces ledger rejections as terse axios errors; rethrow with
@@ -130,57 +76,6 @@ export function makeProvider(): YaciProvider {
     string,
     (...args: unknown[]) => Promise<unknown>
   >;
-
-  // `YaciProvider.evaluateTx` posts to `utils/txs/evaluate`, which resolves
-  // input UTxOs from the store's own index and gets their values wrong for
-  // scripts that read `self.inputs`. Post to the UTxO-aware variant instead,
-  // resolving each referenced input back to its on-chain UTxO first.
-  patch.evaluateTx = async (...args: unknown[]) => {
-    try {
-      const txHex = args[0] as string;
-      const additionalUtxoSet = await resolveInputUtxos(txHex, provider);
-
-      const res = await fetch(`${STORE_URL}utils/txs/evaluate/utxos`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cbor: txHex, additionalUtxoSet }),
-      });
-      const data = (await res.json()) as {
-        result?: {
-          EvaluationResult?: Record<string, { memory: number; steps: number }>;
-        };
-      };
-      const evaluationResult = data.result?.EvaluationResult;
-      if (res.ok && evaluationResult) {
-        const tagMap: Record<string, string> = {
-          spend: "SPEND",
-          mint: "MINT",
-          certificate: "CERT",
-          publish: "CERT",
-          reward: "REWARD",
-          // Ogmios 6 names withdrawals `withdraw`. Mesh v1 kept its default
-          // budget for a redeemer missing from the result; v2 rejects it.
-          withdraw: "REWARD",
-          vote: "VOTE",
-          propose: "PROPOSE",
-        };
-        return Object.keys(evaluationResult).map((key) => {
-          const [tagKey, index] = key.split(":");
-          const { memory, steps } = evaluationResult[key];
-          const tag = tagMap[tagKey];
-          if (!tag) throw new Error(`unknown redeemer purpose ${tagKey}`);
-          return {
-            tag,
-            index: Number(index),
-            budget: { mem: memory, steps },
-          };
-        });
-      }
-      throw new Error(JSON.stringify(data));
-    } catch (err) {
-      throw new Error(`evaluateTx rejected: ${describeError(err)}`);
-    }
-  };
 
   // YaciProvider does not implement cost models (it throws "Method not
   // implemented"), and MeshJS's built-in defaults are the previous protocol
@@ -257,32 +152,48 @@ function fetchCostModels(): Promise<[number[], number[], number[]]> {
   return costModels;
 }
 
-export function newTxBuilder(provider: YaciProvider): MeshTxBuilder {
-  const builder = new MeshTxBuilder({
-    fetcher: provider,
-    submitter: provider,
-    evaluator: provider,
-  });
-  return builder;
+/**
+ * Mesh v2's local (Scalus) evaluator, set up for the devnet: its slot clock
+ * (Yaci's genesis is not a public network's, so time bounds would map to the
+ * wrong slots) and its live cost models. Both are read from the devnet on
+ * first use and kept for the evaluator's lifetime.
+ */
+class DevnetEvaluator implements IEvaluator {
+  readonly acceptsKnownUtxos = true;
+  private inner?: Promise<OfflineEvaluatorScalus>;
+
+  constructor(private readonly fetcher: IFetcher) {}
+
+  evaluateTx(
+    tx: string,
+    additionalUtxos?: UTxO[],
+    additionalTxs?: string[],
+  ): Promise<Omit<Action, "data">[]> {
+    this.inner ??= (async () => {
+      const { zeroTime, zeroSlot, slotLength } = await devnetSlotConfig();
+      return new OfflineEvaluatorScalus(
+        this.fetcher,
+        "testnet",
+        { zeroTime, zeroSlot, slotLength },
+        await fetchCostModels(),
+      );
+    })();
+    return this.inner.then((e) =>
+      e.evaluateTx(tx, additionalUtxos, additionalTxs),
+    );
+  }
 }
 
 /**
- * A builder without an evaluator, for the CIP-113 real-core suite: the Yaci
- * evaluate endpoint cannot resolve freshly-created inline-datum inputs (and
- * the provider's additional-UTxO mapping drops datums), so those builders
- * declare explicit per-redeemer budgets instead (`@contracts-library/meshjs` `EX_UNITS`).
+ * A builder that evaluates every script locally against the devnet (see
+ * {@link DevnetEvaluator}), so redeemer budgets are the measured ones.
  */
-export function newTxBuilderManualExUnits(
-  provider: YaciProvider,
-): MeshTxBuilder {
-  const builder = new MeshTxBuilder({
+export function newTxBuilder(provider: YaciProvider): MeshTxBuilder {
+  return new MeshTxBuilder({
     fetcher: provider,
     submitter: provider,
-    // Mesh v2 evaluates locally when no evaluator is given; `null` keeps the
-    // declared budgets.
-    evaluator: null,
+    evaluator: new DevnetEvaluator(provider),
   });
-  return builder;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

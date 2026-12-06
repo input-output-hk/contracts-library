@@ -172,10 +172,10 @@ function builder(known: UTxO[]): MeshTxBuilder {
       DEFAULT_V3_COST_MODEL_LIST,
     ],
   };
-  // The fixtures' scripts are stand-ins, so keep the declared budgets rather
-  // than evaluating them. A claim declares the flat `EX_UNITS` for each of its
-  // redeemers, over the built-in per-transaction limit; these tests check
-  // indices, not budgets, so the limit is lifted.
+  // The fixtures' scripts are stand-ins, so they are not evaluated: every
+  // redeemer keeps Mesh's default budget, which on a claim adds up past the
+  // per-transaction limit. These tests check indices, not budgets, so the
+  // limit is lifted.
   const tb = new MeshTxBuilder({
     fetcher: fetcher as never,
     evaluator: null,

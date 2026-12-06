@@ -41,7 +41,6 @@ import {
   applyScript,
   baseSpendRedeemer,
   type CoreDeployment,
-  EX_UNITS,
   issuanceLogicRedeemer,
   issuanceMintRedeemer,
   referenceIndexOf,
@@ -363,7 +362,7 @@ function w0(
   tb.withdrawalPlutusScriptV3()
     .withdrawal(rewardAddressOf(scriptHashOf(script), d.config.networkId), "0")
     .withdrawalScript(script.code)
-    .withdrawalRedeemerValue(redeemer, "Mesh", EX_UNITS);
+    .withdrawalRedeemerValue(redeemer);
 }
 
 /**
@@ -433,11 +432,9 @@ function plbSpend(
       utxo.output.address,
     );
   s.txInInlineDatumPresent();
-  s.txInRedeemerValue(
-    baseSpendRedeemer(paramsIdx, wdrlIdx),
-    "Mesh",
-    EX_UNITS,
-  ).txInScript(d.core.programmableLogicBase.code);
+  s.txInRedeemerValue(baseSpendRedeemer(paramsIdx, wdrlIdx)).txInScript(
+    d.core.programmableLogicBase.code,
+  );
 }
 
 function vaultSpend(
@@ -456,7 +453,7 @@ function vaultSpend(
       utxo.output.address,
     );
   s.txInInlineDatumPresent();
-  s.txInRedeemerValue(redeemer, "Mesh", EX_UNITS).txInScript(bond.vault.code);
+  s.txInRedeemerValue(redeemer).txInScript(bond.vault.code);
 }
 
 function mintCertificate(
@@ -468,7 +465,7 @@ function mintCertificate(
 ): void {
   tb.mintPlutusScriptV3()
     .mint(quantity, bond.cipPolicy, name)
-    .mintRedeemerValue(issuanceMintRedeemer(paramsIdx), "Mesh", EX_UNITS)
+    .mintRedeemerValue(issuanceMintRedeemer(paramsIdx))
     .mintingScript(bond.issuanceMint.code);
 }
 
@@ -480,7 +477,7 @@ function mintCoupon(
 ): void {
   tb.mintPlutusScriptV3()
     .mint(quantity, bond.cntPolicy, name)
-    .mintRedeemerValue(unitRedeemer(), "Mesh", EX_UNITS)
+    .mintRedeemerValue(unitRedeemer())
     .mintingScript(bond.couponPolicy.code);
 }
 
@@ -536,7 +533,7 @@ export async function buildCreateVaultTx(
 
   tb.mintPlutusScriptV3()
     .mint("1", b.vaultNftCs, b.config.vaultNftName)
-    .mintRedeemerValue(unitRedeemer(), "Mesh", EX_UNITS)
+    .mintRedeemerValue(unitRedeemer())
     .mintingScript(b.vaultNft.code);
 
   tb.txOut(vaultAddress(b), [
@@ -574,7 +571,7 @@ export async function buildRegisterTx(p: RegisterParams): Promise<string> {
       p.covering.output.address,
     )
     .txInInlineDatumPresent()
-    .txInRedeemerValue(unitRedeemer(), "Mesh", EX_UNITS)
+    .txInRedeemerValue(unitRedeemer())
     .txInScript(d.core.registry.code);
 
   tb.mintPlutusScriptV3()
@@ -584,8 +581,6 @@ export async function buildRegisterTx(p: RegisterParams): Promise<string> {
         kind: "script",
         hash: scriptHashOf(b.issuance),
       }),
-      "Mesh",
-      EX_UNITS,
     )
     .mintingScript(d.core.registry.code);
 
