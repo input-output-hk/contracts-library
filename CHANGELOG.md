@@ -19,6 +19,8 @@ the version everywhere. Merge that, then push the tag.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
 ### Changed
 
 - **Breaking:** `@contracts-library/meshjs` now requires `@meshsdk/core` and

@@ -2,7 +2,7 @@
   "preamble": {
     "title": "input-output-hk/contracts-library",
     "description": "Standardized, reusable smart contracts for Cardano — on-chain validation layer.",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "plutusVersion": "v3",
     "compiler": {
       "name": "Aiken",
@@ -3457,7 +3457,7 @@
     },
     "contracts_library/event_triggered/types/CouponParams": {
       "title": "CouponParams",
-      "description": "Compile-time parameters of one vault's coupon policy (§4.4, §4.5, §4.6,\n §4.7). The policy is a plain native mint policy outside the issuance\n dependency cone, so it bakes the governed `cip_policy` directly.",
+      "description": "Compile-time parameters of one vault's coupon policy (§4.4, §4.5, §4.6,\n §4.7). The policy is a plain native mint policy outside the issuance\n dependency cone, so it bakes the governed `cip_policy` directly.\n\n > [!CAUTION]\n > None of these fields is cross-checked on-chain. `principal` must equal\n > `MintingParams.principal`, and each vault's `cnt_policy` must be this\n > policy's hash. `interval` must be positive, or every coupon becomes\n > claimable at once. `amounts` must be non-empty (otherwise a step-`0`\n > certificate can retire immediately) and contain only positive values.\n > See also [`final_step`](./schedule.html#final_step) for its maximum\n > length.",
       "anyOf": [
         {
           "title": "CouponParams",
@@ -3476,7 +3476,7 @@
             },
             {
               "title": "interval",
-              "description": "The constant number of lovelace-seconds between steps: step `k` opens\n at `start + k * interval`.",
+              "description": "The constant number of POSIX milliseconds between steps: step `k`\n opens at `start + k * interval`.",
               "$ref": "#/definitions/Int"
             },
             {
@@ -3767,7 +3767,7 @@
     },
     "contracts_library/settings/types/SettingsDatum": {
       "title": "SettingsDatum",
-      "description": "A configurable governance setting with a delayed-apply pattern.\n\n `current` is the active value. `next` is a proposed new value\n that, if present alongside `next_apply`, can be committed after\n the specified time.",
+      "description": "A configurable governance setting with a delayed-apply pattern.\n\n `current` is the active value. `next` is a proposed new value\n that, if present alongside `next_apply`, can be committed after\n the specified time.\n\n > [!WARNING]\n > `current` is opaque `Data`. A consumer casts it to its own type with\n > `expect`, so a value of an unexpected shape **fails the transaction**\n > rather than rejecting cleanly.",
       "anyOf": [
         {
           "title": "SettingsDatum",
@@ -4021,7 +4021,7 @@
     },
     "contracts_library/vesting/types/VestingDatum": {
       "title": "VestingDatum",
-      "description": "Immutable vesting state. Written once at lock time; every continuing output\n must reproduce it verbatim. Times are POSIX **milliseconds**.",
+      "description": "Immutable vesting state. Written once at lock time; every continuing output\n must reproduce it verbatim. Times are POSIX **milliseconds**.\n\n > [!WARNING]\n > Nothing on-chain checks a lock. Lock with an **inline** datum and\n > `start_time < end_time < recovery_time`: with a datum hash `Claim` always\n > fails, and with `start_time >= end_time` the UTxO can be neither claimed\n > nor cancelled (**permanently locked**).\n\n > [!CAUTION]\n > Only the assets listed in `vesting`, up to each `total`, are\n > schedule-protected; anything else locked alongside them can be taken by\n > the beneficiary on the first claim.",
       "anyOf": [
         {
           "title": "VestingDatum",
