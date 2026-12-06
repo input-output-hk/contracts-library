@@ -19,7 +19,7 @@ npm install @contracts-library/meshjs@next @meshsdk/core @meshsdk/core-cst
 - Pre-audit releases are published under the `next` dist-tag; install with
   `@next` to follow them.
 - ESM-only; needs Node.js 22 or later.
-- `@meshsdk/core` and `@meshsdk/core-cst` (^1.9.1) are peer dependencies.
+- `@meshsdk/core` and `@meshsdk/core-cst` (^2.0.0) are peer dependencies.
 
 ## Quick start
 

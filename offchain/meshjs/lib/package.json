@@ -47,12 +47,12 @@
     "prepublishOnly": "node scripts/check-publish-tag.mjs && npm run build"
   },
   "peerDependencies": {
-    "@meshsdk/core": "^1.9.1",
-    "@meshsdk/core-cst": "^1.9.1"
+    "@meshsdk/core": "^2.0.0",
+    "@meshsdk/core-cst": "^2.0.0"
   },
   "devDependencies": {
-    "@meshsdk/core": "^1.9.1",
-    "@meshsdk/core-cst": "^1.9.1",
+    "@meshsdk/core": "^2.0.1",
+    "@meshsdk/core-cst": "^2.0.1",
     "@types/node": "^24.0.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"

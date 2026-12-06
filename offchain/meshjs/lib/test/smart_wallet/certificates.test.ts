@@ -1,101 +1,56 @@
-import { CredentialType, Serialization } from "@meshsdk/core-cst";
+import { MeshTxBuilder, resolveScriptHash } from "@meshsdk/core";
+import { Serialization } from "@meshsdk/core-cst";
 import { describe, expect, it } from "vitest";
-import { rewriteWithdrawalCertificates } from "../../src/withdraw_zero";
+import { lovelaceSpendingLimitScript } from "../../src/smart_wallet/withdrawal_scripts";
+import {
+  deregisterWithdrawalScript,
+  registerWithdrawalScript,
+} from "../../src/withdraw_zero";
 
-const TARGET_SCRIPT = "aa".repeat(28);
-const OTHER_SCRIPT = "cc".repeat(28);
-const OTHER_KEY = "bb".repeat(28);
+const KEY_DEPOSIT = 3_000_000;
 
-function legacyRegistration(hash: string, type: CredentialType) {
-  return Serialization.Certificate.newStakeRegistration(
-    new Serialization.StakeRegistration({ type, hash }),
-  );
+const script = lovelaceSpendingLimitScript({
+  wallet: { kind: "key", hash: "bb".repeat(28) },
+  walletTokenName: "",
+  bound: 10_000_000,
+});
+const scriptHash = resolveScriptHash(script.code, script.version);
+
+function builder() {
+  return new MeshTxBuilder({ params: { keyDeposit: KEY_DEPOSIT } });
 }
 
-function legacyDeregistration(hash: string, type: CredentialType) {
-  return Serialization.Certificate.newStakeDeregistration(
-    new Serialization.StakeDeregistration({ type, hash }),
-  );
-}
-
-function txWithCertificates(
-  certificates: Array<ReturnType<typeof legacyRegistration>>,
-): string {
-  const inputs = Serialization.CborSet.fromCore(
-    [],
-    Serialization.TransactionInput.fromCore,
-  );
-  const body = new Serialization.TransactionBody(inputs, [], 0n);
-  const certs = Serialization.CborSet.fromCore(
-    [],
-    Serialization.Certificate.fromCore,
-  );
-  certs.setValues(certificates);
-  body.setCerts(certs);
-  return new Serialization.Transaction(
-    body,
-    new Serialization.TransactionWitnessSet(),
-  ).toCbor();
-}
-
-function certificatesOf(txHex: string) {
-  const tx = Serialization.Transaction.fromCbor(txHex);
-  const certs = tx.body().certs();
+function onlyCertificate(txHex: string) {
+  const certs = Serialization.Transaction.fromCbor(txHex).body().certs();
   if (!certs) throw new Error("expected certificates in the transaction");
-  return [...certs.values()];
+  const values = [...certs.values()];
+  expect(values).toHaveLength(1);
+  return values[0];
 }
 
-describe("rewriteWithdrawalCertificates", () => {
-  it("rewrites only the target script registration with the given key deposit", () => {
-    const rewritten = rewriteWithdrawalCertificates(
-      txWithCertificates([
-        legacyRegistration(TARGET_SCRIPT, CredentialType.ScriptHash),
-        legacyRegistration(OTHER_SCRIPT, CredentialType.ScriptHash),
-        legacyRegistration(OTHER_KEY, CredentialType.KeyHash),
-      ]),
-      new Set([TARGET_SCRIPT]),
-      3_000_000n,
-    );
+describe("withdraw-0 script certificates", () => {
+  it("registers with a Conway reg_cert carrying the key deposit", () => {
+    const txBuilder = builder();
+    registerWithdrawalScript(txBuilder, script);
 
-    const [target, otherScript, otherKey] = certificatesOf(rewritten);
-    const registration = target.asRegistrationCert();
+    const cert = onlyCertificate(txBuilder.completeUnbalancedSync());
+    expect(cert.kind()).toBe(7);
+    const registration = cert.asRegistrationCert();
     if (!registration) throw new Error("expected a registration certificate");
-    expect(registration.stakeCredential().hash).toBe(TARGET_SCRIPT);
-    expect(registration.deposit()).toBe(3_000_000n);
-
-    expect(otherScript.kind()).toBe(0);
-    expect(otherScript.asStakeRegistration()).toBeDefined();
-    expect(otherKey.kind()).toBe(0);
-    expect(otherKey.asStakeRegistration()).toBeDefined();
+    expect(registration.stakeCredential().hash).toBe(scriptHash);
+    expect(registration.deposit()).toBe(BigInt(KEY_DEPOSIT));
   });
 
-  it("rewrites only the target script deregistration with the given refund", () => {
-    const rewritten = rewriteWithdrawalCertificates(
-      txWithCertificates([
-        legacyDeregistration(TARGET_SCRIPT, CredentialType.ScriptHash),
-        legacyDeregistration(OTHER_SCRIPT, CredentialType.ScriptHash),
-      ]),
-      new Set([TARGET_SCRIPT]),
-      4_000_000n,
-    );
+  it("deregisters with a Conway unreg_cert refunding the key deposit", () => {
+    const txBuilder = builder();
+    deregisterWithdrawalScript(txBuilder, script);
 
-    const [target, other] = certificatesOf(rewritten);
-    const unregistration = target.asUnregistrationCert();
+    const cert = onlyCertificate(txBuilder.completeUnbalancedSync());
+    expect(cert.kind()).toBe(8);
+    const unregistration = cert.asUnregistrationCert();
     if (!unregistration)
       throw new Error("expected an unregistration certificate");
-    expect(unregistration.stakeCredential().hash).toBe(TARGET_SCRIPT);
-    expect(unregistration.deposit()).toBe(4_000_000n);
-
-    expect(other.kind()).toBe(1);
-    expect(other.asStakeDeregistration()).toBeDefined();
-  });
-
-  it("leaves the transaction unchanged when no target matches", () => {
-    const tx = txWithCertificates([
-      legacyRegistration(OTHER_SCRIPT, CredentialType.ScriptHash),
-    ]);
-    expect(
-      rewriteWithdrawalCertificates(tx, new Set([TARGET_SCRIPT]), 2_000_000n),
-    ).toBe(tx);
+    expect(unregistration.stakeCredential().hash).toBe(scriptHash);
+    expect(unregistration.deposit()).toBe(BigInt(KEY_DEPOSIT));
   });
 });

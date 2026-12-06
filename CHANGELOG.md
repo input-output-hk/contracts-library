@@ -19,6 +19,14 @@ the version everywhere. Merge that, then push the tag.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `@contracts-library/meshjs` now requires `@meshsdk/core` and
+  `@meshsdk/core-cst` ^2.0.0 as peer dependencies (was ^1.9.1).
+- `registerWithdrawalScript` / `deregisterWithdrawalScript` no longer patch the
+  builder's serializer. Mesh v2 emits the Conway `reg_cert` / `unreg_cert`
+  certificates itself.
+
 ## [0.1.0] - 2026-11-29
 
 First preview release: six Cardano contracts, each with Aiken validators, a
