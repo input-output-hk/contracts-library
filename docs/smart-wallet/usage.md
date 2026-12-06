@@ -24,7 +24,7 @@ they can change without redeploying the wallet.
 | Part | Where |
 | --- | --- |
 | On-chain validator | [`onchain/validators/smart_wallet/`](../../onchain/validators/smart_wallet/) (+ composable predicates in [`contracts_library/smart_wallet/`](https://github.com/input-output-hk/contracts-library-aiken/tree/v0.1.0/lib/contracts_library/smart_wallet)) |
-| MeshJS builders | [`offchain/meshjs/lib/src/smart_wallet/`](../../offchain/meshjs/lib/src/smart_wallet/) |
+| MeshJS library | [`offchain/meshjs/lib/src/smart_wallet/`](../../offchain/meshjs/lib/src/smart_wallet/) |
 | Tx3 protocol + client | [`offchain/tx3/smart_wallet/`](../../offchain/tx3/smart_wallet/) |
 | Compiled blueprint | [`onchain/plutus.json`](../../onchain/plutus.json) |
 
@@ -34,7 +34,7 @@ they can change without redeploying the wallet.
 - [Roles](#roles)
 - [Prerequisite: a settings instance](#prerequisite-a-settings-instance)
 - [Deploying a wallet](#deploying-a-wallet)
-- [Off-chain usage: MeshJS builders](#off-chain-usage-meshjs-builders)
+- [Off-chain usage: MeshJS parts](#off-chain-usage-meshjs-parts)
 - [Delegated withdrawal scripts](#delegated-withdrawal-scripts)
 - [Off-chain usage: Tx3 client](#off-chain-usage-tx3-client)
 - [Gotchas and safety notes](#gotchas-and-safety-notes)
@@ -194,9 +194,11 @@ parameterizing with different seeds.
 
 <!-- tab: MeshJS -->
 
-## Off-chain usage: MeshJS builders
+## Off-chain usage: MeshJS parts
 
-The MeshJS builders are the primary developer-facing API. Install:
+The MeshJS parts are the primary developer-facing API. Each action returns the
+parts of its transaction; a Mesh `TxBuilder` builds them, selecting the payer's
+inputs, collateral and change. Install:
 
 ```sh
 npm install @contracts-library/meshjs @meshsdk/core

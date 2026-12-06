@@ -28,7 +28,7 @@ spend or mint endpoint of our own.
 | Part | Where |
 | --- | --- |
 | On-chain validators | [`onchain/validators/event_triggered_assets.ak`](../../onchain/validators/event_triggered_assets.ak) (+ predicates in [`contracts_library/event_triggered/`](https://github.com/input-output-hk/contracts-library-aiken/tree/v0.1.0/lib/contracts_library/event_triggered)) |
-| MeshJS builders | [`offchain/meshjs/lib/src/event_triggered/`](../../offchain/meshjs/lib/src/event_triggered/) |
+| MeshJS library | [`offchain/meshjs/lib/src/event_triggered/`](../../offchain/meshjs/lib/src/event_triggered/) |
 | Tx3 protocol + client | [`offchain/tx3/event-triggered-assets/`](../../offchain/tx3/event-triggered-assets/) |
 | Compiled blueprint | [`onchain/plutus.json`](../../onchain/plutus.json) |
 

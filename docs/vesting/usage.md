@@ -10,7 +10,7 @@ time, with a locker recovery window after vesting completes.
 | Part | Where |
 |---|---|
 | On-chain validator | [`onchain/validators/linear_vesting.ak`](../../onchain/validators/linear_vesting.ak) (+ composable predicates in [`contracts_library/vesting/`](https://github.com/input-output-hk/contracts-library-aiken/tree/v0.1.0/lib/contracts_library/vesting)) |
-| MeshJS builders | [`offchain/meshjs/lib/src/vesting/`](../../offchain/meshjs/lib/src/vesting/) ([README](../../offchain/meshjs/lib/src/vesting/README.md)) |
+| MeshJS library | [`offchain/meshjs/lib/src/vesting/`](../../offchain/meshjs/lib/src/vesting/) ([README](../../offchain/meshjs/lib/src/vesting/README.md)) |
 | Tx3 protocol + client | [`offchain/tx3/vesting/`](../../offchain/tx3/vesting/) |
 | Compiled blueprint | [`onchain/plutus.json`](../../onchain/plutus.json) |
 
@@ -21,7 +21,7 @@ time, with a locker recovery window after vesting completes.
 - [Locking an instance](#locking-an-instance)
 - [Claiming](#claiming)
 - [Cancelling](#cancelling)
-- [Off-chain usage: MeshJS builders](#off-chain-usage-meshjs-builders)
+- [Off-chain usage: MeshJS parts](#off-chain-usage-meshjs-parts)
 - [Off-chain usage: Tx3](#off-chain-usage-tx3)
 - [Gotchas and safety notes](#gotchas-and-safety-notes)
 - [Where to go next](#where-to-go-next)
@@ -133,7 +133,7 @@ const txBuilder = new TxBuilder({ network: "preprod", provider });
 
 await txBuilder.build(lockParts({ datum, networkId }), { payer: wallet });
 await txBuilder.build(
-  claimParts({ vestingUtxo, datum, validFrom: Date.now() - 30_000 }),
+  claimParts({ vestingUtxo, datum, validFrom: slotStart(txBuilder, Date.now()) }),
   { payer: wallet },
 );
 await txBuilder.build(
@@ -173,7 +173,7 @@ you have validated those preconditions yourself. The Tx3 reference covers
 the key-authorized, ada-only, single-input paths (see the
 [protocol README](../../offchain/tx3/vesting/README.md) for scope notes);
 script credentials, multi-asset bundles, and batched claims go through the
-MeshJS builders.
+MeshJS library.
 
 <!-- /tabs -->
 
@@ -190,9 +190,9 @@ MeshJS builders.
   malformed schedules.
 - **Cancel is strictly after `recovery_time`.** A lower bound equal to
   `recovery_time` is rejected.
-- **Time comes from the validity lower bound.** Builders convert the desired
-  POSIX milliseconds to a slot; use `customSlotConfig` off the three public
-  networks.
+- **Time comes from the validity lower bound.** The `TxBuilder` converts
+  `validFrom` (POSIX milliseconds) to a slot with its network; give it a
+  `customNetwork(...)` off the three public networks.
 - **Instance count is preserved.** Continuations are required per identical
   instance so instances cannot be merged into fewer UTxOs.
 - **Multi-asset schedules.** Each asset follows the same linear schedule; the
@@ -201,7 +201,7 @@ MeshJS builders.
 ## Where to go next
 
 - [Spec](spec.md): behavior, invariants, threat model, must-accept/reject rules.
-- [MeshJS builders](../../offchain/meshjs/lib/src/vesting/README.md): API and
+- [MeshJS library](../../offchain/meshjs/lib/src/vesting/README.md): API and
   worked examples.
 - [Tx3 implementation](../../offchain/tx3/vesting/README.md): protocol,
   templates, and devnet tests.

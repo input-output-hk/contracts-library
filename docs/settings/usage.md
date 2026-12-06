@@ -17,7 +17,7 @@ one-shot **Settings NFT**, whose inline datum holds the active configuration
 | Part | Where |
 |---|---|
 | On-chain validators | [`onchain/validators/settings/`](../../onchain/validators/settings/) (`settings.ak`, `settings_typed.ak`) (+ composable predicates in [`onchain/lib/settings/`](../../onchain/lib/settings/)) |
-| MeshJS builders | [`offchain/meshjs/lib/src/settings/`](../../offchain/meshjs/lib/src/settings/) |
+| MeshJS library | [`offchain/meshjs/lib/src/settings/`](../../offchain/meshjs/lib/src/settings/) |
 | Tx3 protocol + client | [`offchain/tx3/settings/`](../../offchain/tx3/settings/) |
 | Compiled blueprint | [`onchain/plutus.json`](../../onchain/plutus.json) |
 
@@ -27,7 +27,7 @@ one-shot **Settings NFT**, whose inline datum holds the active configuration
 - [Roles](#roles)
 - [Deploying an instance](#deploying-an-instance)
 - [Reading the settings (consumers)](#reading-the-settings-consumers)
-- [Off-chain usage: MeshJS builders](#off-chain-usage-meshjs-builders)
+- [Off-chain usage: MeshJS parts](#off-chain-usage-meshjs-parts)
 - [Off-chain usage: Tx3 client](#off-chain-usage-tx3-client)
 - [Gotchas and safety notes](#gotchas-and-safety-notes)
 - [Where to go next](#where-to-go-next)

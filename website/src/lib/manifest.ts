@@ -115,7 +115,7 @@ export const contracts: Contract[] = [
         slug: "usage",
         title: "Usage guide",
         summary:
-          "How to deploy the vesting script and build Lock, Claim, and Cancel transactions with the MeshJS builders.",
+          "How to deploy the vesting script and build Lock, Claim, and Cancel transactions with the MeshJS library.",
       },
     ],
   },

@@ -28,7 +28,7 @@ reference input.
 | Part | Where |
 |---|---|
 | On-chain validators | [`onchain/validators/dao/`](../../onchain/validators/dao/) (+ composable predicates in [`onchain/lib/dao/`](../../onchain/lib/dao/)) |
-| MeshJS builders | [`offchain/meshjs/lib/src/dao/`](../../offchain/meshjs/lib/src/dao/) |
+| MeshJS library | [`offchain/meshjs/lib/src/dao/`](../../offchain/meshjs/lib/src/dao/) |
 | Tx3 protocol + client | [`offchain/tx3/dao/`](../../offchain/tx3/dao/) |
 | Compiled blueprint | [`onchain/plutus.json`](../../onchain/plutus.json) |
 
