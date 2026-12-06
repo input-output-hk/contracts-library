@@ -1,6 +1,6 @@
 {
   "name": "@contracts-library/meshjs",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MeshJS off-chain builders for the contracts library",
   "license": "Apache-2.0",
   "keywords": [
