@@ -1,8 +1,8 @@
 /**
  * End-to-end tests against a local Yaci DevKit devnet.
  *
- * Happy paths drive the library exactly as a consumer would (buildLockTx /
- * buildClaimTx / buildCancelTx). Attack paths build raw malicious transactions
+ * Happy paths drive the library exactly as a consumer would (lockParts /
+ * claimParts / cancelParts). Attack paths build raw malicious transactions
  * with MeshTxBuilder (an attacker would not use our honest builder) but reuse
  * the library's public encoders, and assert the on-chain validator rejects them.
  *
@@ -12,12 +12,12 @@
 
 import {
   ADA,
-  buildCancelTx,
-  buildClaimTx,
-  buildLockTx,
   type Credential,
+  cancelParts,
   cancelRedeemer,
+  claimParts,
   claimRedeemer,
+  lockParts,
   requiredRemainder,
   type VestingDatum,
   vestingDatumToData,
@@ -32,8 +32,8 @@ import {
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   type Account,
+  buildWith,
   chainNowMs,
-  collateralOf,
   devnetSlotConfig,
   finishRawTx,
   fundedAccount,
@@ -87,13 +87,14 @@ describe.skipIf(!REACHABLE)("linear vesting e2e (Yaci devnet)", () => {
       endTime: opts.endMs,
       recoveryTime: opts.recoveryMs,
     };
-    const lockTx = await buildLockTx({
-      txBuilder: newTxBuilder(provider),
-      datum,
-      utxos: await grantor.wallet.getUtxos(),
-      changeAddress: grantor.address,
-      networkId: NETWORK_ID,
-    });
+    const lockTx = await buildWith(
+      provider,
+      grantor,
+      lockParts({
+        datum,
+        networkId: NETWORK_ID,
+      }),
+    );
     const lockHash = await signAndSubmit(grantor, lockTx);
     await waitForTx(provider, lockHash);
     const vestingUtxo = await scriptOutputOf(provider, lockHash, scriptAddr);
@@ -158,13 +159,14 @@ describe.skipIf(!REACHABLE)("linear vesting e2e (Yaci devnet)", () => {
       recoveryTime: opts.recoveryMs,
     };
     const lockOne = async () => {
-      const lockTx = await buildLockTx({
-        txBuilder: newTxBuilder(provider),
-        datum,
-        utxos: await grantor.wallet.getUtxos(),
-        changeAddress: grantor.address,
-        networkId: NETWORK_ID,
-      });
+      const lockTx = await buildWith(
+        provider,
+        grantor,
+        lockParts({
+          datum,
+          networkId: NETWORK_ID,
+        }),
+      );
       const hash = await grantor.wallet.submitTx(
         await grantor.wallet.signTx(lockTx, true),
       );
@@ -224,16 +226,15 @@ describe.skipIf(!REACHABLE)("linear vesting e2e (Yaci devnet)", () => {
     });
 
     const claimNow = await chainNowMs();
-    const claimTx = await buildClaimTx({
-      txBuilder: newTxBuilder(provider),
-      vestingUtxo: ctx.vestingUtxo,
-      datum: ctx.datum,
-      now: claimNow,
-      beneficiaryAddress: ctx.beneficiary.address,
-      collateralUtxo: await collateralOf(ctx.beneficiary),
-      utxos: await ctx.beneficiary.wallet.getUtxos(),
-      customSlotConfig: slotConfig,
-    });
+    const claimTx = await buildWith(
+      provider,
+      ctx.beneficiary,
+      claimParts({
+        vestingUtxo: ctx.vestingUtxo,
+        datum: ctx.datum,
+        validFrom: claimNow,
+      }),
+    );
     const hash = await signAndSubmit(ctx.beneficiary, claimTx);
     await waitForTx(provider, hash);
 
@@ -254,16 +255,15 @@ describe.skipIf(!REACHABLE)("linear vesting e2e (Yaci devnet)", () => {
 
     await waitUntilChainTimeMs(endMs + 2_000);
     const claimNow = await chainNowMs();
-    const claimTx = await buildClaimTx({
-      txBuilder: newTxBuilder(provider),
-      vestingUtxo: ctx.vestingUtxo,
-      datum: ctx.datum,
-      now: claimNow,
-      beneficiaryAddress: ctx.beneficiary.address,
-      collateralUtxo: await collateralOf(ctx.beneficiary),
-      utxos: await ctx.beneficiary.wallet.getUtxos(),
-      customSlotConfig: slotConfig,
-    });
+    const claimTx = await buildWith(
+      provider,
+      ctx.beneficiary,
+      claimParts({
+        vestingUtxo: ctx.vestingUtxo,
+        datum: ctx.datum,
+        validFrom: claimNow,
+      }),
+    );
     const hash = await signAndSubmit(ctx.beneficiary, claimTx);
     await waitForTx(provider, hash);
 
@@ -284,16 +284,15 @@ describe.skipIf(!REACHABLE)("linear vesting e2e (Yaci devnet)", () => {
 
     await waitUntilChainTimeMs(recoveryMs + 2_000);
     const cancelNow = await chainNowMs();
-    const cancelTx = await buildCancelTx({
-      txBuilder: newTxBuilder(provider),
-      vestingUtxo: ctx.vestingUtxo,
-      datum: ctx.datum,
-      now: cancelNow,
-      lockerAddress: ctx.grantor.address,
-      collateralUtxo: await collateralOf(ctx.grantor),
-      utxos: await ctx.grantor.wallet.getUtxos(),
-      customSlotConfig: slotConfig,
-    });
+    const cancelTx = await buildWith(
+      provider,
+      ctx.grantor,
+      cancelParts({
+        vestingUtxo: ctx.vestingUtxo,
+        datum: ctx.datum,
+        validFrom: cancelNow,
+      }),
+    );
     const hash = await signAndSubmit(ctx.grantor, cancelTx);
     await waitForTx(provider, hash);
 
@@ -316,17 +315,16 @@ describe.skipIf(!REACHABLE)("linear vesting e2e (Yaci devnet)", () => {
     await registerStakeCredential(provider, ctx.beneficiary, ALWAYS_TRUE.hash);
 
     const claimNow = await chainNowMs();
-    const claimTx = await buildClaimTx({
-      txBuilder: newTxBuilder(provider),
-      vestingUtxo: ctx.vestingUtxo,
-      datum: ctx.datum,
-      now: claimNow,
-      beneficiaryAddress: ctx.beneficiary.address,
-      collateralUtxo: await collateralOf(ctx.beneficiary),
-      utxos: await ctx.beneficiary.wallet.getUtxos(),
-      customSlotConfig: slotConfig,
-      authorizer: { scriptCbor: ALWAYS_TRUE.cbor },
-    });
+    const claimTx = await buildWith(
+      provider,
+      ctx.beneficiary,
+      claimParts({
+        vestingUtxo: ctx.vestingUtxo,
+        datum: ctx.datum,
+        validFrom: claimNow,
+        authorizer: { scriptCbor: ALWAYS_TRUE.cbor },
+      }),
+    );
     const hash = await signAndSubmit(ctx.beneficiary, claimTx);
     await waitForTx(provider, hash);
 
@@ -353,17 +351,16 @@ describe.skipIf(!REACHABLE)("linear vesting e2e (Yaci devnet)", () => {
     const claimNow = await chainNowMs();
     await expect(
       (async () => {
-        const claimTx = await buildClaimTx({
-          txBuilder: newTxBuilder(provider),
-          vestingUtxo: ctx.vestingUtxo,
-          datum: ctx.datum,
-          now: claimNow,
-          beneficiaryAddress: ctx.beneficiary.address,
-          collateralUtxo: await collateralOf(ctx.beneficiary),
-          utxos: await ctx.beneficiary.wallet.getUtxos(),
-          customSlotConfig: slotConfig,
-          authorizer: { scriptCbor: REJECT_WITHDRAW.cbor },
-        });
+        const claimTx = await buildWith(
+          provider,
+          ctx.beneficiary,
+          claimParts({
+            vestingUtxo: ctx.vestingUtxo,
+            datum: ctx.datum,
+            validFrom: claimNow,
+            authorizer: { scriptCbor: REJECT_WITHDRAW.cbor },
+          }),
+        );
         return signAndSubmit(ctx.beneficiary, claimTx);
       })(),
     ).rejects.toThrow();
