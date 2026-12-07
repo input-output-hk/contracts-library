@@ -8,18 +8,18 @@ The entire state is a single **Settings UTxO**, uniquely identified by a
 one-shot **Settings NFT**, whose inline datum holds the active configuration
 (`current`) and an optional pending proposal (`next`, `next_apply`). A
 **proposer** can only stage changes behind a configurable delay; an
-**applier** commits them or closes the instance.
+**applier** commits or discards them.
 
 > **Source of truth.** Behavior, threat model, and invariants are specified in
 > [`spec.md`](spec.md).
-> The examples use [IO commit `edf4628`](https://github.com/input-output-hk/contracts-library/commit/edf462893d0b766640fe80b8e1ca6726b3dd1708).
+> This guide only covers day-to-day usage.
 
 | Part | Where |
 |---|---|
-| On-chain validators | [`onchain/validators/settings/`](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/validators/settings) (`settings.ak`, `settings_typed.ak`) (+ composable predicates in [`onchain/lib/settings/`](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/lib/settings)) |
-| MeshJS builders | [`offchain/meshjs/lib/src/settings/`](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/meshjs/lib/src/settings) |
-| Tx3 protocol + client | [`offchain/tx3/settings/`](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/tx3/settings) |
-| Compiled blueprint | [`onchain/plutus.json`](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/plutus.json) |
+| On-chain validators | [`onchain/validators/settings/`](../../onchain/validators/settings/) (`settings.ak`, `settings_typed.ak`) (+ composable predicates in [`onchain/lib/settings/`](../../onchain/lib/settings/)) |
+| MeshJS builders | [`offchain/meshjs/lib/src/settings/`](../../offchain/meshjs/lib/src/settings/) |
+| Tx3 protocol + client | [`offchain/tx3/settings/`](../../offchain/tx3/settings/) |
+| Compiled blueprint | [`onchain/plutus.json`](../../onchain/plutus.json) |
 
 ## Contents
 
@@ -70,10 +70,11 @@ stateDiagram-v2
 | **Proposer** | `propose_auth` | Propose (write / overwrite) the pending pair |
 | **Consumer** | None | Reads `current` from the Settings UTxO as a reference input |
 
-Both `propose_auth` and `apply_auth` are credentials. For a key, the hash must
-appear in the transaction's extra signatories. For a script, the credential
-must appear in the withdrawals. The reference builders use a zero withdrawal.
-A multisig, DAO, or smart wallet can fill either role. [Authorization builder](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/meshjs/lib/src/authorization.ts) · [Architecture, §3](../ARCHITECTURE.md)
+Both `propose_auth` and `apply_auth` are pluggable `Credential`s: a key
+(required signer) or a script (invoked via a withdraw-0 reward withdrawal).
+A multisig, DAO, or smart wallet can fill either role. See
+[offchain/meshjs/lib/src/authorization.ts](../../offchain/meshjs/lib/src/authorization.ts)
+and ARCHITECTURE.md §3.
 
 ## Deploying an instance
 
@@ -89,11 +90,12 @@ payment credential of the Settings address:
 | `applyDelay` | Minimum delay (milliseconds) between propose and earliest apply |
 | `settingsTokenName` | Asset name of the instance NFT (default `"settings"` hex-encoded) |
 
-The reference validator accepts any Plutus `Data` as the setting value. Its
-`validate_datum` always returns `True`. The `settings_typed` variant requires
-`Constr(0, [_])`, a constructor with one field that can hold any `Data`. A
-custom validator can supply its own predicate to `reference_spend` and
-`reference_mint` (§6.a of the spec).
+The setting value itself is arbitrary `Data`. The reference validator accepts
+anything (`validate_datum` is a `True` stub); the `settings_typed` variant
+requires `Constr(0, [_])`: a single-field constructor whose field may be any
+`Data`. If you need a different predicate, write your own validator that calls
+`reference_spend` / `reference_mint` from `settings/reference` with it, as
+`settings_typed` does (§6.a of the spec).
 
 ## Reading the settings (consumers)
 
@@ -101,10 +103,10 @@ The main protocol never spends the Settings UTxO. It reads `current` by
 adding the Settings UTxO to its transactions as a **reference input**:
 
 - **On-chain (Aiken):** use
-  [`onchain/lib/settings/utils.ak`](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/lib/settings/utils.ak) →
+  [`onchain/lib/settings/utils.ak`](../../onchain/lib/settings/utils.ak) →
 
   ```aiken
-  let settings = get_settings_datum(tx, policy, token_name)
+  let settings = get_settings_datum(tx, settings_ref, policy, token_name)
   // settings.current is the active value
   ```
 
@@ -144,8 +146,8 @@ const script = settingsScript(params);
 const scriptAddr = settingsScriptAddress(script, networkId);
 ```
 
-For the typed variant, use `settingsTypedScript(params)` with values shaped
-as `Constr(0, [_])`.
+Use `settingsTypedScript(params)` instead if you deploy the `settings_typed`
+variant (values must be `Constr(0, [_])`).
 
 ### 2. Launch
 
@@ -208,7 +210,7 @@ await buildApplyTx({
   script,
   settingsUtxo,
   datum: spentDatum,            // must carry the pending proposal (next, nextApply)
-  now: Date.now(),              // the enclosing slot start must meet nextApply
+  now: Date.now(),              // throws early if now < nextApply
   outputIndex: 0,
   utxos: applierUtxos,
   changeAddress: applierAddress,
@@ -253,10 +255,10 @@ authorizer: { scriptCbor: daoScriptCbor },            // redeemer defaults to un
 ## Off-chain usage: Tx3 client
 
 The Tx3 implementation lives in
-[`offchain/tx3/settings/`](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/tx3/settings) with a generated
+[`offchain/tx3/settings/`](../../offchain/tx3/settings/) with a generated
 TypeScript client in
 `codegen/ts-client/config-parameter-management`
-(regenerate it from [`main.tx3`](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/tx3/settings/main.tx3) with
+(regenerate it from [`main.tx3`](../../offchain/tx3/settings/main.tx3) with
 `trix codegen`; do not edit by hand).
 
 Install the runtime SDK in the directory that consumes the client:
@@ -308,23 +310,17 @@ await client
   .then((r) => r.sign())
   .then((s) => s.submit());
 
-// The validity window is [sinceSlot, untilSlot).
-// untilMs is the start of untilSlot in POSIX milliseconds.
+// Propose: `now_ms` is the validity lower bound in unix ms and `since_slot`
+// the slot denoting the same instant; next_apply = now_ms + apply_delay
 await client
-  .propose({
-    new_value: value,
-    since_slot: sinceSlot,
-    until_slot: untilSlot,
-    until_ms: untilMs,
-    out_ix: 0,
-  })
+  .propose({ new_value: value, now_ms: now, since_slot: slot, out_ix: 0 })
   .env(env)
   .resolve()
   .then((r) => r.sign())
   .then((s) => s.submit());
 
-// Apply promotes the pending value. The start of since_slot must be
-// at or after next_apply.
+// Apply: promote the pending `next`. It must equal it, and `since_slot` must be
+// at or after `next_apply`
 await client
   .apply({ new_current: value, since_slot: slot, out_ix: 0 })
   .env(env)
@@ -356,7 +352,7 @@ and invoked via a withdraw-0 keyed by its reward address
 
 > Note: the generated parameter types may name fields in camelCase while the
 > Tx3 template's runtime arguments are snake_case (see
-> [`offchain/tx3/settings/tests/devnet.test.ts`](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/tx3/settings/tests/devnet.test.ts)
+> [`offchain/tx3/settings/tests/devnet.test.ts`](../../offchain/tx3/settings/tests/devnet.test.ts)
 > for the exact call shapes used in CI).
 
 <!-- /tabs -->
@@ -373,16 +369,15 @@ and invoked via a withdraw-0 keyed by its reward address
   inclusion. The reference builders bound the validity window (30 slots by
   default) and compute exactly `upper + apply_delay`; a proposer can delay an
   apply further but never accelerate it.
-- **The apply timing check includes equality.** A finite lower bound at `next_apply` meets the timing check.
+- **The apply boundary is non-strict.** `now == next_apply` is accepted.
 - **Closing is irreversible.** The seed nonce is spent and the NFT burned, so
   the same script hash can never host a second instance. Re-deploy with a new
   seed to start over (new script hash).
 - **The staking credential is frozen at launch.** Every continuation must
   reproduce the spent UTxO's full address; move the instance to a new staking
   key only via a fresh deployment.
-- **Payload validation.** The reference predicate is `True`. The typed
-  variant checks the outer constructor shape. Domain-specific rules need a
-  validator with a corresponding predicate.
+- **`validate_datum` is a stub.** Nothing validates the *meaning* of the
+  value unless you deploy the `settings_typed` variant or your own validator.
 - **Slot/ms rounding.** Builders compute `next_apply` from the validity upper
   bound's slot-start millisecond conversion (exclusive upper bound: the start
   of the slot after the window); keep that convention if you write your own
@@ -393,8 +388,10 @@ and invoked via a withdraw-0 keyed by its reward address
 - [Spec](spec.md): full behavior,
   threat model (§6), invariants, and the formal must-accept/must-reject
   characterization.
-- The reference validator and its predicates implement the frozen protocol. [Validator source](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/validators/settings) · [Settings helpers](https://github.com/input-output-hk/contracts-library/tree/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/lib/settings)
-- End-to-end tests cover key and script authorization and transactions that must
-  reject. [Devnet test](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/offchain/tx3/settings/tests/devnet.test.ts)
+- [On-chain code](../../onchain/validators/settings/): reference
+  validator; composable predicates in [`onchain/lib/settings/`](../../onchain/lib/settings/).
+- [Devnet e2e test](../../offchain/tx3/settings/tests/devnet.test.ts):
+  end-to-end usage of both key- and script-authorized paths, including the
+  negative (must-reject) cases.
 - [Architecture](../ARCHITECTURE.md): composability conventions shared by
   every contract in the library.
