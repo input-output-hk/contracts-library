@@ -32,6 +32,10 @@ Each row gives a valid example and a planned distinguishing check. Single-action
 
 The category names describe each guarantee. `SET-014` covers the shared authorization helper used by `Mint`, `Propose`, `Apply`, and `Close`.
 
+`SET-007` covers initialization under `settings-nft-lifecycle`. Record liveness
+in the proof scope for claims about eventual progress. State the assumptions
+about transaction submission and ledger inclusion.
+
 | Which redeemer? | Which properties cover its action or helper? | Which paired or lifecycle properties involve it? |
 | --- | --- | --- |
 | `Mint` | `SET-006`, `SET-007`, `SET-014` | `SET-008`, `SET-012`, `SET-013` |
