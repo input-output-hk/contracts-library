@@ -28,6 +28,22 @@ Each row gives a valid example and a planned distinguishing check. Single-action
 | `SET-016` | Keeps authorized retirement available while a proposal waits. | **Compiled validator.** On a genuine input with a decoded idle or pending datum, an authorized `Close` and its paired `Burn` accept one `-1` entry for the configured NFT. [Close](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/lib/settings/spend.ak#L93-L113) · [Burn](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/lib/settings/mint.ak#L74-L88) | An authorized close with the paired burn succeeds from idle and pending states. Close without the burn rejects. | Accept. Availability is checkable in both datum states. |
 | `SET-017` | Keeps proposal replacement available before the old deadline. | **Compiled validator.** An authorized replacement uses a finite upper bound and a continuation meeting the new proposal’s value, datum, and timing checks. [Propose](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/lib/settings/spend.ak#L19-L49) · [Continuation](https://github.com/input-output-hk/contracts-library/blob/edf462893d0b766640fe80b8e1ca6726b3dd1708/onchain/lib/settings/utils.ak#L36-L55) | A valid replacement succeeds before the old deadline. A new deadline below its own floor rejects. | Accept. A pending deadline gives a concrete replacement case. |
 
+## Which properties apply to each redeemer?
+
+The category names describe each guarantee. `SET-014` covers the shared authorization helper used by `Mint`, `Propose`, `Apply`, and `Close`.
+
+`SET-007` covers initialization under `settings-nft-lifecycle`. Record liveness
+in the proof scope for claims about eventual progress. State the assumptions
+about transaction submission and ledger inclusion.
+
+| Which redeemer? | Which properties cover its action or helper? | Which paired or lifecycle properties involve it? |
+| --- | --- | --- |
+| `Mint` | `SET-006`, `SET-007`, `SET-014` | `SET-008`, `SET-012`, `SET-013` |
+| `Propose` | `SET-003`, `SET-004`, `SET-005`, `SET-006`, `SET-009`, `SET-010`, `SET-014`, `SET-017` | `SET-011`, `SET-012`, `SET-013`, `SET-015` |
+| `Apply` | `SET-001`, `SET-002`, `SET-003`, `SET-006`, `SET-009`, `SET-010`, `SET-014` | `SET-011`, `SET-012`, `SET-013`, `SET-015` |
+| `Close` | `SET-006`, `SET-014` | `SET-008`, `SET-013`, `SET-016` |
+| `Burn` | None | `SET-008`, `SET-013`, `SET-016` |
+
 ## Proof evidence
 
 The decisions above record catalogue acceptance. For a completed proof, record the checked theorem, its assumptions and bounds, and the commands and results for the controls. For compiled claims, link the artifact and a direct proof or checked agreement with the model. Record build and axiom checks.
