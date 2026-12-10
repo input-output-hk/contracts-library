@@ -1,48 +1,52 @@
 /**
- * Transaction builders for the smart wallet contract (MeshJS).
+ * Transaction parts for the smart wallet contract (MeshJS).
  *
  * Action set:
- *   - `buildWalletMintTx`              create the wallet (mint NFT, spend seed UTxO)
- *   - `buildWalletDepositTx`           depositors validate added funds (spenders preserved)
- *   - `buildWalletSpendTx`             pay out (base M-of-N + delegated spenders)
- *   - `buildWalletUpdatePermissionsTx` admin rewrites spenders / depositors
- *   - `buildWalletCloseTx`             burn the NFT and close the wallet
+ *   - `walletMintParts`              create the wallet (mint NFT, spend seed UTxO)
+ *   - `walletDepositParts`           depositors validate added funds (spenders preserved)
+ *   - `walletSpendParts`             pay out (base M-of-N + delegated spenders)
+ *   - `walletUpdatePermissionsParts` admin rewrites spenders / depositors
+ *   - `walletCloseParts`             burn the NFT and close the wallet
+ *
+ * Each returns the parts of the transaction; build them with a Mesh
+ * `TxBuilder`, which selects the payer's inputs, collateral and change.
  */
 
 import {
+  type Asset,
   applyParamsToScript,
-  Network,
+  guard,
+  mint,
+  output,
+  type PartEntry,
+  type PlutusScript,
+  referenceInput,
   resolveScriptHash,
   serializePlutusScript,
-  type Asset,
-  type MeshTxBuilder,
-  type PlutusScript,
+  spend,
   type UTxO,
+  validity,
 } from "@meshsdk/core";
 
-import { applyAuthorization, type ScriptAuthorizer } from "../authorization";
-import type { Credential } from "../common";
-import { smartWalletCode, plutusVersion } from "./blueprint";
+import { authorizationParts, type ScriptAuthorizer } from "../authorization.js";
+import type { Credential } from "../common.js";
+import { plutusVersion, smartWalletCode } from "./blueprint.js";
 import {
   walletBurnRedeemer,
   walletCloseRedeemer,
+  walletDatumToData,
   walletDepositRedeemer,
   walletMintRedeemer,
+  walletParamsToData,
   walletSpendRedeemer,
   walletUpdatePermissionsRedeemer,
-  walletDatumToData,
-  walletParamsToData,
-} from "./datum";
-import type { DelegatedScript, WalletDatum, WalletParams } from "./types";
+} from "./datum.js";
+import type { DelegatedScript, WalletDatum, WalletParams } from "./types.js";
 import {
   deregisterWithdrawalScript,
   invokeWithdrawalScript,
   registerWithdrawalScript,
-} from "./withdrawal_scripts";
-
-function networkIdOf(network: Network): 0 | 1 {
-  return network === "mainnet" ? 1 : 0;
-}
+} from "./withdrawal_scripts.js";
 
 const DEFAULT_MIN_UTXO_LOVELACE = 1_500_000n;
 
@@ -64,9 +68,8 @@ export function smartWalletScriptAddress(
   return serializePlutusScript(script, undefined, networkId).address;
 }
 
-function nft(policyId: string, tokenName: string): Asset {
-  return { unit: policyId + tokenName, quantity: "1" };
-}
+/** Label of the wallet's continuation output, which the redeemers point at. */
+const WALLET_OUTPUT = "wallet";
 
 /** Merge `extra` into a copy of `base` (by unit) without mutating either input. */
 function addAssets(base: Asset[], extra: Asset[]): Asset[] {
@@ -110,70 +113,51 @@ function assertScriptsCover(
 // ---------------------------------------------------- Mint
 
 export interface WalletMintParams {
-  txBuilder: MeshTxBuilder;
   script: PlutusScript;
   walletTokenName: string;
   seedUtxo: UTxO;
   /** Initial datum; every script in its two maps is published in this tx. */
   datum: WalletDatum;
-  outputIndex: number;
-  utxos: UTxO[];
-  changeAddress: string;
-  collateralUtxo: UTxO;
   admin: Credential;
   authorizer?: ScriptAuthorizer;
   /** Scripts in the initial `spenders` / `depositors` maps (published here). */
   registerScripts?: PlutusScript[];
-  network?: Network;
+  /** Network id of the wallet address: 0 for test networks, 1 for mainnet. */
+  networkId?: 0 | 1;
 }
 
-export async function buildWalletMintTx(p: WalletMintParams): Promise<string> {
-  const networkId = networkIdOf(p.network ?? "preprod");
-  const scriptAddr = smartWalletScriptAddress(p.script, networkId);
+export function walletMintParts(p: WalletMintParams): PartEntry[] {
   const policyId = resolveScriptHash(p.script.code, p.script.version);
-
   assertScriptsCover(
     p.registerScripts ?? [],
     [...p.datum.spenders, ...p.datum.depositors],
     "registration",
   );
 
-  applyAuthorization(p.txBuilder, p.admin, p.authorizer, networkId);
-  for (const script of p.registerScripts ?? []) {
-    registerWithdrawalScript(p.txBuilder, script, networkId);
-  }
-
-  return await p.txBuilder
-    .mintPlutusScriptV3()
-    .mint("1", policyId, p.walletTokenName)
-    .mintRedeemerValue(walletMintRedeemer(p.outputIndex))
-    .mintingScript(p.script.code)
-    .txIn(
-      p.seedUtxo.input.txHash,
-      p.seedUtxo.input.outputIndex,
-      p.seedUtxo.output.amount,
-      p.seedUtxo.output.address,
-    )
-    .txOut(scriptAddr, [
-      { unit: "lovelace", quantity: DEFAULT_MIN_UTXO_LOVELACE.toString() },
-      nft(policyId, p.walletTokenName),
-    ])
-    .txOutInlineDatumValue(walletDatumToData(p.datum))
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+  return [
+    authorizationParts(p.admin, p.authorizer),
+    (p.registerScripts ?? []).map(registerWithdrawalScript),
+    mint.plutus({
+      script: p.script,
+      redeemer: { data: (tx) => walletMintRedeemer(tx.output(WALLET_OUTPUT)) },
+      assets: { [p.walletTokenName]: 1n },
+    }),
+    spend.pubKey({ utxo: p.seedUtxo }),
+    output({
+      label: WALLET_OUTPUT,
+      address: smartWalletScriptAddress(p.script, p.networkId ?? 0),
+      value: {
+        lovelace: DEFAULT_MIN_UTXO_LOVELACE,
+        [policyId + p.walletTokenName]: 1n,
+      },
+      datum: { type: "inline", data: walletDatumToData(p.datum) },
+    }),
+  ];
 }
 
 // ---------------------------------------------------- Deposit
 
 export interface WalletDepositParams {
-  txBuilder: MeshTxBuilder;
   script: PlutusScript;
   walletUtxo: UTxO;
   /**
@@ -182,55 +166,33 @@ export interface WalletDepositParams {
    */
   datum: WalletDatum;
   deposit: Asset[];
-  outputIndex: number;
-  utxos: UTxO[];
-  changeAddress: string;
-  collateralUtxo: UTxO;
   /** Depositor scripts invoked as withdraw-0 (every `depositors` entry). */
   depositorScripts?: PlutusScript[];
-  network?: Network;
 }
 
-export async function buildWalletDepositTx(
-  p: WalletDepositParams,
-): Promise<string> {
-  const networkId = networkIdOf(p.network ?? "preprod");
-
+export function walletDepositParts(p: WalletDepositParams): PartEntry[] {
   assertScriptsCover(p.depositorScripts ?? [], p.datum.depositors, "depositor");
-  for (const script of p.depositorScripts ?? []) {
-    invokeWithdrawalScript(p.txBuilder, script, networkId);
-  }
-
-  const contValue = addAssets(p.walletUtxo.output.amount, p.deposit);
-
-  return await p.txBuilder
-    .spendingPlutusScriptV3()
-    .txIn(
-      p.walletUtxo.input.txHash,
-      p.walletUtxo.input.outputIndex,
-      p.walletUtxo.output.amount,
-      p.walletUtxo.output.address,
-    )
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(walletDepositRedeemer(p.outputIndex))
-    .txInScript(p.script.code)
-    .txOut(p.walletUtxo.output.address, contValue)
-    .txOutInlineDatumValue(walletDatumToData(p.datum))
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+  return [
+    (p.depositorScripts ?? []).map(invokeWithdrawalScript),
+    spend.plutus({
+      utxo: p.walletUtxo,
+      script: p.script,
+      redeemer: {
+        data: (tx) => walletDepositRedeemer(tx.output(WALLET_OUTPUT)),
+      },
+    }),
+    output({
+      label: WALLET_OUTPUT,
+      address: p.walletUtxo.output.address,
+      value: addAssets(p.walletUtxo.output.amount, p.deposit),
+      datum: { type: "inline", data: walletDatumToData(p.datum) },
+    }),
+  ];
 }
 
 // ---------------------------------------------------- Spend
 
 export interface WalletSpendParams {
-  txBuilder: MeshTxBuilder;
   script: PlutusScript;
   walletUtxo: UTxO;
   /** Reference input holding the base M-of-N `WalletConfig`. */
@@ -244,108 +206,71 @@ export interface WalletSpendParams {
   payoutAddress: string;
   payoutAmount: Asset[];
   /**
-   * Wallet continuation (must keep the NFT), at the script address. Its value
-   * must be a subset of the wallet UTxO's: a spend only removes value.
+   * Wallet continuation (must keep the NFT), at the wallet's address. Its
+   * value must be a subset of the wallet UTxO's: a spend only removes value.
    */
   changeAmount: Asset[];
-  outputIndex: number;
-  utxos: UTxO[];
-  changeAddress: string;
-  collateralUtxo: UTxO;
   /** Member key hashes satisfying the M-of-N floor. */
   signers: string[];
   /** Delegated spender scripts (invoked as withdraw-0 on this spend). */
   spenderScripts?: PlutusScript[];
-  /** Validity-range lower bound slot (for stateful scripts that read time). */
-  invalidBeforeSlot?: number;
-  /** Validity-range upper bound slot; stateful scripts require it to be finite. */
-  invalidHereafterSlot?: number;
-  network?: Network;
+  /** POSIX ms the transaction is valid from (for stateful scripts that read time). */
+  validFrom?: number;
+  /** POSIX ms the transaction is valid until; stateful scripts require it to be finite. */
+  validUntil?: number;
 }
 
-export async function buildWalletSpendTx(
-  p: WalletSpendParams,
-): Promise<string> {
-  const networkId = networkIdOf(p.network ?? "preprod");
-  const scriptAddr = smartWalletScriptAddress(p.script, networkId);
-
+export function walletSpendParts(p: WalletSpendParams): PartEntry[] {
   assertScriptsCover(p.spenderScripts ?? [], p.datum.spenders, "spender");
-
-  for (const signer of p.signers) {
-    p.txBuilder.requiredSignerHash(signer);
-  }
-  for (const script of p.spenderScripts ?? []) {
-    invokeWithdrawalScript(p.txBuilder, script, networkId);
-  }
-  if (p.invalidBeforeSlot !== undefined) {
-    p.txBuilder.invalidBefore(p.invalidBeforeSlot);
-  }
-  if (p.invalidHereafterSlot !== undefined) {
-    p.txBuilder.invalidHereafter(p.invalidHereafterSlot);
-  }
-
-  p.txBuilder
-    .spendingPlutusScriptV3()
-    .txIn(
-      p.walletUtxo.input.txHash,
-      p.walletUtxo.input.outputIndex,
-      p.walletUtxo.output.amount,
-      p.walletUtxo.output.address,
-    )
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(walletSpendRedeemer())
-    .txInScript(p.script.code)
-    .readOnlyTxInReference(
-      p.settingsUtxo.input.txHash,
-      p.settingsUtxo.input.outputIndex,
-    );
-
-  p.txBuilder
-    .txOut(p.payoutAddress, p.payoutAmount)
-    .txOut(scriptAddr, p.changeAmount)
-    .txOutInlineDatumValue(walletDatumToData(p.datum));
-
-  return await p.txBuilder
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+  const bounded = p.validFrom !== undefined || p.validUntil !== undefined;
+  return [
+    p.signers.map((keyHash) => guard.pubKey({ keyHash })),
+    (p.spenderScripts ?? []).map(invokeWithdrawalScript),
+    bounded && validity({ from: p.validFrom, until: p.validUntil }),
+    spend.plutus({
+      utxo: p.walletUtxo,
+      script: p.script,
+      redeemer: { data: walletSpendRedeemer() },
+    }),
+    referenceInput({ utxo: p.settingsUtxo }),
+    output({ address: p.payoutAddress, value: p.payoutAmount }),
+    output({
+      label: WALLET_OUTPUT,
+      address: p.walletUtxo.output.address,
+      value: p.changeAmount,
+      datum: { type: "inline", data: walletDatumToData(p.datum) },
+    }),
+  ];
 }
 
 // ---------------------------------------------------- UpdatePermissions
 
 export interface WalletUpdatePermissionsParams {
-  txBuilder: MeshTxBuilder;
   script: PlutusScript;
   walletUtxo: UTxO;
   newDatum: WalletDatum;
-  outputIndex: number;
-  utxos: UTxO[];
-  changeAddress: string;
-  collateralUtxo: UTxO;
   admin: Credential;
   authorizer?: ScriptAuthorizer;
   /** Scripts added by this update, in either map (published here). */
   registerScripts?: PlutusScript[];
-  /** Scripts removed by this update, in either map (unregistered here). */
+  /**
+   * Scripts removed from both maps by this update (unregistered here). A script
+   * dropped from one map but still listed in the other must stay registered,
+   * so leave it out. To add back a script still listed in the other map, pass
+   * it here **and** in `registerScripts`: it is unregistered, then registered
+   * again so its `publish` validates the new entry.
+   */
   deregisterScripts?: PlutusScript[];
   /**
    * Optional ADA added to the continuation as an explicit top-up. All non-ADA
    * assets are preserved; omit or pass `0n` to keep the input value exactly.
    */
   topUpLovelace?: bigint;
-  network?: Network;
 }
 
-export async function buildWalletUpdatePermissionsTx(
+export function walletUpdatePermissionsParts(
   p: WalletUpdatePermissionsParams,
-): Promise<string> {
-  const networkId = networkIdOf(p.network ?? "preprod");
+): PartEntry[] {
   const topUp = p.topUpLovelace ?? 0n;
   if (topUp < 0n) {
     throw new Error("topUpLovelace must be non-negative");
@@ -357,88 +282,55 @@ export async function buildWalletUpdatePermissionsTx(
           { unit: "lovelace", quantity: topUp.toString() },
         ]);
 
-  applyAuthorization(p.txBuilder, p.admin, p.authorizer, networkId);
-  for (const script of p.registerScripts ?? []) {
-    registerWithdrawalScript(p.txBuilder, script, networkId);
-  }
-  for (const script of p.deregisterScripts ?? []) {
-    deregisterWithdrawalScript(p.txBuilder, script, networkId);
-  }
-
-  return await p.txBuilder
-    .spendingPlutusScriptV3()
-    .txIn(
-      p.walletUtxo.input.txHash,
-      p.walletUtxo.input.outputIndex,
-      p.walletUtxo.output.amount,
-      p.walletUtxo.output.address,
-    )
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(walletUpdatePermissionsRedeemer(p.outputIndex))
-    .txInScript(p.script.code)
-    .txOut(p.walletUtxo.output.address, continuationValue)
-    .txOutInlineDatumValue(walletDatumToData(p.newDatum))
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+  return [
+    authorizationParts(p.admin, p.authorizer),
+    // Unregistrations come first: re-adding a hash still listed in the other
+    // map passes it in both lists, and the ledger only accepts the
+    // registration once the credential has been unregistered earlier in the
+    // same transaction. Certificates keep the order of the parts.
+    (p.deregisterScripts ?? []).map(deregisterWithdrawalScript),
+    (p.registerScripts ?? []).map(registerWithdrawalScript),
+    spend.plutus({
+      utxo: p.walletUtxo,
+      script: p.script,
+      redeemer: {
+        data: (tx) => walletUpdatePermissionsRedeemer(tx.output(WALLET_OUTPUT)),
+      },
+    }),
+    output({
+      label: WALLET_OUTPUT,
+      address: p.walletUtxo.output.address,
+      value: continuationValue,
+      datum: { type: "inline", data: walletDatumToData(p.newDatum) },
+    }),
+  ];
 }
 
 // ---------------------------------------------------- Close
 
 export interface WalletCloseParams {
-  txBuilder: MeshTxBuilder;
   script: PlutusScript;
   walletTokenName: string;
   walletUtxo: UTxO;
-  utxos: UTxO[];
-  changeAddress: string;
-  collateralUtxo: UTxO;
   admin: Credential;
   authorizer?: ScriptAuthorizer;
   /** Scripts in the wallet's `spenders` and `depositors` maps (unregistered here). */
   deregisterScripts?: PlutusScript[];
-  network?: Network;
 }
 
-export async function buildWalletCloseTx(
-  p: WalletCloseParams,
-): Promise<string> {
-  const networkId = networkIdOf(p.network ?? "preprod");
-  const policyId = resolveScriptHash(p.script.code, p.script.version);
-
-  applyAuthorization(p.txBuilder, p.admin, p.authorizer, networkId);
-  for (const script of p.deregisterScripts ?? []) {
-    deregisterWithdrawalScript(p.txBuilder, script, networkId);
-  }
-
-  return await p.txBuilder
-    .spendingPlutusScriptV3()
-    .txIn(
-      p.walletUtxo.input.txHash,
-      p.walletUtxo.input.outputIndex,
-      p.walletUtxo.output.amount,
-      p.walletUtxo.output.address,
-    )
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(walletCloseRedeemer())
-    .txInScript(p.script.code)
-    .mintPlutusScriptV3()
-    .mint("-1", policyId, p.walletTokenName)
-    .mintRedeemerValue(walletBurnRedeemer())
-    .mintingScript(p.script.code)
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+export function walletCloseParts(p: WalletCloseParams): PartEntry[] {
+  return [
+    authorizationParts(p.admin, p.authorizer),
+    (p.deregisterScripts ?? []).map(deregisterWithdrawalScript),
+    spend.plutus({
+      utxo: p.walletUtxo,
+      script: p.script,
+      redeemer: { data: walletCloseRedeemer() },
+    }),
+    mint.plutus({
+      script: p.script,
+      redeemer: { data: walletBurnRedeemer() },
+      assets: { [p.walletTokenName]: -1n },
+    }),
+  ];
 }

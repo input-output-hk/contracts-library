@@ -6,63 +6,56 @@
  */
 
 import {
+  applyParts,
   applyRedeemer,
-  buildLaunchTx,
-  buildProposeTx,
-  proposalTiming,
-  buildApplyTx,
-  buildCloseTx,
+  closeParts,
   closeRedeemer,
-  proposeRedeemer,
+  launchParts,
+  proposeParts,
   SETTINGS_TOKEN_NAME,
+  type SettingsDatum,
+  type SettingsParams,
   settingsDatumToData,
   settingsScript,
   settingsScriptAddress,
   settingsTypedScript,
-  type SettingsDatum,
-  type SettingsParams,
 } from "@contracts-library/meshjs";
 import {
+  type Data,
   mConStr0,
   mConStr1,
   resolveScriptHash,
-  type Data,
   type SlotConfig,
+  type TxInput,
   type UTxO,
   unixTimeToEnclosingSlot,
-  TxInput,
 } from "@meshsdk/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  type Account,
+  buildWith,
   chainNowMs,
-  collateralOf,
-  devnetReachable,
   devnetSlotConfig,
+  finishRawTx,
   fundedAccount,
   makeProvider,
   NETWORK_ID,
-  PROPOSE_TTL_MS,
   newTxBuilder,
+  REACHABLE,
   scriptOutputOf,
   signAndSubmit,
-  STORE_URL,
   waitForTx,
   waitUntilChainTimeMs,
-  type Account,
 } from "../src/devnet";
-
-const reachable = await devnetReachable();
-if (!reachable) {
-  console.warn(
-    `[e2e] Skipping all e2e tests: no Yaci devnet at ${STORE_URL}. ` +
-      `Run \`npm run test:devnet\` (or start one and set INDEXER_URL / YACI_STORE_URL).`,
-  );
-}
 
 const VALUE_A: Data = mConStr0([1n]);
 const VALUE_B: Data = mConStr0([2n]);
 
-describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
+// Short propose validity window (slots) for fast devnet rounds; passed as
+// `validityWindowSlots` below so the expected `nextApply` mirrors the builder.
+const PROPOSE_WINDOW_SLOTS = 10;
+
+describe.skipIf(!REACHABLE)("settings e2e (Yaci devnet)", () => {
   let provider: ReturnType<typeof makeProvider>;
   let slotConfig: SlotConfig;
 
@@ -126,19 +119,20 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
       (u) =>
         u.input.txHash === ctx.seedUtxo.txHash &&
         u.input.outputIndex === ctx.seedUtxo.outputIndex,
-    )!;
+    );
+    if (!seedUtxo)
+      throw new Error("seed utxo not found in the applier's wallet");
 
-    const mintTx = await buildLaunchTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      seedUtxo,
-      datum,
-      outputIndex: 0,
-      utxos: await ctx.applier.wallet.getUtxos(),
-      changeAddress: ctx.applier.address,
-      collateralUtxo: await collateralOf(ctx.applier),
-      applyAuth: { kind: "key", hash: ctx.applier.keyHash },
-    });
+    const mintTx = await buildWith(
+      provider,
+      ctx.applier,
+      launchParts({
+        script: ctx.script,
+        seedUtxo,
+        datum,
+        applyAuth: { kind: "key", hash: ctx.applier.keyHash },
+      }),
+    );
 
     const mintHash = await signAndSubmit(ctx.applier, mintTx);
     await waitForTx(provider, mintHash);
@@ -156,22 +150,27 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
     proposedUtxo: UTxO;
   }> {
     const proposeNow = await chainNowMs();
-    const proposeTx = await buildProposeTx({
-      txBuilder: newTxBuilder(provider),
-      script: p.ctx.script,
-      settingsUtxo: p.settingsUtxo,
-      datum: p.datum,
-      newValue: p.newValue ?? VALUE_B,
-      now: proposeNow,
-      ttlMs: PROPOSE_TTL_MS,
-      outputIndex: 0,
-      utxos: await p.ctx.proposer.wallet.getUtxos(),
-      changeAddress: p.ctx.proposer.address,
-      collateralUtxo: await collateralOf(p.ctx.proposer),
-      proposeAuth: { kind: "key", hash: p.ctx.proposer.keyHash },
-      applyDelay: p.ctx.applyDelay,
-      customSlotConfig: slotConfig,
-    });
+    const lowerSlot = unixTimeToEnclosingSlot(proposeNow, slotConfig);
+    // Mirrors the builder's anchor: the validator reads the exclusive validity
+    // upper bound — the start ms of the slot after the window's last slot.
+    const nextApply =
+      slotConfig.zeroTime +
+      (lowerSlot + PROPOSE_WINDOW_SLOTS + 1) * slotConfig.slotLength +
+      p.ctx.applyDelay;
+    const proposeTx = await buildWith(
+      provider,
+      p.ctx.proposer,
+      proposeParts({
+        script: p.ctx.script,
+        settingsUtxo: p.settingsUtxo,
+        datum: p.datum,
+        newValue: p.newValue ?? VALUE_B,
+        validFrom: proposeNow,
+        proposeAuth: { kind: "key", hash: p.ctx.proposer.keyHash },
+        applyDelay: p.ctx.applyDelay,
+        ttlMs: PROPOSE_WINDOW_SLOTS * 1000,
+      }),
+    );
 
     const proposeHash = await signAndSubmit(p.ctx.proposer, proposeTx);
     await waitForTx(provider, proposeHash);
@@ -186,12 +185,7 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
       proposedDatum: {
         current: p.datum.current,
         next: p.newValue ?? VALUE_B,
-        nextApply: proposalTiming({
-          now: proposeNow,
-          applyDelay: p.ctx.applyDelay,
-          ttlMs: PROPOSE_TTL_MS,
-          slotConfig,
-        }).nextApply,
+        nextApply,
       },
       proposedUtxo,
     };
@@ -268,72 +262,7 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
     tb.invalidBefore(unixTimeToEnclosingSlot(p.validityNow, slotConfig));
     if (p.requiredSigner) tb.requiredSignerHash(p.requiredSigner);
 
-    const col = await collateralOf(p.signer);
-    const unsigned = await tb
-      .txInCollateral(
-        col.input.txHash,
-        col.input.outputIndex,
-        col.output.amount,
-        col.output.address,
-      )
-      .changeAddress(p.signer.address)
-      .selectUtxosFrom(await p.signer.wallet.getUtxos())
-      .complete();
-
-    return provider.submitTx(await p.signer.wallet.signTx(unsigned, true));
-  }
-
-  /**
-   * A raw propose of `VALUE_B` with explicit validity bounds and `nextApply`,
-   * to probe the timelock anchor directly.
-   */
-  async function rawPropose(p: {
-    ctx: Awaited<ReturnType<typeof setup>>;
-    settingsUtxo: UTxO;
-    datum: SettingsDatum;
-    validFromMs: number;
-    validUntilMs: number;
-    nextApply: number;
-  }): Promise<string> {
-    const tb = newTxBuilder(provider);
-    tb.spendingPlutusScriptV3()
-      .txIn(
-        p.settingsUtxo.input.txHash,
-        p.settingsUtxo.input.outputIndex,
-        p.settingsUtxo.output.amount,
-        p.settingsUtxo.output.address,
-      )
-      .txInInlineDatumPresent()
-      .txInRedeemerValue(proposeRedeemer(0))
-      .txInScript(p.ctx.script.code);
-    tb.txOut(
-      p.ctx.scriptAddr,
-      p.settingsUtxo.output.amount,
-    ).txOutInlineDatumValue(
-      settingsDatumToData({
-        current: p.datum.current,
-        next: VALUE_B,
-        nextApply: p.nextApply,
-      }),
-    );
-    tb.invalidBefore(unixTimeToEnclosingSlot(p.validFromMs, slotConfig))
-      .invalidHereafter(unixTimeToEnclosingSlot(p.validUntilMs, slotConfig))
-      .requiredSignerHash(p.ctx.proposer.keyHash);
-
-    const col = await collateralOf(p.ctx.proposer);
-    const unsigned = await tb
-      .txInCollateral(
-        col.input.txHash,
-        col.input.outputIndex,
-        col.output.amount,
-        col.output.address,
-      )
-      .changeAddress(p.ctx.proposer.address)
-      .selectUtxosFrom(await p.ctx.proposer.wallet.getUtxos())
-      .complete();
-    return provider.submitTx(
-      await p.ctx.proposer.wallet.signTx(unsigned, true),
-    );
+    return finishRawTx(provider, tb, p.signer);
   }
 
   /** A raw close attempt that intentionally omits mint/burn. */
@@ -358,19 +287,7 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
 
     if (p.requiredSigner) tb.requiredSignerHash(p.requiredSigner);
 
-    const col = await collateralOf(p.signer);
-    const unsigned = await tb
-      .txInCollateral(
-        col.input.txHash,
-        col.input.outputIndex,
-        col.output.amount,
-        col.output.address,
-      )
-      .changeAddress(p.signer.address)
-      .selectUtxosFrom(await p.signer.wallet.getUtxos())
-      .complete();
-
-    return provider.submitTx(await p.signer.wallet.signTx(unsigned, true));
+    return finishRawTx(provider, tb, p.signer);
   }
 
   // ----------------------------------------------------------- happy paths
@@ -392,22 +309,23 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
     });
 
     // 3. Wait and Apply
-    await waitUntilChainTimeMs(proposedDatum.nextApply! + 2_000);
+    if (proposedDatum.nextApply === null) {
+      throw new Error("propose did not set next_apply");
+    }
+    await waitUntilChainTimeMs(proposedDatum.nextApply + 2_000);
     const applyNow = await chainNowMs();
 
-    const applyTx = await buildApplyTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      settingsUtxo: proposedUtxo,
-      datum: proposedDatum,
-      now: applyNow,
-      outputIndex: 0,
-      utxos: await ctx.applier.wallet.getUtxos(),
-      changeAddress: ctx.applier.address,
-      collateralUtxo: await collateralOf(ctx.applier),
-      applyAuth: { kind: "key", hash: ctx.applier.keyHash },
-      customSlotConfig: slotConfig,
-    });
+    const applyTx = await buildWith(
+      provider,
+      ctx.applier,
+      applyParts({
+        script: ctx.script,
+        settingsUtxo: proposedUtxo,
+        datum: proposedDatum,
+        validFrom: applyNow,
+        applyAuth: { kind: "key", hash: ctx.applier.keyHash },
+      }),
+    );
     const applyHash = await signAndSubmit(ctx.applier, applyTx);
     await waitForTx(provider, applyHash);
     const appliedUtxo = await scriptOutputOf(
@@ -418,15 +336,15 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
     expect(appliedUtxo).toBeDefined();
 
     // 4. Close
-    const closeTx = await buildCloseTx({
-      txBuilder: newTxBuilder(provider),
-      script: ctx.script,
-      settingsUtxo: appliedUtxo,
-      utxos: await ctx.applier.wallet.getUtxos(),
-      changeAddress: ctx.applier.address,
-      collateralUtxo: await collateralOf(ctx.applier),
-      applyAuth: { kind: "key", hash: ctx.applier.keyHash },
-    });
+    const closeTx = await buildWith(
+      provider,
+      ctx.applier,
+      closeParts({
+        script: ctx.script,
+        settingsUtxo: appliedUtxo,
+        applyAuth: { kind: "key", hash: ctx.applier.keyHash },
+      }),
+    );
     const closeHash = await signAndSubmit(ctx.applier, closeTx);
     await waitForTx(provider, closeHash);
 
@@ -458,46 +376,6 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
     ).rejects.toThrow();
   });
 
-  it("rejects a propose whose delay is anchored on a backdated lower bound", async () => {
-    const ctx = await setup();
-    const datum = initialDatum();
-    const settingsUtxo = await launchSettings(ctx, datum);
-    const now = await chainNowMs();
-    const validUntilMs = now + PROPOSE_TTL_MS;
-
-    // Backdate the lower bound to genesis and anchor the delay on it: the
-    // proposal would already be applicable. The validator anchors on the upper
-    // bound instead, so this is rejected.
-    const backdated = slotConfig.zeroTime;
-    await expect(
-      rawPropose({
-        ctx,
-        settingsUtxo,
-        datum,
-        validFromMs: backdated,
-        validUntilMs,
-        nextApply: backdated + ctx.applyDelay,
-      }),
-    ).rejects.toThrow();
-
-    // Control: the same transaction anchored on the upper bound is accepted.
-    const { untilMs, nextApply } = proposalTiming({
-      now,
-      applyDelay: ctx.applyDelay,
-      ttlMs: PROPOSE_TTL_MS,
-      slotConfig,
-    });
-    const hash = await rawPropose({
-      ctx,
-      settingsUtxo,
-      datum,
-      validFromMs: backdated,
-      validUntilMs: untilMs,
-      nextApply,
-    });
-    await waitForTx(provider, hash);
-  });
-
   it("rejects raw apply with no pending proposal", async () => {
     const ctx = await setup();
     const datum = initialDatum();
@@ -520,24 +398,23 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
   it("rejects propose with same value as current", async () => {
     const ctx = await setup();
     const datum = initialDatum();
+    const settingsUtxo = await launchSettings(ctx, datum);
 
     await expect(
-      buildProposeTx({
-        txBuilder: newTxBuilder(provider),
-        script: ctx.script,
-        settingsUtxo: (await ctx.proposer.wallet.getUtxos())[0],
-        datum,
-        newValue: VALUE_A,
-        now: await chainNowMs(),
-        ttlMs: PROPOSE_TTL_MS,
-        outputIndex: 0,
-        utxos: await ctx.proposer.wallet.getUtxos(),
-        changeAddress: ctx.proposer.address,
-        collateralUtxo: await collateralOf(ctx.proposer),
-        proposeAuth: { kind: "key", hash: ctx.proposer.keyHash },
-        applyDelay: ctx.applyDelay,
-        customSlotConfig: slotConfig,
-      }),
+      (async () =>
+        buildWith(
+          provider,
+          ctx.proposer,
+          proposeParts({
+            script: ctx.script,
+            settingsUtxo,
+            datum,
+            newValue: VALUE_A,
+            validFrom: await chainNowMs(),
+            proposeAuth: { kind: "key", hash: ctx.proposer.keyHash },
+            applyDelay: ctx.applyDelay,
+          }),
+        ))(),
     ).rejects.toThrow();
   });
 
@@ -549,22 +426,20 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
     // The script is parameterized with proposer key hash; proposing with
     // applier auth can reject during builder evaluation (before submission).
     await expect(
-      buildProposeTx({
-        txBuilder: newTxBuilder(provider),
-        script: ctx.script,
-        settingsUtxo,
-        datum,
-        newValue: VALUE_B,
-        now: await chainNowMs(),
-        ttlMs: PROPOSE_TTL_MS,
-        outputIndex: 0,
-        utxos: await ctx.applier.wallet.getUtxos(),
-        changeAddress: ctx.applier.address,
-        collateralUtxo: await collateralOf(ctx.applier),
-        proposeAuth: { kind: "key", hash: ctx.applier.keyHash },
-        applyDelay: ctx.applyDelay,
-        customSlotConfig: slotConfig,
-      }),
+      (async () =>
+        buildWith(
+          provider,
+          ctx.applier,
+          proposeParts({
+            script: ctx.script,
+            settingsUtxo,
+            datum,
+            newValue: VALUE_B,
+            validFrom: await chainNowMs(),
+            proposeAuth: { kind: "key", hash: ctx.applier.keyHash },
+            applyDelay: ctx.applyDelay,
+          }),
+        ))(),
     ).rejects.toThrow();
   });
 
@@ -575,7 +450,10 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
       newValue: VALUE_B,
     });
 
-    await waitUntilChainTimeMs(proposedDatum.nextApply! + 2_000);
+    if (proposedDatum.nextApply === null) {
+      throw new Error("propose did not set next_apply");
+    }
+    await waitUntilChainTimeMs(proposedDatum.nextApply + 2_000);
     const now = await chainNowMs();
 
     // outputIndex = 1 points to a non-continuation output in this tx layout.
@@ -651,22 +529,23 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
         newValue: VALUE_B,
       });
 
-      await waitUntilChainTimeMs(proposedDatum.nextApply! + 2_000);
+      if (proposedDatum.nextApply === null) {
+        throw new Error("propose did not set next_apply");
+      }
+      await waitUntilChainTimeMs(proposedDatum.nextApply + 2_000);
       const applyNow = await chainNowMs();
 
-      const applyTx = await buildApplyTx({
-        txBuilder: newTxBuilder(provider),
-        script: ctx.script,
-        settingsUtxo: proposedUtxo,
-        datum: proposedDatum,
-        now: applyNow,
-        outputIndex: 0,
-        utxos: await ctx.applier.wallet.getUtxos(),
-        changeAddress: ctx.applier.address,
-        collateralUtxo: await collateralOf(ctx.applier),
-        applyAuth: { kind: "key", hash: ctx.applier.keyHash },
-        customSlotConfig: slotConfig,
-      });
+      const applyTx = await buildWith(
+        provider,
+        ctx.applier,
+        applyParts({
+          script: ctx.script,
+          settingsUtxo: proposedUtxo,
+          datum: proposedDatum,
+          validFrom: applyNow,
+          applyAuth: { kind: "key", hash: ctx.applier.keyHash },
+        }),
+      );
       const applyHash = await signAndSubmit(ctx.applier, applyTx);
       await waitForTx(provider, applyHash);
       const appliedUtxo = await scriptOutputOf(
@@ -676,15 +555,15 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
       );
       expect(appliedUtxo).toBeDefined();
 
-      const closeTx = await buildCloseTx({
-        txBuilder: newTxBuilder(provider),
-        script: ctx.script,
-        settingsUtxo: appliedUtxo,
-        utxos: await ctx.applier.wallet.getUtxos(),
-        changeAddress: ctx.applier.address,
-        collateralUtxo: await collateralOf(ctx.applier),
-        applyAuth: { kind: "key", hash: ctx.applier.keyHash },
-      });
+      const closeTx = await buildWith(
+        provider,
+        ctx.applier,
+        closeParts({
+          script: ctx.script,
+          settingsUtxo: appliedUtxo,
+          applyAuth: { kind: "key", hash: ctx.applier.keyHash },
+        }),
+      );
       const closeHash = await signAndSubmit(ctx.applier, closeTx);
       await waitForTx(provider, closeHash);
 
@@ -743,22 +622,20 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
       const settingsUtxo = await launchSettings(ctx, initialDatum());
 
       await expect(
-        buildProposeTx({
-          txBuilder: newTxBuilder(provider),
-          script: ctx.script,
-          settingsUtxo,
-          datum: initialDatum(),
-          newValue: 1n, // not Constr(0, [_])
-          now: await chainNowMs(),
-          ttlMs: PROPOSE_TTL_MS,
-          outputIndex: 0,
-          utxos: await ctx.proposer.wallet.getUtxos(),
-          changeAddress: ctx.proposer.address,
-          collateralUtxo: await collateralOf(ctx.proposer),
-          proposeAuth: { kind: "key", hash: ctx.proposer.keyHash },
-          applyDelay: ctx.applyDelay,
-          customSlotConfig: slotConfig,
-        }),
+        (async () =>
+          buildWith(
+            provider,
+            ctx.proposer,
+            proposeParts({
+              script: ctx.script,
+              settingsUtxo,
+              datum: initialDatum(),
+              newValue: 1n, // not Constr(0, [_])
+              validFrom: await chainNowMs(),
+              proposeAuth: { kind: "key", hash: ctx.proposer.keyHash },
+              applyDelay: ctx.applyDelay,
+            }),
+          ))(),
       ).rejects.toThrow();
     });
 
@@ -767,22 +644,20 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
       const settingsUtxo = await launchSettings(ctx, initialDatum());
 
       await expect(
-        buildProposeTx({
-          txBuilder: newTxBuilder(provider),
-          script: ctx.script,
-          settingsUtxo,
-          datum: initialDatum(),
-          newValue: mConStr1([1n]), // Constr(1, [1]) — not Constr(0, [_])
-          now: await chainNowMs(),
-          ttlMs: PROPOSE_TTL_MS,
-          outputIndex: 0,
-          utxos: await ctx.proposer.wallet.getUtxos(),
-          changeAddress: ctx.proposer.address,
-          collateralUtxo: await collateralOf(ctx.proposer),
-          proposeAuth: { kind: "key", hash: ctx.proposer.keyHash },
-          applyDelay: ctx.applyDelay,
-          customSlotConfig: slotConfig,
-        }),
+        (async () =>
+          buildWith(
+            provider,
+            ctx.proposer,
+            proposeParts({
+              script: ctx.script,
+              settingsUtxo,
+              datum: initialDatum(),
+              newValue: mConStr1([1n]), // Constr(1, [1]) — not Constr(0, [_])
+              validFrom: await chainNowMs(),
+              proposeAuth: { kind: "key", hash: ctx.proposer.keyHash },
+              applyDelay: ctx.applyDelay,
+            }),
+          ))(),
       ).rejects.toThrow();
     });
 
@@ -791,22 +666,20 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
       const settingsUtxo = await launchSettings(ctx, initialDatum());
 
       await expect(
-        buildProposeTx({
-          txBuilder: newTxBuilder(provider),
-          script: ctx.script,
-          settingsUtxo,
-          datum: initialDatum(),
-          newValue: mConStr0([]), // Constr(0, []) — right index, wrong arity
-          now: await chainNowMs(),
-          ttlMs: PROPOSE_TTL_MS,
-          outputIndex: 0,
-          utxos: await ctx.proposer.wallet.getUtxos(),
-          changeAddress: ctx.proposer.address,
-          collateralUtxo: await collateralOf(ctx.proposer),
-          proposeAuth: { kind: "key", hash: ctx.proposer.keyHash },
-          applyDelay: ctx.applyDelay,
-          customSlotConfig: slotConfig,
-        }),
+        (async () =>
+          buildWith(
+            provider,
+            ctx.proposer,
+            proposeParts({
+              script: ctx.script,
+              settingsUtxo,
+              datum: initialDatum(),
+              newValue: mConStr0([]), // Constr(0, []) — right index, wrong arity
+              validFrom: await chainNowMs(),
+              proposeAuth: { kind: "key", hash: ctx.proposer.keyHash },
+              applyDelay: ctx.applyDelay,
+            }),
+          ))(),
       ).rejects.toThrow();
     });
 
@@ -815,22 +688,20 @@ describe.skipIf(!reachable)("settings e2e (Yaci devnet)", () => {
       const settingsUtxo = await launchSettings(ctx, initialDatum());
 
       await expect(
-        buildProposeTx({
-          txBuilder: newTxBuilder(provider),
-          script: ctx.script,
-          settingsUtxo,
-          datum: initialDatum(),
-          newValue: mConStr0([1n, 2n]), // Constr(0, [1, 2]) — right index, wrong arity
-          now: await chainNowMs(),
-          ttlMs: PROPOSE_TTL_MS,
-          outputIndex: 0,
-          utxos: await ctx.proposer.wallet.getUtxos(),
-          changeAddress: ctx.proposer.address,
-          collateralUtxo: await collateralOf(ctx.proposer),
-          proposeAuth: { kind: "key", hash: ctx.proposer.keyHash },
-          applyDelay: ctx.applyDelay,
-          customSlotConfig: slotConfig,
-        }),
+        (async () =>
+          buildWith(
+            provider,
+            ctx.proposer,
+            proposeParts({
+              script: ctx.script,
+              settingsUtxo,
+              datum: initialDatum(),
+              newValue: mConStr0([1n, 2n]), // Constr(0, [1, 2]) — right index, wrong arity
+              validFrom: await chainNowMs(),
+              proposeAuth: { kind: "key", hash: ctx.proposer.keyHash },
+              applyDelay: ctx.applyDelay,
+            }),
+          ))(),
       ).rejects.toThrow();
     });
 

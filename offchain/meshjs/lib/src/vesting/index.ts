@@ -3,30 +3,27 @@
  * Spec: docs/vesting/spec.md
  */
 
-export * from "./types";
 export {
-  credentialToData,
-  vestedAssetToData,
-  vestingDatumToData,
-  claimRedeemer,
+  assertValidBundle,
   cancelRedeemer,
-  vestedQuantity,
+  claimRedeemer,
+  credentialToData,
   requiredRemainder,
   sortVestingBundle,
-  assertValidBundle,
-} from "./datum";
+  vestedAssetToData,
+  vestedQuantity,
+  vestingDatumToData,
+} from "./datum.js";
+export * from "./types.js";
 export {
+  assertLockValue,
+  type CancelParams,
+  type ClaimParams,
+  cancelParts,
+  claimParts,
+  type LockParams,
+  type LockValueOptions,
+  lockParts,
   vestingScript,
   vestingScriptAddress,
-  buildLockTx,
-  buildClaimTx,
-  buildCancelTx,
-  type LockParams,
-  type ClaimParams,
-  type CancelParams,
-} from "./vesting";
-export {
-  compiledCode as vestingCode,
-  validatorHash,
-  plutusVersion,
-} from "./blueprint";
+} from "./vesting.js";

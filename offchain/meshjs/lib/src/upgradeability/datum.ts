@@ -10,13 +10,13 @@
  */
 
 import {
+  type Data,
   deserializeDatum,
   mConStr0,
-  type Data,
   type UTxO,
 } from "@meshsdk/core";
 
-import type { Registry } from "./types";
+import type { Registry } from "./types.js";
 
 /**
  * Redeemer for the opaque `Data` paths: a forwarder's spend or mint and a

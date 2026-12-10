@@ -3,25 +3,35 @@
 
 [[requirements]]
 name = "aiken-lang/stdlib"
-version = "v3.1.0"
+version = "v4.0.0"
+source = "github"
+
+[[requirements]]
+name = "input-output-hk/contracts-library-aiken"
+version = "v0.2.0"
 source = "github"
 
 [[requirements]]
 name = "aiken-lang/fuzz"
-version = "v2"
+version = "v3.0.0"
 source = "github"
 
 [[packages]]
 name = "aiken-lang/stdlib"
-version = "v3.1.0"
+version = "v4.0.0"
+requirements = []
+source = "github"
+
+[[packages]]
+name = "input-output-hk/contracts-library-aiken"
+version = "v0.2.0"
 requirements = []
 source = "github"
 
 [[packages]]
 name = "aiken-lang/fuzz"
-version = "v2"
+version = "v3.0.0"
 requirements = []
 source = "github"
 
 [etags]
-"aiken-lang/fuzz@v2" = [{ secs_since_epoch = 1792082717, nanos_since_epoch = 513569643 }, "9843473958e51725a9274b487d2d4aac0395ec1a2e30f090724fa737226bc127"]
