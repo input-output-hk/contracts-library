@@ -4,7 +4,7 @@ Reference **Tx3** implementation of the linear vesting action set, mirroring the
 on-chain validator in
 [`onchain/validators/linear_vesting.ak`](../../../onchain/validators/linear_vesting.ak)
 (reusable logic in
-[`onchain/lib/vesting/`](../../../onchain/lib/vesting/)) and the MeshJS builders
+[the pinned Aiken vesting library](https://github.com/input-output-hk/contracts-library-aiken/tree/14845802e638f57c1a241a667fcc3fda1ba042fe/lib/contracts_library/vesting)) and the MeshJS builders
 in [`offchain/meshjs/lib/src/vesting`](../../meshjs/lib/src/vesting). The
 language-agnostic behavior is specified in
 [`docs/vesting/spec.md`](../../../docs/vesting/spec.md).
@@ -20,7 +20,7 @@ every claim/cancel carries the slot to use as the reference instant.
 | Template | Purpose |
 | --- | --- |
 | `lock` | The locker sends the bundle to the script with the inline `VestingDatum`. Pure off-chain construction — no script runs. Use the validated wrapper in [`lock.ts`](./lock.ts). |
-| `claim` | The beneficiary withdraws the vested portion; a continuation at the script address reproduces the datum verbatim and keeps the required remainder. |
+| `claim` | The beneficiary withdraws the vested portion; a continuation at the input's full address carries the same inline datum and keeps the required remainder. |
 | `claim_full` | The beneficiary takes the whole bundle once `now >= end_time`; no continuation (I4). |
 | `cancel` | The locker recovers the remainder after `recovery_time` (strictly); no continuation. |
 
@@ -31,7 +31,7 @@ TypeScript client is generated from it with `trix codegen`.
 
 | Env value | Meaning |
 | --- | --- |
-| `vesting_script` | The pinned `linear_vesting` validator, single-CBOR flat form. The validator is unparameterized; its Blake2b-224 hash is pinned in [`offchain/meshjs/lib/src/vesting/blueprint.ts`](../../meshjs/lib/src/vesting/blueprint.ts) (`95da2178…`). |
+| `vesting_script` | The pinned `linear_vesting` validator, single-CBOR flat form. The validator is unparameterized; its Blake2b-224 hash is pinned in [`offchain/meshjs/lib/src/vesting/blueprint.ts`](../../meshjs/lib/src/vesting/blueprint.ts). |
 
 Parties bound at runtime: `Locker` (locks, cancels), `Beneficiary` (claims),
 and `Vesting` (the script address). `Locker` and `Beneficiary` are bound to the

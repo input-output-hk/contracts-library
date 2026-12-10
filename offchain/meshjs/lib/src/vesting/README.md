@@ -3,7 +3,7 @@
 Transaction parts for the [linear vesting](../../../../../docs/vesting/spec.md) contract. This is the primary developer-facing API: you can lock and claim vested funds without reading the Aiken validator.
 
 - **Spec**: [`docs/vesting/spec.md`](../../../../../docs/vesting/spec.md)
-- **On-chain**: [`onchain/`](../../../../../onchain), pinned via `./blueprint.ts` (Plutus V3). The validator hash is `vesting` in the `blueprint` field of the package's `package.json`.
+- **On-chain validator.** The SDK uses the pinned Plutus V3 spending validator. The package records the validator hash in `blueprint.vesting`. [Package metadata](../../package.json) · [Generated blueprint](blueprint.ts) · [Aiken validator](../../../../../onchain/validators/linear_vesting.ak)
 
 ## The model in one paragraph
 
@@ -50,7 +50,7 @@ const datum: VestingDatum = {
 };
 ```
 
-`policyId: ""` / `assetName: ""` is ada. Quantities are `bigint`. The `vesting` list must be strictly ascending by `(policyId, assetName)` with no duplicates and no negative totals, or the instance can never be claimed (it can only be recovered by the locker when the schedule itself is valid). `lockParts` checks this; use `sortVestingBundle` to put entries in order. The `locker` can recover anything still locked after `recoveryTime`.
+`policyId: ""` / `assetName: ""` is ada. Quantities are `bigint`. The `vesting` list must be strictly ascending by `(policyId, assetName)` with no duplicates and no negative totals, or the instance can never be claimed (it can only be recovered by the locker when the schedule itself is valid). `lockParts` and `claimParts` check the bundle. Use `sortVestingBundle` to put entries in order. The `locker` can recover anything still locked after `recoveryTime`.
 
 ### Lock value coverage
 

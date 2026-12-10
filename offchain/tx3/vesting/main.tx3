@@ -56,10 +56,9 @@
 // builders.
 
 env {
-    /// The pinned `linear_vesting` validator (single-CBOR flat script). The
-    /// validator is unparameterized; its Blake2b-224 hash is
-    /// `95da21788eb1f59f51aad9669eb8c8b7081ab618c1f29b871925894a` (see
-    /// `offchain/meshjs/lib/src/vesting/blueprint.ts`).
+    /// The pinned unparameterized `linear_vesting` validator in single-CBOR
+    /// Flat form. The MeshJS blueprint records its Blake2b-224 hash in
+    /// `offchain/meshjs/lib/src/vesting/blueprint.ts`.
     vesting_script: Bytes,
 }
 

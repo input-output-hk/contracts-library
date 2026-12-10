@@ -287,6 +287,7 @@ export function claimParts(p: ClaimParams): PartEntry[] {
   if (datum.startTime >= datum.endTime) {
     throw new Error("Invalid schedule: startTime must be < endTime");
   }
+  assertValidBundle(datum.vesting);
   const minLovelace = p.minUtxoLovelace ?? DEFAULT_MIN_UTXO_LOVELACE;
   const remainder = requiredRemainder(datum, validFrom);
 
