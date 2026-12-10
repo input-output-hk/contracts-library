@@ -7,21 +7,29 @@
  *   - YACI_ADMIN_URL  (default http://localhost:10000)
  */
 
+import { registerWithdrawalScript } from "@contracts-library/meshjs";
 import {
-  DEFAULT_V1_COST_MODEL_LIST,
-  DEFAULT_V2_COST_MODEL_LIST,
-  DEFAULT_V3_COST_MODEL_LIST,
+  type Action,
+  certificate,
+  customNetwork,
   deserializeAddress,
+  type IEvaluator,
+  type IFetcher,
   MeshTxBuilder,
   MeshWallet,
-  serializeRewardAddress,
+  type PartsInput,
   type PlutusScript,
-  YaciProvider,
+  pubKeyAddress,
   type SlotConfig,
+  serializeAddressObj,
+  serializeRewardAddress,
+  TxBuilder,
   type UTxO,
+  YaciProvider,
 } from "@meshsdk/core";
-import { Serialization } from "@meshsdk/core-cst";
-import { registerWithdrawalScript } from "@contracts-library/meshjs";
+import { OfflineEvaluatorScalus } from "@meshsdk/core-cst";
+
+export type { YaciProvider };
 
 // `INDEXER_URL` is the convention used by the shared devnet lifecycle script.
 export const STORE_URL =
@@ -60,63 +68,6 @@ function describeError(err: unknown): string {
   }
 }
 
-/** The yaci store's `Utxo` shape accepted by `utils/txs/evaluate/utxos`. */
-interface StoreUtxo {
-  tx_hash: string;
-  output_index: number;
-  address: string;
-  amount: Array<{
-    unit: string;
-    quantity: number;
-    policy_id: string | null;
-    asset_name: string;
-  }>;
-  inline_datum?: string;
-  data_hash?: string;
-}
-
-/** Convert a MeshJS `UTxO` into the yaci store's `Utxo` JSON shape. */
-function toStoreUtxo(utxo: UTxO): StoreUtxo {
-  const out: Record<string, unknown> = {
-    tx_hash: utxo.input.txHash,
-    output_index: utxo.input.outputIndex,
-    address: utxo.output.address,
-    amount: (utxo.output.amount ?? []).map((a) => ({
-      unit: a.unit,
-      policy_id: (a as unknown as { policyId?: string }).policyId ?? null,
-      asset_name:
-        (a as unknown as { assetName?: string }).assetName ??
-        (a.unit === "lovelace" ? "lovelace" : a.unit.slice(56)),
-      quantity: Number(a.quantity),
-    })),
-  };
-  if (utxo.output.plutusData !== undefined) {
-    out.inline_datum = String(utxo.output.plutusData);
-  }
-  return out as unknown as StoreUtxo;
-}
-
-/**
- * Resolve the inputs a transaction references back into full UTxOs (with their
- * on-chain values and inline datums) so the evaluator sees the correct script
- * context.
- */
-async function resolveInputUtxos(
-  txHex: string,
-  provider: YaciProvider,
-): Promise<StoreUtxo[]> {
-  const tx = Serialization.Transaction.fromCbor(txHex);
-  const inputs = tx.body().inputs();
-  const resolved: StoreUtxo[] = [];
-  for (const input of inputs.values()) {
-    const { txId, index } = input.toCore();
-    const utxos = await provider.fetchUTxOs(txId);
-    const utxo = utxos.find((u) => u.input.outputIndex === index);
-    if (utxo) resolved.push(toStoreUtxo(utxo));
-  }
-  return resolved;
-}
-
 export function makeProvider(): YaciProvider {
   const provider = new YaciProvider(STORE_URL, ADMIN_URL);
   // YaciProvider surfaces ledger rejections as terse axios errors; rethrow with
@@ -127,55 +78,33 @@ export function makeProvider(): YaciProvider {
     (...args: unknown[]) => Promise<unknown>
   >;
 
-  // `YaciProvider.evaluateTx` posts to `utils/txs/evaluate`, which resolves
-  // input UTxOs from the store's own index and gets their values wrong for
-  // scripts that read `self.inputs`. Post to the UTxO-aware variant instead,
-  // resolving each referenced input back to its on-chain UTxO first.
-  patch.evaluateTx = async (...args: unknown[]) => {
-    try {
-      const txHex = args[0] as string;
-      const additionalUtxoSet = await resolveInputUtxos(txHex, provider);
+  // YaciProvider does not implement cost models (it throws "Method not
+  // implemented"), and MeshJS's built-in defaults are the previous protocol
+  // era's: pinning them makes the script-data hash fail with
+  // `ScriptIntegrityHashMismatch` once the devnet runs a newer node (Yaci 0.12
+  // / node 11 / PV11). Fetch the live devnet params instead, as
+  // `BlockfrostProvider.fetchCostModels` does, so the hash always matches.
+  patch.fetchCostModels = fetchCostModels;
 
-      const res = await fetch(`${STORE_URL}utils/txs/evaluate/utxos`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cbor: txHex, additionalUtxoSet }),
-      });
-      const data = (await res.json()) as {
-        result?: {
-          EvaluationResult?: Record<string, { memory: number; steps: number }>;
-        };
-      };
-      const evaluationResult = data.result?.EvaluationResult;
-      if (res.status === 202 && evaluationResult) {
-        const tagMap: Record<string, string> = {
-          spend: "SPEND",
-          mint: "MINT",
-          certificate: "CERT",
-          publish: "CERT",
-          reward: "REWARD",
-          vote: "VOTE",
-        };
-        return Object.keys(evaluationResult).map((key) => {
-          const [tagKey, index] = key.split(":");
-          const { memory, steps } = evaluationResult[key];
-          return {
-            tag: tagMap[tagKey],
-            index: Number(index),
-            budget: { mem: memory, steps },
-          };
-        });
-      }
-      throw new Error(JSON.stringify(data));
-    } catch (err) {
-      throw new Error(`evaluateTx rejected: ${describeError(err)}`);
-    }
-  };
-
-  const submit = patch.submitTx.bind(provider);
+  // YaciProvider.submitTx only accepts HTTP 202; Yaci Store 2.0.7 answers 200
+  // with the tx hash as the body, so submit directly and accept any 2xx.
   patch.submitTx = async (...args: unknown[]) => {
+    const txHex = args[0] as string;
     try {
-      return await submit(...args);
+      const res = await fetch(`${STORE_URL}tx/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: txHex,
+      });
+      const body = await res.text();
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}: ${body}`);
+      }
+      try {
+        return JSON.parse(body) as string;
+      } catch {
+        return body;
+      }
     } catch (err) {
       throw new Error(`submitTx rejected: ${describeError(err)}`);
     }
@@ -184,46 +113,88 @@ export function makeProvider(): YaciProvider {
   return provider;
 }
 
+/**
+ * The devnet's Plutus cost models, as `[PlutusV1, PlutusV2, PlutusV3]` flat
+ * lists. Cached: every provider instance and builder shares one fetch.
+ */
+let costModels: Promise<[number[], number[], number[]]> | null = null;
+function fetchCostModels(): Promise<[number[], number[], number[]]> {
+  costModels ??= (async () => {
+    const res = await fetch(`${STORE_URL}epochs/latest/parameters`);
+    if (!res.ok) {
+      throw new Error(`fetchCostModels: HTTP ${res.status}`);
+    }
+    const data = (await res.json()) as {
+      cost_models_raw?: {
+        PlutusV1: number[];
+        PlutusV2: number[];
+        PlutusV3: number[];
+      };
+      cost_models?: Record<string, Record<string, number>>;
+    };
+    const raw = data.cost_models_raw;
+    if (raw?.PlutusV1 && raw.PlutusV2 && raw.PlutusV3) {
+      return [raw.PlutusV1, raw.PlutusV2, raw.PlutusV3];
+    }
+    const models = data.cost_models;
+    if (!models?.PlutusV1 || !models.PlutusV2 || !models.PlutusV3) {
+      throw new Error("fetchCostModels: devnet params carry no cost models");
+    }
+    const toList = (model: Record<string, number>) =>
+      Object.entries(model)
+        .sort(([a], [b]) => Number(a) - Number(b))
+        .map(([, value]) => value);
+    return [
+      toList(models.PlutusV1),
+      toList(models.PlutusV2),
+      toList(models.PlutusV3),
+    ];
+  })();
+  return costModels;
+}
+
+/**
+ * Mesh v2's local (Scalus) evaluator, set up for the devnet: its slot clock
+ * (Yaci's genesis is not a public network's, so time bounds would map to the
+ * wrong slots) and its live cost models. Both are read from the devnet on
+ * first use and kept for the evaluator's lifetime.
+ */
+class DevnetEvaluator implements IEvaluator {
+  readonly acceptsKnownUtxos = true;
+  private inner?: Promise<OfflineEvaluatorScalus>;
+
+  constructor(private readonly fetcher: IFetcher) {}
+
+  evaluateTx(
+    tx: string,
+    additionalUtxos?: UTxO[],
+    additionalTxs?: string[],
+  ): Promise<Omit<Action, "data">[]> {
+    this.inner ??= (async () => {
+      const { zeroTime, zeroSlot, slotLength } = await devnetSlotConfig();
+      return new OfflineEvaluatorScalus(
+        this.fetcher,
+        "testnet",
+        { zeroTime, zeroSlot, slotLength },
+        await fetchCostModels(),
+      );
+    })();
+    return this.inner.then((e) =>
+      e.evaluateTx(tx, additionalUtxos, additionalTxs),
+    );
+  }
+}
+
+/**
+ * A builder that evaluates every script locally against the devnet (see
+ * {@link DevnetEvaluator}), so redeemer budgets are the measured ones.
+ */
 export function newTxBuilder(provider: YaciProvider): MeshTxBuilder {
-  const builder = new MeshTxBuilder({
+  return new MeshTxBuilder({
     fetcher: provider,
     submitter: provider,
-    evaluator: provider,
+    evaluator: new DevnetEvaluator(provider),
   });
-  pinCostModels(builder);
-  return builder;
-}
-
-/**
- * A builder without an evaluator, for the CIP-113 real-core suite: the Yaci
- * evaluate endpoint cannot resolve freshly-created inline-datum inputs (and
- * the provider's additional-UTxO mapping drops datums), so those builders
- * declare explicit per-redeemer budgets instead (`@contracts-library/meshjs` `EX_UNITS`).
- */
-export function newTxBuilderManualExUnits(
-  provider: YaciProvider,
-): MeshTxBuilder {
-  const builder = new MeshTxBuilder({
-    fetcher: provider,
-    submitter: provider,
-  });
-  pinCostModels(builder);
-  return builder;
-}
-
-/**
- * Pin the Plutus cost models the script-data hash is computed from. These are
- * the current protocol-era constants (what every Cardano network uses), so tx
- * building is deterministic and does not depend on the provider implementing
- * `fetchCostModels` — YaciProvider does not, and its default-model fallback
- * produces a script-data hash the devnet rejects.
- */
-function pinCostModels(builder: MeshTxBuilder): void {
-  builder.setNetwork([
-    DEFAULT_V1_COST_MODEL_LIST,
-    DEFAULT_V2_COST_MODEL_LIST,
-    DEFAULT_V3_COST_MODEL_LIST,
-  ]);
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -245,6 +216,18 @@ export async function devnetReachable(): Promise<boolean> {
     );
     return false;
   }
+}
+
+/**
+ * Probed once at module import so every suite shares a single reachability
+ * check (and its warning) instead of five.
+ */
+export const REACHABLE = await devnetReachable();
+if (!REACHABLE) {
+  console.warn(
+    `[e2e] Skipping all e2e tests: no Yaci devnet at ${STORE_URL}. ` +
+      `Run \`npm run test:devnet\` (or start one and set INDEXER_URL / YACI_STORE_URL).`,
+  );
 }
 
 interface Tip {
@@ -327,6 +310,12 @@ export interface Account {
   address: string;
   /** Payment key hash, for use as a `key` credential in a datum. */
   keyHash: string;
+  /**
+   * The enterprise (no-stake) address for the same payment key. The
+   * issuer-triggered coupon/principal outputs must be plain enterprise
+   * outputs, so they land here rather than on the wallet's base address.
+   */
+  enterpriseAddress: string;
 }
 
 /** Create a fresh wallet, fund it with the given ada topups, and wait for funds. */
@@ -361,7 +350,11 @@ export async function fundedAccount(
   }
   await waitForUtxoCount(provider, address, adaTopups.length);
   const { pubKeyHash } = deserializeAddress(address);
-  return { wallet, address, keyHash: pubKeyHash };
+  const enterpriseAddress = serializeAddressObj(
+    pubKeyAddress(pubKeyHash),
+    NETWORK_ID,
+  );
+  return { wallet, address, keyHash: pubKeyHash, enterpriseAddress };
 }
 
 async function waitForUtxoCount(
@@ -419,21 +412,73 @@ export async function signAndSubmit(
 }
 
 /**
+ * A Mesh `TxBuilder` for the devnet: its slot clock (Yaci's genesis is not a
+ * public network's) on network id 0. Scripts are evaluated locally, with the
+ * devnet's cost models read through the provider.
+ */
+export async function devnetTxBuilder(
+  provider: YaciProvider,
+): Promise<TxBuilder> {
+  const slots = await devnetSlotConfig();
+  return new TxBuilder({
+    network: customNetwork({
+      networkId: NETWORK_ID,
+      systemStart: slots.zeroTime,
+      slotLengthMs: slots.slotLength,
+      epochLength: slots.epochLength,
+    }),
+    provider,
+  });
+}
+
+/**
+ * Build `parts` on the devnet with `payer` paying and taking the change, and
+ * return the unsigned transaction. `utxos` limits what the payer may spend
+ * (defaults to all of its UTxOs).
+ */
+export async function buildWith(
+  provider: YaciProvider,
+  payer: Account,
+  parts: PartsInput,
+  utxos?: UTxO[],
+): Promise<string> {
+  const builder = await devnetTxBuilder(provider);
+  const { tx } = await builder.build(parts, {
+    payer: {
+      changeAddress: payer.address,
+      utxos: utxos ?? (await payer.wallet.getUtxos()),
+    },
+  });
+  return tx;
+}
+
+/**
  * Register a (script) stake credential so its reward account exists and a
- * withdraw-0 against it is permitted by the ledger. Registration does not run
- * the credential's script, so it works even for the reject-withdraw fixture.
+ * withdraw-0 against it is permitted by the ledger. Uses the legacy
+ * `stake_registration` certificate (tag 0), which needs no script approval,
+ * so it works even for the reject-withdraw fixture. Mesh's `MeshTxBuilder`
+ * only emits the Conway `reg_cert`, so this builds with `TxBuilder`.
+ *
+ * `utxos` limits what the payer may spend (defaults to all of its UTxOs).
  */
 export async function registerStakeCredential(
   provider: YaciProvider,
   payer: Account,
   scriptHash: string,
+  utxos?: UTxO[],
 ): Promise<void> {
-  const rewardAddress = serializeRewardAddress(scriptHash, true, NETWORK_ID);
-  const tx = await newTxBuilder(provider)
-    .registerStakeCertificate(rewardAddress)
-    .changeAddress(payer.address)
-    .selectUtxosFrom(await payer.wallet.getUtxos())
-    .complete();
+  const builder = await devnetTxBuilder(provider);
+  const { tx } = await builder.build(
+    certificate.legacyStakeRegistration({
+      stake: serializeRewardAddress(scriptHash, true, NETWORK_ID),
+    }),
+    {
+      payer: {
+        changeAddress: payer.address,
+        utxos: utxos ?? (await payer.wallet.getUtxos()),
+      },
+    },
+  );
   const hash = await payer.wallet.submitTx(await payer.wallet.signTx(tx, true));
   await waitForTx(provider, hash);
 }
@@ -448,18 +493,29 @@ export async function registerScriptStakeCredential(
   payer: Account,
   script: PlutusScript,
 ): Promise<void> {
-  const builder = newTxBuilder(provider);
-  registerWithdrawalScript(builder, script, NETWORK_ID);
-  const collateral = await collateralOf(payer);
-  const tx = await builder
-    .txInCollateral(
-      collateral.input.txHash,
-      collateral.input.outputIndex,
-      collateral.output.amount,
-      collateral.output.address,
-    )
-    .changeAddress(payer.address)
-    .selectUtxosFrom(await payer.wallet.getUtxos())
-    .complete();
+  const tx = await buildWith(provider, payer, registerWithdrawalScript(script));
   await waitForTx(provider, await signAndSubmit(payer, tx));
+}
+
+/**
+ * The collateral → change → select → sign → submit tail the "raw attack" txs
+ * share: builders wire the malicious body themselves and close the same way.
+ */
+export async function finishRawTx(
+  provider: YaciProvider,
+  txBuilder: MeshTxBuilder,
+  signer: Account,
+): Promise<string> {
+  const col = await collateralOf(signer);
+  const unsigned = await txBuilder
+    .txInCollateral(
+      col.input.txHash,
+      col.input.outputIndex,
+      col.output.amount,
+      col.output.address,
+    )
+    .changeAddress(signer.address)
+    .selectUtxosFrom(await signer.wallet.getUtxos())
+    .complete();
+  return provider.submitTx(await signer.wallet.signTx(unsigned, true));
 }

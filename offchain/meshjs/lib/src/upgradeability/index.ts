@@ -4,13 +4,14 @@
  * The `counter_*` demo lives in `@contracts-library/meshjs/examples/upgradeability`.
  */
 
-export * from "./types";
-export { opaqueRedeemer, registryToData, registryFromUtxo } from "./datum";
+export { opaqueRedeemer, registryFromUtxo, registryToData } from "./datum.js";
+export * from "./types.js";
 export {
-  addDelegateInvocation,
-  buildRegistryApplyTx,
-  buildRegistryProposeTx,
-  readRegistry,
   type DelegateInvocationParams,
+  delegateInvocationParts,
   type RegistryProposeParams,
-} from "./upgradeability";
+  readRegistry,
+  registeredDelegate,
+  registryApplyParts,
+  registryProposeParts,
+} from "./upgradeability.js";

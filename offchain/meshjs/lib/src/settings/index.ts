@@ -2,38 +2,32 @@
  * Protocol settings — MeshJS off-chain submodule.
  */
 
-export * from "./types";
+export { plutusVersion } from "./blueprint.js";
 export {
-  settingsDatumToData,
-  proposeRedeemer,
   applyRedeemer,
+  burnRedeemer,
   closeRedeemer,
   mintRedeemer,
-  burnRedeemer,
   outputRefToData,
   paramsToData,
-} from "./datum";
+  proposeRedeemer,
+  settingsDatumToData,
+} from "./datum.js";
 export {
+  type ApplyParams,
+  applyParts,
+  type CloseParams,
+  closeParts,
+  DEFAULT_PROPOSE_TTL_MS,
+  type LaunchParams,
+  launchParts,
+  type ProposalTiming,
+  type ProposeParams,
+  proposalTiming,
+  proposeParts,
   SETTINGS_TOKEN_NAME,
   settingsScript,
-  settingsTypedScript,
   settingsScriptAddress,
-  buildLaunchTx,
-  buildProposeTx,
-  proposalTiming,
-  DEFAULT_PROPOSE_TTL_MS,
-  buildApplyTx,
-  buildCloseTx,
-  type MintParams,
-  type ProposeParams,
-  type ProposalTiming,
-  type ApplyParams,
-  type CloseParams,
-} from "./settings";
-export {
-  compiledCode as settingsCode,
-  validatorHash as settingsValidatorHash,
-  typedCompiledCode as settingsTypedCode,
-  typedValidatorHash as settingsTypedValidatorHash,
-  plutusVersion as settingsPlutusVersion,
-} from "./blueprint";
+  settingsTypedScript,
+} from "./settings.js";
+export * from "./types.js";

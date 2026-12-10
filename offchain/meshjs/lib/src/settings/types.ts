@@ -1,10 +1,10 @@
 /**
- * Off-chain mirror of the on-chain types in `onchain/lib/settings/types.ak`.
+ * Off-chain mirror of the on-chain types in `contracts_library/settings/types.ak`.
  */
 
 import type { Data, TxInput } from "@meshsdk/core";
 
-import type { Credential } from "../common";
+import type { Credential } from "../common.js";
 
 export type { Credential };
 

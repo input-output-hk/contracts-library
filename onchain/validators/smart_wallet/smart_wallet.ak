@@ -1,18 +1,19 @@
 //// Reference validator for the smart wallet (see `docs/smart-wallet/design.typ`).
-//// Thin wrapper over the reusable predicates in `lib/smart_wallet`: a
+//// Thin wrapper over the reusable predicates in `contracts_library/smart_wallet`: a
 //// multivalidator — a one-shot minting policy that creates the wallet's
 //// identifying NFT, plus the spending script with its base M-of-N floor.
 //// Consumers may use this as-is or embed the `checks` functions in their own
 //// validators.
 
 use aiken/collection/list
-use authorization
+use aiken/crypto.{ScriptHash}
 use cardano/address.{Credential, Script}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{InlineDatum, OutputReference, Transaction, find_input}
-use smart_wallet/checks
-use smart_wallet/mint.{validate_burn, validate_mint}
-use smart_wallet/types.{
+use contracts_library/authorization
+use contracts_library/smart_wallet/checks
+use contracts_library/smart_wallet/mint.{validate_burn, validate_mint}
+use contracts_library/smart_wallet/types.{
   Burn, Close, Deposit, Mint, MintRedeemer, Spend, SpendRedeemer,
   UpdatePermissions, WalletDatum,
 }
@@ -46,17 +47,19 @@ validator smart_wallet(
     expect Script(own_hash) = own_input.output.address.payment_credential
     expect assets.has_nft(own_input.output.value, own_hash, wallet_token_name)
     when redeemer is {
-      Spend ->
-        checks.signed_m_of_n(self, settings_policy, settings_token_name) && checks.withdrawals_invoked(
-          wallet_datum.spenders,
-          self.withdrawals,
-        ) && checks.validate_spend_continuation(
-          wallet_datum,
-          own_input.output.value,
-          own_hash,
-          wallet_token_name,
-          self,
-        )
+      Spend -> and {
+          checks.signed_m_of_n(self, settings_policy, settings_token_name),
+          checks.withdrawals_invoked(wallet_datum.spenders, self.withdrawals),
+          checks.validate_spend_continuation(
+            wallet_datum,
+            own_input.output.value,
+            own_input.output.address,
+            own_hash,
+            wallet_token_name,
+            self,
+          ),
+        }
+
       UpdatePermissions { out_ix } ->
         validate_config_update(admin, out_ix, own_ref, wallet_token_name, self)
       Deposit { out_ix } ->
@@ -122,6 +125,7 @@ fn validate_config_update(
   )
   and {
     continuation.address == own_input.output.address,
+    continuation.reference_script == None,
     !list.is_empty(continuations) && list.length(wallet_outputs) == list.length(
       continuations,
     ),
@@ -136,18 +140,8 @@ fn validate_config_update(
       new_datum.spenders,
       self,
     ),
-    checks.withdrawals_removed_unregistered(
-      old_datum.spenders,
-      new_datum.spenders,
-      self,
-    ),
     checks.withdrawals_kept_unchanged(old_datum.spenders, new_datum.spenders),
     checks.withdrawals_added_published(
-      old_datum.depositors,
-      new_datum.depositors,
-      self,
-    ),
-    checks.withdrawals_removed_unregistered(
       old_datum.depositors,
       new_datum.depositors,
       self,
@@ -156,5 +150,17 @@ fn validate_config_update(
       old_datum.depositors,
       new_datum.depositors,
     ),
+    checks.withdrawals_removed_unregistered(
+      all_scripts(old_datum),
+      all_scripts(new_datum),
+      self,
+    ),
+    checks.withdrawals_stay_registered(all_scripts(new_datum), self),
   }
+}
+
+/// Both delegated-script maps of a wallet datum, as one list. A hash present in
+/// both maps appears twice.
+fn all_scripts(datum: WalletDatum) -> Pairs<ScriptHash, Data> {
+  list.concat(datum.spenders, datum.depositors)
 }

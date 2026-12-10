@@ -1,56 +1,48 @@
 /**
- * Transaction builders for the DAO stake-position validator (MeshJS).
+ * Transaction parts for the DAO stake-position validator (MeshJS).
  *
  * Action set:
- *   - `buildCreateStakePositionTx` mint the stake NFT and lock the first stake
- *   - `buildDepositTx`              add more staked tokens
- *   - `buildWithdrawTx`             remove free staked tokens
- *   - `buildDelegateTx`             redirect voting power
- *   - `buildClosePositionTx`        burn the stake NFT and return all stake
+ *   - `createStakePositionParts` mint the stake NFT and lock the first stake
+ *   - `depositParts`             add more staked tokens
+ *   - `withdrawParts`            remove free staked tokens
+ *   - `delegateParts`            redirect voting power
+ *   - `closePositionParts`       burn the stake NFT and return all stake
+ *
+ * Each returns the parts of the transaction; build them with a Mesh
+ * `TxBuilder`, which selects the payer's inputs, collateral and change.
  */
 
 import {
+  type Asset,
   applyParamsToScript,
+  guard,
+  mint,
+  output,
+  type PartEntry,
+  type PlutusScript,
+  referenceInput,
   resolveScriptHash,
   serializePlutusScript,
-  SLOT_CONFIG_NETWORK,
-  type Asset,
-  type MeshTxBuilder,
-  type PlutusScript,
-  type SlotConfig,
+  spend,
   type UTxO,
+  validity,
 } from "@meshsdk/core";
 
-import { enclosingSlotBound, nftNameFromRef, type Credential } from "../common";
+import { type Credential, nftNameFromRef, nftNameOf } from "../common.js";
+import { plutusVersion, stakeCompiledCode as stakeCode } from "./blueprint.js";
 import {
   closeStakePositionRedeemer,
   createPositionRedeemer,
-  stakePositionDatumToData,
+  DEFAULT_MIN_UTXO_LOVELACE,
   stakeParamsToData,
+  stakePositionDatumToData,
   stakeRedeemerToData,
-} from "./datum";
-import type { StakeParams, StakePositionDatum, StakeRedeemer } from "./types";
-import { stakeCompiledCode as stakeCode, plutusVersion } from "./blueprint";
-
-type Network = "mainnet" | "preprod" | "preview";
-
-function networkIdOf(network: Network): 0 | 1 {
-  return network === "mainnet" ? 1 : 0;
-}
-
-/** The enclosing slot + start time for `now` on the given network/devnet. */
-function slotBound(
-  network: Network,
-  now: number,
-  customSlotConfig?: SlotConfig,
-) {
-  return enclosingSlotBound(
-    now,
-    customSlotConfig ?? SLOT_CONFIG_NETWORK[network],
-  );
-}
-
-const DEFAULT_MIN_UTXO_LOVELACE = 2_000_000n;
+} from "./datum.js";
+import type {
+  StakeParams,
+  StakePositionDatum,
+  StakeRedeemer,
+} from "./types.js";
 
 /** The Plutus V3 script in the form MeshJS expects (parameterized). */
 export function stakeScript(params: StakeParams): PlutusScript {
@@ -71,14 +63,6 @@ export function stakeScriptAddress(
 
 function assetUnit(policyId: string, assetName: string): string {
   return policyId + assetName;
-}
-
-/** The asset name held by `utxo` under `policyId` (excluding lovelace), or "". */
-function nftNameOf(utxo: UTxO, policyId: string): string {
-  const unit = utxo.output.amount
-    .map((a) => a.unit)
-    .find((u) => u !== "lovelace" && u.startsWith(policyId));
-  return unit ? unit.slice(policyId.length) : "";
 }
 
 /** Add (or subtract, for negative quantities) an asset to a value list. */
@@ -122,67 +106,56 @@ function createPositionValue(
   return value;
 }
 
+/** Label of the stake position output, which the redeemers point at. */
+const POSITION_OUTPUT = "position";
+
+/** A required signer for a key owner; a script owner needs none here. */
+function ownerParts(owner: Credential): PartEntry[] {
+  return owner.kind === "key" ? [guard.pubKey({ keyHash: owner.hash })] : [];
+}
+
 // ---------------------------------------------------- CreatePosition
 
 export interface CreateStakePositionParams {
-  txBuilder: MeshTxBuilder;
   script: PlutusScript;
-  /** The owner's UTxO funding the locked stake + fees. */
+  /** The owner's UTxO the position's NFT name derives from (spent here). */
   seedUtxo: UTxO;
   owner: { keyHash: string };
   datum: StakePositionDatum;
   /** The stake-token asset(s) to lock. */
   stakedTokens: Asset[];
-  utxos: UTxO[];
-  changeAddress: string;
-  collateralUtxo: UTxO;
-  network?: Network;
+  /** Network id of the stake address: 0 for test networks, 1 for mainnet. */
+  networkId?: 0 | 1;
 }
 
 /** Mint the stake NFT and lock the first stake at the stake script address. */
-export async function buildCreateStakePositionTx(
+export function createStakePositionParts(
   p: CreateStakePositionParams,
-): Promise<string> {
-  const network = p.network ?? "preprod";
-  const policyId = resolveScriptHash(p.script.code, p.script.version);
-  const scriptAddr = stakeScriptAddress(p.script, networkIdOf(network));
+): PartEntry[] {
   const stakeNftName = nftNameFromRef(p.seedUtxo.input);
-
-  p.txBuilder
-    .mintPlutusScriptV3()
-    .mint("1", policyId, stakeNftName)
-    .mintRedeemerValue(createPositionRedeemer(p.seedUtxo.input, 0))
-    .mintingScript(p.script.code)
-    .txIn(
-      p.seedUtxo.input.txHash,
-      p.seedUtxo.input.outputIndex,
-      p.seedUtxo.output.amount,
-      p.seedUtxo.output.address,
-    );
-
-  p.txBuilder.requiredSignerHash(p.owner.keyHash);
-
-  return await p.txBuilder
-    .txOut(
-      scriptAddr,
-      createPositionValue(p.script, stakeNftName, p.stakedTokens),
-    )
-    .txOutInlineDatumValue(stakePositionDatumToData(p.datum))
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+  return [
+    mint.plutus({
+      script: p.script,
+      redeemer: {
+        data: (tx) =>
+          createPositionRedeemer(p.seedUtxo.input, tx.output(POSITION_OUTPUT)),
+      },
+      assets: { [stakeNftName]: 1n },
+    }),
+    spend.pubKey({ utxo: p.seedUtxo }),
+    guard.pubKey({ keyHash: p.owner.keyHash }),
+    output({
+      label: POSITION_OUTPUT,
+      address: stakeScriptAddress(p.script, p.networkId ?? 0),
+      value: createPositionValue(p.script, stakeNftName, p.stakedTokens),
+      datum: { type: "inline", data: stakePositionDatumToData(p.datum) },
+    }),
+  ];
 }
 
 // ---------------------------------------------------- generic spend
 
 export interface StakeSpendParams {
-  txBuilder: MeshTxBuilder;
   script: PlutusScript;
   /** The stake position UTxO being acted on. */
   stakeUtxo: UTxO;
@@ -194,71 +167,42 @@ export interface StakeSpendParams {
   settingsUtxo?: UTxO;
   /** The position owner (added as a required signer when a key credential). */
   owner: Credential;
-  /** Wall-clock used to set the validity lower bound (POSIX ms). */
-  now: number;
-  utxos: UTxO[];
-  changeAddress: string;
-  collateralUtxo: UTxO;
-  network?: Network;
-  customSlotConfig?: SlotConfig;
+  /** POSIX ms the transaction is valid from. */
+  validFrom: number;
 }
 
 /**
- * Build a spend of a stake position with the given redeemer, continuing the
- * position with `continuationValue` and `continuationDatum` (or none for close).
+ * Spend a stake position with the given redeemer, continuing it at its own
+ * address with `continuation` (or none for close).
  */
-async function buildStakeSpend(
+function stakeSpendParts(
   p: StakeSpendParams,
   redeemer: StakeRedeemer,
   continuation: {
     value: Asset[];
     datum: StakePositionDatum;
   } | null,
-): Promise<string> {
-  const network = p.network ?? "preprod";
-  const scriptAddr = stakeScriptAddress(p.script, networkIdOf(network));
-  const bound = slotBound(network, p.now, p.customSlotConfig);
-
-  if (p.owner.kind === "key") {
-    p.txBuilder.requiredSignerHash(p.owner.hash);
-  }
-
-  p.txBuilder
-    .spendingPlutusScriptV3()
-    .txIn(
-      p.stakeUtxo.input.txHash,
-      p.stakeUtxo.input.outputIndex,
-      p.stakeUtxo.output.amount,
-      p.stakeUtxo.output.address,
-    )
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(stakeRedeemerToData(redeemer))
-    .txInScript(p.script.code);
-
-  if (p.settingsUtxo) {
-    p.txBuilder.readOnlyTxInReference(
-      p.settingsUtxo.input.txHash,
-      p.settingsUtxo.input.outputIndex,
-    );
-  }
-
-  if (continuation) {
-    p.txBuilder
-      .txOut(scriptAddr, continuation.value)
-      .txOutInlineDatumValue(stakePositionDatumToData(continuation.datum));
-  }
-
-  return await p.txBuilder
-    .invalidBefore(bound.slot)
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+): PartEntry[] {
+  return [
+    ownerParts(p.owner),
+    spend.plutus({
+      utxo: p.stakeUtxo,
+      script: p.script,
+      redeemer: { data: stakeRedeemerToData(redeemer) },
+    }),
+    p.settingsUtxo && referenceInput({ utxo: p.settingsUtxo }),
+    continuation &&
+      output({
+        label: POSITION_OUTPUT,
+        address: p.stakeUtxo.output.address,
+        value: continuation.value,
+        datum: {
+          type: "inline",
+          data: stakePositionDatumToData(continuation.datum),
+        },
+      }),
+    validity({ from: p.validFrom }),
+  ];
 }
 
 // ---------------------------------------------------- Deposit
@@ -270,10 +214,10 @@ export interface DepositParams extends StakeSpendParams {
   addedTokens: Asset[];
 }
 
-export async function buildDepositTx(p: DepositParams): Promise<string> {
-  const value = [...p.stakeUtxo.output.amount];
+export function depositParts(p: DepositParams): PartEntry[] {
+  const value = p.stakeUtxo.output.amount.map((a) => ({ ...a }));
   for (const a of p.addedTokens) addAsset(value, a);
-  return buildStakeSpend(p, { kind: "Deposit" }, { value, datum: p.datum });
+  return stakeSpendParts(p, { kind: "Deposit" }, { value, datum: p.datum });
 }
 
 // ---------------------------------------------------- Withdraw
@@ -287,13 +231,13 @@ export interface WithdrawParams extends StakeSpendParams {
   stakeTokenUnit: string;
 }
 
-export async function buildWithdrawTx(p: WithdrawParams): Promise<string> {
+export function withdrawParts(p: WithdrawParams): PartEntry[] {
   const value = minusAsset(
-    [...p.stakeUtxo.output.amount],
+    p.stakeUtxo.output.amount.map((a) => ({ ...a })),
     p.stakeTokenUnit,
     p.amount,
   );
-  return buildStakeSpend(
+  return stakeSpendParts(
     p,
     { kind: "Withdraw", amount: p.amount },
     { value, datum: p.datum },
@@ -308,15 +252,15 @@ export interface DelegateParams extends StakeSpendParams {
   delegatee: { keyHash: string } | null;
 }
 
-export async function buildDelegateTx(p: DelegateParams): Promise<string> {
+export function delegateParts(p: DelegateParams): PartEntry[] {
   const datum: StakePositionDatum = {
     ...p.datum,
     delegatee: p.delegatee ? { kind: "key", hash: p.delegatee.keyHash } : null,
   };
-  return buildStakeSpend(
+  return stakeSpendParts(
     p,
     { kind: "DelegateTo", delegatee: datum.delegatee },
-    { value: [...p.stakeUtxo.output.amount], datum },
+    { value: p.stakeUtxo.output.amount, datum },
   );
 }
 
@@ -324,50 +268,15 @@ export async function buildDelegateTx(p: DelegateParams): Promise<string> {
 
 export interface ClosePositionParams extends StakeSpendParams {}
 
-export async function buildClosePositionTx(
-  p: ClosePositionParams,
-): Promise<string> {
-  const network = p.network ?? "preprod";
+export function closePositionParts(p: ClosePositionParams): PartEntry[] {
   const policyId = resolveScriptHash(p.script.code, p.script.version);
   const stakeNftName = nftNameOf(p.stakeUtxo, policyId);
-  const bound = slotBound(network, p.now, p.customSlotConfig);
-
-  if (p.owner.kind === "key") {
-    p.txBuilder.requiredSignerHash(p.owner.hash);
-  }
-
-  p.txBuilder
-    .spendingPlutusScriptV3()
-    .txIn(
-      p.stakeUtxo.input.txHash,
-      p.stakeUtxo.input.outputIndex,
-      p.stakeUtxo.output.amount,
-      p.stakeUtxo.output.address,
-    )
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(stakeRedeemerToData({ kind: "ClosePosition" }))
-    .txInScript(p.script.code)
-    .mintPlutusScriptV3()
-    .mint("-1", policyId, stakeNftName)
-    .mintRedeemerValue(closeStakePositionRedeemer())
-    .mintingScript(p.script.code);
-
-  if (p.settingsUtxo) {
-    p.txBuilder.readOnlyTxInReference(
-      p.settingsUtxo.input.txHash,
-      p.settingsUtxo.input.outputIndex,
-    );
-  }
-
-  return await p.txBuilder
-    .invalidBefore(bound.slot)
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+  return [
+    stakeSpendParts(p, { kind: "ClosePosition" }, null),
+    mint.plutus({
+      script: p.script,
+      redeemer: { data: closeStakePositionRedeemer() },
+      assets: { [stakeNftName]: -1n },
+    }),
+  ];
 }

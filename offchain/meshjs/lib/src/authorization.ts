@@ -1,6 +1,6 @@
 /**
  * Off-chain side of the pluggable authorization in
- * `onchain/lib/authorization.ak`. An action is authorized by satisfying a
+ * `contracts_library/authorization.ak`. An action is authorized by satisfying a
  * `Credential`:
  *
  *   - a **key** credential  → a required signer (the library adds it for you);
@@ -16,16 +16,18 @@
  */
 
 import {
-  mConStr0,
-  resolveScriptHash,
-  serializeRewardAddress,
   type Data,
-  type MeshTxBuilder,
-  type UTxO,
+  guard,
   type LanguageVersion,
+  mConStr0,
+  type PartEntry,
+  type PlutusScriptInput,
+  resolveScriptHash,
+  type UTxO,
+  withdrawal,
 } from "@meshsdk/core";
 
-import type { Credential } from "./common";
+import type { Credential } from "./common.js";
 
 /**
  * How to satisfy a **script** credential: invoke its approving script as a
@@ -47,8 +49,8 @@ export interface ScriptAuthorizer {
   /** Plutus version of the approving script. Default `"V3"`. */
   version?: LanguageVersion;
   /**
-   * Escape hatch: you already attached the authorizer to the `txBuilder`
-   * yourself, so the library wires nothing. For genuinely custom invocations.
+   * Escape hatch: you add the authorizing parts yourself, so the library wires
+   * nothing. For genuinely custom invocations.
    */
   manual?: boolean;
 }
@@ -60,8 +62,8 @@ const UNIT: Data = mConStr0([]);
  * credential needs no script invocation (a key credential, or `manual: true`).
  * Throws for a script credential whose authorizer cannot be resolved.
  *
- * Builders use this to collect the transaction's complete withdrawal set
- * (including the authorizer's entry) before deriving any redeemer index.
+ * Parts use this to count the authorizer's withdraw-0 when deriving a
+ * withdrawal index the redeemer context does not expose.
  */
 export function authorizerScriptHash(
   credential: Credential,
@@ -86,50 +88,34 @@ export function authorizerScriptHash(
 }
 
 /**
- * The reference UTxO an authorizer's script is read from, if any. Builders use
- * this to collect the transaction's complete reference-input set before
- * deriving any redeemer index.
- */
-export function authorizerReference(
-  authorizer: ScriptAuthorizer | undefined,
-): UTxO | undefined {
-  if (!authorizer || authorizer.manual) return undefined;
-  return authorizer.reference;
-}
-
-/**
- * Apply the authorization for `credential` to `txBuilder`.
+ * The parts that authorize `credential`.
  *
- * - Key credential: adds the required signer (`authorizer` is ignored).
- * - Script credential: attaches the withdraw-0 described by `authorizer`,
- *   after verifying the script hash matches the credential.
+ * - Key credential: a required signer (`authorizer` is ignored).
+ * - Script credential: the withdraw-0 described by `authorizer`, after
+ *   verifying the script hash matches the credential. A script held in a
+ *   reference output is read from it.
  *
- * Throws early (before any building) on a missing or mismatched authorizer, so
- * mistakes surface as a clear error rather than an unsatisfiable transaction.
+ * Throws early on a missing or mismatched authorizer, so mistakes surface as
+ * a clear error rather than an unsatisfiable transaction.
  */
-export function applyAuthorization(
-  txBuilder: MeshTxBuilder,
+export function authorizationParts(
   credential: Credential,
   authorizer: ScriptAuthorizer | undefined,
-  networkId: 0 | 1,
-): void {
+): PartEntry[] {
   if (credential.kind === "key") {
-    txBuilder.requiredSignerHash(credential.hash);
-    return;
+    return [guard.pubKey({ keyHash: credential.hash })];
   }
-
   if (!authorizer) {
     throw new Error(
       "This credential is a script, so it must be authorized by invoking its " +
         "approving script. Pass `authorizer: { scriptCbor, redeemer }` (or " +
-        "`{ manual: true }` if you attached the withdrawal to the txBuilder " +
-        "yourself).",
+        "`{ manual: true }` if you add the withdrawal yourself).",
     );
   }
-  if (authorizer.manual) return;
+  if (authorizer.manual) return [];
 
   const version = authorizer.version ?? "V3";
-  const hash = authorizerScriptHash(credential, authorizer)!;
+  const hash = authorizerScriptHash(credential, authorizer);
   if (hash !== credential.hash) {
     throw new Error(
       `Authorizer script hash (${hash}) does not match the credential in the ` +
@@ -137,31 +123,21 @@ export function applyAuthorization(
     );
   }
 
-  const rewardAddress = serializeRewardAddress(hash, true, networkId);
-
-  withdrawalScriptVersion(txBuilder, version).withdrawal(rewardAddress, "0");
+  let script: PlutusScriptInput;
   if (authorizer.scriptCbor !== undefined) {
-    txBuilder.withdrawalScript(authorizer.scriptCbor);
+    script = { code: authorizer.scriptCbor, version };
   } else if (authorizer.reference !== undefined) {
-    txBuilder.withdrawalTxInReference(
-      authorizer.reference.input.txHash,
-      authorizer.reference.input.outputIndex,
-      undefined,
-      hash,
-    );
+    script = { reference: authorizer.reference, scriptHash: hash, version };
   } else {
     throw new Error(
       "`authorizer` needs one of `scriptCbor`, `reference`, or `manual: true`.",
     );
   }
-  txBuilder.withdrawalRedeemerValue(authorizer.redeemer ?? UNIT);
-}
-
-function withdrawalScriptVersion(
-  txBuilder: MeshTxBuilder,
-  version: LanguageVersion,
-): MeshTxBuilder {
-  if (version === "V1") return txBuilder.withdrawalPlutusScriptV1();
-  if (version === "V2") return txBuilder.withdrawalPlutusScriptV2();
-  return txBuilder.withdrawalPlutusScriptV3();
+  return [
+    withdrawal.plutus({
+      script,
+      redeemer: { data: authorizer.redeemer ?? UNIT },
+      amount: 0n,
+    }),
+  ];
 }

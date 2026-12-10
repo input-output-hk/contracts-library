@@ -1,41 +1,35 @@
 /**
  * Builders for the `counter_*` demo validators (non-normative, see
- * `docs/upgradeability/`). They show a protocol's own builders on top of the
- * library's `addDelegateInvocation`:
+ * `docs/upgradeability/`). They show a protocol's own parts on top of the
+ * library's `delegateInvocationParts`:
  *
- *   - `buildCounterTickTx`  the opt-in V1/V2 native action (no registry read)
- *   - `buildForwardMintTx`  the forced genesis: mint a state token under the
- *                           forwarder's policy into a fresh counter
- *   - `buildForwardTx`      the forced forwarder spend + logic withdraw-0
- *   - `buildUpgradeTx`      the opt-in migration: V1 `Upgrade` + migration
- *                           withdraw-0 + owner consent + V2 output
+ *   - `counterTickParts`   the opt-in V1/V2 native action (no registry read)
+ *   - `forwardMintParts`   the forced genesis: mint a state token under the
+ *                          forwarder's policy into a fresh counter
+ *   - `forwardParts`       the forced forwarder spend + logic withdraw-0
+ *   - `upgradeParts`       the opt-in migration: V1 `Upgrade` + migration
+ *                          withdraw-0 + owner consent + V2 output
  */
 
 import {
   applyCborEncoding,
   applyParamsToScript,
-  deserializeAddress,
-  mConStr0,
-  mConStr1,
+  guard,
+  mint,
+  output,
+  type PartEntry,
+  type PlutusScript,
   resolveScriptHash,
   serializePlutusScript,
-  type Data,
-  type MeshTxBuilder,
-  type Network,
-  type PlutusScript,
+  spend,
   type UTxO,
 } from "@meshsdk/core";
 
-import type { ScriptAuthorizer } from "../../authorization";
-import { opaqueRedeemer } from "../../upgradeability/datum";
-import type { SettingsRefParams } from "../../upgradeability/types";
-import { addDelegateInvocation } from "../../upgradeability/upgradeability";
-import {
-  counterDatumFromUtxo,
-  counterDatumToData,
-  tickRedeemer,
-  upgradeRedeemer,
-} from "./datum";
+import type { ScriptAuthorizer } from "../../authorization.js";
+import { addressToData } from "../../common.js";
+import { opaqueRedeemer } from "../../upgradeability/datum.js";
+import type { SettingsRefParams } from "../../upgradeability/types.js";
+import { delegateInvocationParts } from "../../upgradeability/upgradeability.js";
 import {
   forwarderCompiledCode,
   logicCompiledCode,
@@ -44,8 +38,14 @@ import {
   plutusVersion,
   v1CompiledCode,
   v2CompiledCode,
-} from "./blueprint";
-import type { Credential, CounterDatum, MigrationParams } from "./types";
+} from "./blueprint.js";
+import {
+  counterDatumFromUtxo,
+  counterDatumToData,
+  tickRedeemer,
+  upgradeRedeemer,
+} from "./datum.js";
+import type { CounterDatum, Credential, MigrationParams } from "./types.js";
 
 /**
  * Asset name (hex) of the counter's state token, `"counter"`. It is minted
@@ -53,10 +53,6 @@ import type { Credential, CounterDatum, MigrationParams } from "./types";
  * genuine only if it carries exactly one unit of `(forwarder hash, name)`.
  */
 export const STATE_TOKEN_NAME = Buffer.from("counter").toString("hex");
-
-function networkIdOf(network: Network): 0 | 1 {
-  return network === "mainnet" ? 1 : 0;
-}
 
 // ------------------------------------------------------------- script helpers
 
@@ -74,31 +70,10 @@ export function counterScriptAddress(
 }
 
 /**
- * Encode a bech32 address as the Aiken `Address` record a validator parameter
- * expects: `Constr 0 [payment_credential, stake_credential: Option]`, where a
- * credential is `Constr 0 [key_hash]` or `Constr 1 [script_hash]` and the
- * stake part is `Some(Inline(credential))` or `None`.
+ * Encode a bech32 address as the Aiken `Address` record. Shared with the
+ * library so the demo and the contracts cannot drift.
  */
-export function addressToData(bech32: string): Data {
-  const {
-    pubKeyHash,
-    scriptHash,
-    stakeCredentialHash,
-    stakeScriptCredentialHash,
-  } = deserializeAddress(bech32);
-  if (!pubKeyHash && !scriptHash) {
-    throw new Error(`Cannot decode the payment credential of ${bech32}.`);
-  }
-  const payment: Data = scriptHash
-    ? mConStr1([scriptHash])
-    : mConStr0([pubKeyHash]);
-  const stake: Data = stakeScriptCredentialHash
-    ? mConStr0([mConStr1([stakeScriptCredentialHash])])
-    : stakeCredentialHash
-      ? mConStr0([mConStr0([stakeCredentialHash])])
-      : mConStr1([]); // None
-  return mConStr0([payment, stake]);
-}
+export { addressToData };
 
 // ------------------------------------------------------------ script factories
 
@@ -165,17 +140,25 @@ export function counterMigrationScript(params: MigrationParams): PlutusScript {
   return { code, version: plutusVersion };
 }
 
-// ------------------------------------------------------------------- builders
+// -------------------------------------------------------------------- parts
 
-export interface TickTxParams {
-  txBuilder: MeshTxBuilder;
+/** The continuation datum of a counter spent by `utxo`: `count + 1`, tagged. */
+function tickedDatum(utxo: UTxO) {
+  const datum = counterDatumFromUtxo(utxo);
+  return counterDatumToData({
+    count: datum.count + 1,
+    owner: datum.owner,
+    prevInput: {
+      txHash: utxo.input.txHash,
+      outputIndex: utxo.input.outputIndex,
+    },
+  });
+}
+
+export interface TickParams {
   /** The V1 or V2 counter script (same native datum/redeemer shape). */
   script: PlutusScript;
   counterUtxo: UTxO;
-  utxos: UTxO[];
-  changeAddress: string;
-  collateralUtxo: UTxO;
-  network?: Network;
 }
 
 /**
@@ -183,43 +166,22 @@ export interface TickTxParams {
  * same owner, the input's value carried over, and the input tagged as
  * `prevInput` (the validators settle each UTxO by its own continuation).
  */
-export async function buildCounterTickTx(p: TickTxParams): Promise<string> {
-  const datum = counterDatumFromUtxo(p.counterUtxo);
-  const continuation = counterDatumToData({
-    count: datum.count + 1,
-    owner: datum.owner,
-    prevInput: {
-      txHash: p.counterUtxo.input.txHash,
-      outputIndex: p.counterUtxo.input.outputIndex,
-    },
-  });
-
-  return await p.txBuilder
-    .spendingPlutusScriptV3()
-    .txIn(
-      p.counterUtxo.input.txHash,
-      p.counterUtxo.input.outputIndex,
-      p.counterUtxo.output.amount,
-      p.counterUtxo.output.address,
-    )
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(tickRedeemer())
-    .txInScript(p.script.code)
-    .txOut(p.counterUtxo.output.address, p.counterUtxo.output.amount)
-    .txOutInlineDatumValue(continuation)
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+export function counterTickParts(p: TickParams): PartEntry[] {
+  return [
+    spend.plutus({
+      utxo: p.counterUtxo,
+      script: p.script,
+      redeemer: { data: tickRedeemer() },
+    }),
+    output({
+      address: p.counterUtxo.output.address,
+      value: p.counterUtxo.output.amount,
+      datum: { type: "inline", data: tickedDatum(p.counterUtxo) },
+    }),
+  ];
 }
 
-export interface ForwardTxParams {
-  txBuilder: MeshTxBuilder;
+export interface ForwardParams {
   forwarderScript: PlutusScript;
   /**
    * How to invoke the registered logic script: inline (`scriptCbor`) or by
@@ -230,71 +192,42 @@ export interface ForwardTxParams {
   forwarderUtxo: UTxO;
   /** The settings UTxO holding the registry (added as a reference input). */
   settingsUtxo: UTxO;
-  utxos: UTxO[];
-  changeAddress: string;
-  collateralUtxo: UTxO;
-  network?: Network;
 }
 
 /**
  * The forced forwarder spend: requires the script currently registered for the
  * forwarder's own hash to run as a withdraw-0, and carries the state's
  * continuation (`count + 1`, tagged with the spent UTxO as `prevInput`) at the
- * forwarder address. Funds never move.
+ * forwarder address. The counter logic requires the input redeemer to be
+ * `Tick`; funds never move.
  *
  * Throws early if the forwarder is unregistered or the provided logic script
  * does not match the registry entry — a mistake surfaces as a clear error
  * instead of a rejected transaction.
  */
-export async function buildForwardTx(p: ForwardTxParams): Promise<string> {
-  const network = p.network ?? "preprod";
-
-  const datum = counterDatumFromUtxo(p.forwarderUtxo);
-  const continuation = counterDatumToData({
-    count: datum.count + 1,
-    owner: datum.owner,
-    prevInput: {
-      txHash: p.forwarderUtxo.input.txHash,
-      outputIndex: p.forwarderUtxo.input.outputIndex,
-    },
-  });
-
-  addDelegateInvocation({
-    txBuilder: p.txBuilder,
-    ownHash: counterScriptHash(p.forwarderScript),
-    delegateAuthorizer: p.logicAuthorizer,
-    settingsUtxo: p.settingsUtxo,
-    network,
-  });
-
-  return await p.txBuilder
-    .spendingPlutusScriptV3()
-    .txIn(
-      p.forwarderUtxo.input.txHash,
-      p.forwarderUtxo.input.outputIndex,
-      p.forwarderUtxo.output.amount,
-      p.forwarderUtxo.output.address,
-    )
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(opaqueRedeemer())
-    .txInScript(p.forwarderScript.code)
-    .txOut(p.forwarderUtxo.output.address, p.forwarderUtxo.output.amount)
-    .txOutInlineDatumValue(continuation)
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+export function forwardParts(p: ForwardParams): PartEntry[] {
+  return [
+    delegateInvocationParts({
+      ownHash: counterScriptHash(p.forwarderScript),
+      delegateAuthorizer: p.logicAuthorizer,
+      settingsUtxo: p.settingsUtxo,
+    }),
+    spend.plutus({
+      utxo: p.forwarderUtxo,
+      script: p.forwarderScript,
+      redeemer: { data: tickRedeemer() },
+    }),
+    output({
+      address: p.forwarderUtxo.output.address,
+      value: p.forwarderUtxo.output.amount,
+      datum: { type: "inline", data: tickedDatum(p.forwarderUtxo) },
+    }),
+  ];
 }
 
-export interface ForwardMintTxParams {
-  txBuilder: MeshTxBuilder;
+export interface ForwardMintParams {
   forwarderScript: PlutusScript;
-  /** How to invoke the registered logic script (see `ForwardTxParams`). */
+  /** How to invoke the registered logic script (see `ForwardParams`). */
   logicAuthorizer: ScriptAuthorizer;
   /** The settings UTxO holding the registry (added as a reference input). */
   settingsUtxo: UTxO;
@@ -302,10 +235,8 @@ export interface ForwardMintTxParams {
   owner: Credential;
   /** Lovelace locked with the new counter. */
   lovelace: bigint;
-  utxos: UTxO[];
-  changeAddress: string;
-  collateralUtxo: UTxO;
-  network?: Network;
+  /** Network id of the forwarder address: 0 for test networks, 1 for mainnet. */
+  networkId?: 0 | 1;
 }
 
 /**
@@ -318,44 +249,31 @@ export interface ForwardMintTxParams {
  * Throws early if the forwarder is unregistered or the provided logic script
  * does not match the registry entry.
  */
-export async function buildForwardMintTx(
-  p: ForwardMintTxParams,
-): Promise<string> {
-  const networkId = networkIdOf(p.network ?? "preprod");
+export function forwardMintParts(p: ForwardMintParams): PartEntry[] {
   const forwarderHash = counterScriptHash(p.forwarderScript);
-  addDelegateInvocation({
-    txBuilder: p.txBuilder,
-    ownHash: forwarderHash,
-    delegateAuthorizer: p.logicAuthorizer,
-    settingsUtxo: p.settingsUtxo,
-    network: p.network,
-  });
-
-  return await p.txBuilder
-    .mintPlutusScriptV3()
-    .mint("1", forwarderHash, STATE_TOKEN_NAME)
-    .mintingScript(p.forwarderScript.code)
-    .mintRedeemerValue(opaqueRedeemer())
-    .txOut(counterScriptAddress(p.forwarderScript, networkId), [
-      { unit: "lovelace", quantity: p.lovelace.toString() },
-      { unit: forwarderHash + STATE_TOKEN_NAME, quantity: "1" },
-    ])
-    .txOutInlineDatumValue(
-      counterDatumToData({ count: 0, owner: p.owner, prevInput: null }),
-    )
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+  return [
+    delegateInvocationParts({
+      ownHash: forwarderHash,
+      delegateAuthorizer: p.logicAuthorizer,
+      settingsUtxo: p.settingsUtxo,
+    }),
+    mint.plutus({
+      script: p.forwarderScript,
+      redeemer: { data: opaqueRedeemer() },
+      assets: { [STATE_TOKEN_NAME]: 1n },
+    }),
+    output({
+      address: counterScriptAddress(p.forwarderScript, p.networkId ?? 0),
+      value: { lovelace: p.lovelace, [forwarderHash + STATE_TOKEN_NAME]: 1n },
+      datum: {
+        type: "inline",
+        data: counterDatumToData({ count: 0, owner: p.owner, prevInput: null }),
+      },
+    }),
+  ];
 }
 
-export interface UpgradeTxParams {
-  txBuilder: MeshTxBuilder;
+export interface UpgradeParams {
   v1Script: PlutusScript;
   /**
    * How to invoke the registered migration script: inline (`scriptCbor`) or by
@@ -367,10 +285,6 @@ export interface UpgradeTxParams {
   settingsUtxo: UTxO;
   /** Bech32 address of the V2 validator (the blessed migration target). */
   v2Address: string;
-  utxos: UTxO[];
-  changeAddress: string;
-  collateralUtxo: UTxO;
-  network?: Network;
 }
 
 /**
@@ -382,56 +296,41 @@ export interface UpgradeTxParams {
  * Consent is enforced here — the owner's key must sign — so a governance
  * repoint of the migration script can never move funds without the owner.
  * Throws early on an unregistered V1, a mismatched migration script, or a
- * script-credential owner (not supported by the demo builders).
+ * script-credential owner (not supported by the demo).
  */
-export async function buildUpgradeTx(p: UpgradeTxParams): Promise<string> {
-  const network = p.network ?? "preprod";
-
+export function upgradeParts(p: UpgradeParams): PartEntry[] {
   const datum: CounterDatum = counterDatumFromUtxo(p.v1Utxo);
   if (datum.owner.kind !== "key") {
     throw new Error(
-      "The demo upgrade builder requires the UTxO owner to be a key credential " +
-        "(it signs to consent). Script owners need a custom builder.",
+      "The demo upgrade requires the UTxO owner to be a key credential " +
+        "(it signs to consent). Script owners need custom parts.",
     );
   }
-  p.txBuilder.requiredSignerHash(datum.owner.hash);
-
-  addDelegateInvocation({
-    txBuilder: p.txBuilder,
-    ownHash: counterScriptHash(p.v1Script),
-    delegateAuthorizer: p.migrationAuthorizer,
-    settingsUtxo: p.settingsUtxo,
-    network,
-  });
-
-  return await p.txBuilder
-    .spendingPlutusScriptV3()
-    .txIn(
-      p.v1Utxo.input.txHash,
-      p.v1Utxo.input.outputIndex,
-      p.v1Utxo.output.amount,
-      p.v1Utxo.output.address,
-    )
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(upgradeRedeemer())
-    .txInScript(p.v1Script.code)
-    .txOut(p.v2Address, p.v1Utxo.output.amount)
-    .txOutInlineDatumValue(
-      counterDatumToData({
-        ...datum,
-        prevInput: {
-          txHash: p.v1Utxo.input.txHash,
-          outputIndex: p.v1Utxo.input.outputIndex,
-        },
-      }),
-    )
-    .txInCollateral(
-      p.collateralUtxo.input.txHash,
-      p.collateralUtxo.input.outputIndex,
-      p.collateralUtxo.output.amount,
-      p.collateralUtxo.output.address,
-    )
-    .changeAddress(p.changeAddress)
-    .selectUtxosFrom(p.utxos)
-    .complete();
+  return [
+    guard.pubKey({ keyHash: datum.owner.hash }),
+    delegateInvocationParts({
+      ownHash: counterScriptHash(p.v1Script),
+      delegateAuthorizer: p.migrationAuthorizer,
+      settingsUtxo: p.settingsUtxo,
+    }),
+    spend.plutus({
+      utxo: p.v1Utxo,
+      script: p.v1Script,
+      redeemer: { data: upgradeRedeemer() },
+    }),
+    output({
+      address: p.v2Address,
+      value: p.v1Utxo.output.amount,
+      datum: {
+        type: "inline",
+        data: counterDatumToData({
+          ...datum,
+          prevInput: {
+            txHash: p.v1Utxo.input.txHash,
+            outputIndex: p.v1Utxo.input.outputIndex,
+          },
+        }),
+      },
+    }),
+  ];
 }

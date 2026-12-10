@@ -26,25 +26,27 @@
  */
 
 import {
-  SETTINGS_TOKEN_NAME,
-  buildLaunchTx,
-  buildProposeTx,
-  proposalTiming,
-  opaqueRedeemer,
-  readRegistry,
-  registryToData,
-  settingsDatumToData,
-  settingsScript as makeSettingsScript,
-  settingsScriptAddress,
-  buildCloseTx,
-  buildRegistryApplyTx,
-  buildRegistryProposeTx,
+  closeParts,
   deregisterWithdrawalScript,
+  launchParts,
+  settingsScript as makeSettingsScript,
+  opaqueRedeemer,
+  proposalTiming,
+  proposeParts,
   type Registry,
+  readRegistry,
+  registryApplyParts,
+  registryProposeParts,
+  registryToData,
+  SETTINGS_TOKEN_NAME,
   type SettingsDatum,
   type SettingsRefParams,
+  settingsDatumToData,
+  settingsScriptAddress,
 } from "@contracts-library/meshjs";
 import {
+  COUNTER_STATE_TOKEN_NAME,
+  type CounterDatum,
   counterDatumFromUtxo,
   counterDatumToData,
   counterForwarderScript,
@@ -53,30 +55,30 @@ import {
   counterMigrationScript,
   counterScriptAddress,
   counterScriptHash,
+  counterTickParts,
   counterV1Script,
   counterV2Script,
+  forwardMintParts,
+  forwardParts,
+  type SteppedCounterDatum,
   steppedCounterDatumToData,
   steppedCounterFromUtxo,
   tickRedeemer,
+  upgradeParts,
   upgradeRedeemer,
-  buildCounterTickTx,
-  buildForwardMintTx,
-  buildForwardTx,
-  COUNTER_STATE_TOKEN_NAME,
-  buildUpgradeTx,
-  type CounterDatum,
-  type SteppedCounterDatum,
 } from "@contracts-library/meshjs/examples/upgradeability";
 import {
-  resolveScriptHash,
-  serializeRewardAddress,
   type Asset,
   type Data,
   type PlutusScript,
+  resolveScriptHash,
+  serializeRewardAddress,
   type UTxO,
 } from "@meshsdk/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  type Account,
+  buildWith,
   chainNowMs,
   collateralOf,
   devnetReachable,
@@ -84,15 +86,23 @@ import {
   fundedAccount,
   makeProvider,
   NETWORK_ID,
-  PROPOSE_TTL_MS,
   newTxBuilder,
+  PROPOSE_TTL_MS,
   registerScriptStakeCredential,
   scriptOutputOf,
   signAndSubmit,
   waitForTx,
   waitUntilChainTimeMs,
-  type Account,
 } from "../src/devnet";
+
+/** Unwrap a value the suite setup guarantees, failing with a named error
+ * instead of a non-null assertion (biome `noNonNullAssertion`). */
+function must<T>(value: T | undefined | null, what: string): T {
+  if (value === undefined || value === null) {
+    throw new Error(`expected ${what} to be set`);
+  }
+  return value;
+}
 
 const reachable = await devnetReachable();
 if (!reachable) {
@@ -102,9 +112,16 @@ if (!reachable) {
   );
 }
 
+/**
+ * Which script refused a transaction, as the builder's local evaluator words
+ * it: a withdraw-0 (`REWARD`) or a certificate (`publish`) redeemer.
+ */
+const REJECTED_BY_WITHDRAW = /^withdrawal: script evaluation failed: Reward\[/;
+const REJECTED_BY_PUBLISH = /^certificate: script evaluation failed: Cert\[/;
+
 describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
   let provider: ReturnType<typeof makeProvider>;
-  let slotConfig: Awaited<ReturnType<typeof devnetSlotConfig>>;
+  let _slotConfig: Awaited<ReturnType<typeof devnetSlotConfig>>;
 
   const APPLY_DELAY = 4_000;
   const TIME_SLACK = 1_100;
@@ -156,7 +173,7 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
 
   beforeAll(async () => {
     provider = makeProvider();
-    slotConfig = await devnetSlotConfig();
+    _slotConfig = await devnetSlotConfig();
 
     governor = await fundedAccount(provider, [10_000, 10_000, 10_000]);
     alice = await fundedAccount(provider);
@@ -227,27 +244,29 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
 
   /** Mint the settings NFT and lock the registry at the settings address. */
   async function launchSettings(registry: Registry): Promise<UTxO> {
-    const seedUtxo = (await governor.wallet.getUtxos()).find(
-      (u) =>
-        u.input.txHash === seedRef.txHash &&
-        u.input.outputIndex === seedRef.outputIndex,
-    )!;
-    const mintTx = await buildLaunchTx({
-      txBuilder: newTxBuilder(provider),
-      script: settingsScript,
-      seedUtxo,
-      datum: {
-        current: registryToData(registry),
-        next: null,
-        nextApply: null,
-      },
-      outputIndex: 0,
-      utxos: await governor.wallet.getUtxos(),
-      changeAddress: governor.address,
-      collateralUtxo: await collateralOf(governor),
-      applyAuth: { kind: "key", hash: governor.keyHash },
-      minUtxoLovelace: SETTINGS_LOVELACE,
-    });
+    const seedUtxo = must(
+      (await governor.wallet.getUtxos()).find(
+        (u) =>
+          u.input.txHash === seedRef.txHash &&
+          u.input.outputIndex === seedRef.outputIndex,
+      ),
+      "seed UTxO",
+    );
+    const mintTx = await buildWith(
+      provider,
+      governor,
+      launchParts({
+        script: settingsScript,
+        seedUtxo,
+        datum: {
+          current: registryToData(registry),
+          next: null,
+          nextApply: null,
+        },
+        applyAuth: { kind: "key", hash: governor.keyHash },
+        minUtxoLovelace: SETTINGS_LOVELACE,
+      }),
+    );
     const mintHash = await signAndSubmit(governor, mintTx);
     await waitForTx(provider, mintHash);
     return await scriptOutputOf(provider, mintHash, settingsAddr);
@@ -259,22 +278,20 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
    */
   async function changeRegistry(next: Registry): Promise<void> {
     const proposeNow = await chainNowMs();
-    const proposeTx = await buildRegistryProposeTx({
-      txBuilder: newTxBuilder(provider),
-      script: settingsScript,
-      settingsUtxo: settingsUtxo!,
-      datum: settingsDatum,
-      now: proposeNow,
-      ttlMs: PROPOSE_TTL_MS,
-      outputIndex: 0,
-      utxos: await governor.wallet.getUtxos(),
-      changeAddress: governor.address,
-      collateralUtxo: await collateralOf(governor),
-      proposeAuth: { kind: "key", hash: governor.keyHash },
-      applyDelay: APPLY_DELAY,
-      customSlotConfig: slotConfig,
-      registry: next,
-    });
+    const proposeTx = await buildWith(
+      provider,
+      governor,
+      registryProposeParts({
+        script: settingsScript,
+        settingsUtxo: must(settingsUtxo, "settings UTxO"),
+        datum: settingsDatum,
+        validFrom: proposeNow,
+        ttlMs: PROPOSE_TTL_MS,
+        proposeAuth: { kind: "key", hash: governor.keyHash },
+        applyDelay: APPLY_DELAY,
+        registry: next,
+      }),
+    );
     const proposeHash = await signAndSubmit(governor, proposeTx);
     await waitForTx(provider, proposeHash);
     const proposedUtxo = await scriptOutputOf(
@@ -285,31 +302,30 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
 
     // The builder bakes next_apply = upper validity bound + apply_delay.
     const { nextApply } = proposalTiming({
-      now: proposeNow,
+      validFrom: proposeNow,
       applyDelay: APPLY_DELAY,
       ttlMs: PROPOSE_TTL_MS,
-      slotConfig,
     });
     const proposedDatum: SettingsDatum = {
       current: settingsDatum.current,
       next: registryToData(next),
       nextApply,
     };
-    await waitUntilChainTimeMs(proposedDatum.nextApply! + TIME_SLACK);
+    await waitUntilChainTimeMs(
+      must(proposedDatum.nextApply, "nextApply") + TIME_SLACK,
+    );
 
-    const applyTx = await buildRegistryApplyTx({
-      txBuilder: newTxBuilder(provider),
-      script: settingsScript,
-      settingsUtxo: proposedUtxo,
-      datum: proposedDatum,
-      now: await chainNowMs(),
-      outputIndex: 0,
-      utxos: await governor.wallet.getUtxos(),
-      changeAddress: governor.address,
-      collateralUtxo: await collateralOf(governor),
-      applyAuth: { kind: "key", hash: governor.keyHash },
-      customSlotConfig: slotConfig,
-    });
+    const applyTx = await buildWith(
+      provider,
+      governor,
+      registryApplyParts({
+        script: settingsScript,
+        settingsUtxo: proposedUtxo,
+        datum: proposedDatum,
+        validFrom: await chainNowMs(),
+        applyAuth: { kind: "key", hash: governor.keyHash },
+      }),
+    );
     const applyHash = await signAndSubmit(governor, applyTx);
     await waitForTx(provider, applyHash);
     settingsUtxo = await scriptOutputOf(provider, applyHash, settingsAddr);
@@ -361,17 +377,17 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
    * forwarder's policy into a fresh `count: 0` counter (the forced genesis).
    */
   async function mintCounter(logic = logicScript): Promise<UTxO> {
-    const tx = await buildForwardMintTx({
-      txBuilder: newTxBuilder(provider),
-      forwarderScript,
-      logicAuthorizer: { scriptCbor: logic.code },
-      settingsUtxo: settingsUtxo!,
-      owner: aliceOwner(),
-      lovelace: 3_000_000n,
-      utxos: await alice.wallet.getUtxos(),
-      changeAddress: alice.address,
-      collateralUtxo: await collateralOf(alice),
-    });
+    const tx = await buildWith(
+      provider,
+      alice,
+      forwardMintParts({
+        forwarderScript,
+        logicAuthorizer: { scriptCbor: logic.code },
+        settingsUtxo: must(settingsUtxo, "settings UTxO"),
+        owner: aliceOwner(),
+        lovelace: 3_000_000n,
+      }),
+    );
     const hash = await signAndSubmit(alice, tx);
     await waitForTx(provider, hash);
     return await scriptOutputOf(provider, hash, forwarderAddr);
@@ -414,7 +430,7 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
         .withdrawalScript(migrationScript.code)
         .withdrawalRedeemerValue(opaqueRedeemer());
     }
-    const settings = p.settings ?? settingsUtxo!;
+    const settings = p.settings ?? must(settingsUtxo, "settings UTxO");
     tb.readOnlyTxInReference(settings.input.txHash, settings.input.outputIndex);
     for (const out of p.outputs) {
       tb.txOut(out.address, out.amount).txOutInlineDatumValue(
@@ -469,7 +485,7 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
           utxo.output.address,
         )
         .txInInlineDatumPresent()
-        .txInRedeemerValue(opaqueRedeemer())
+        .txInRedeemerValue(tickRedeemer())
         .txInScript(forwarderScript.code);
     }
     const rewardAddress = serializeRewardAddress(
@@ -482,8 +498,8 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
       .withdrawalScript(logic.code)
       .withdrawalRedeemerValue(opaqueRedeemer());
     tb.readOnlyTxInReference(
-      settingsUtxo!.input.txHash,
-      settingsUtxo!.input.outputIndex,
+      must(settingsUtxo, "settings UTxO").input.txHash,
+      must(settingsUtxo, "settings UTxO").input.outputIndex,
     );
     for (const out of p.outputs) {
       tb.txOut(out.address, out.amount).txOutInlineDatumValue(
@@ -525,16 +541,16 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
 
   /** Tick the forwarder: build + submit, and return the continuation UTxO. */
   async function forwardTick(logicAuthorizerCbor: string): Promise<UTxO> {
-    const tx = await buildForwardTx({
-      txBuilder: newTxBuilder(provider),
-      forwarderScript,
-      logicAuthorizer: { scriptCbor: logicAuthorizerCbor },
-      forwarderUtxo: forwarderUtxo!,
-      settingsUtxo: settingsUtxo!,
-      utxos: await alice.wallet.getUtxos(),
-      changeAddress: alice.address,
-      collateralUtxo: await collateralOf(alice),
-    });
+    const tx = await buildWith(
+      provider,
+      alice,
+      forwardParts({
+        forwarderScript,
+        logicAuthorizer: { scriptCbor: logicAuthorizerCbor },
+        forwarderUtxo: must(forwarderUtxo, "forwarder UTxO"),
+        settingsUtxo: must(settingsUtxo, "settings UTxO"),
+      }),
+    );
     const hash = await signAndSubmit(alice, tx);
     await waitForTx(provider, hash);
     return await scriptOutputOf(provider, hash, forwarderAddr);
@@ -543,16 +559,20 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
   // ------------------------------------------------------------ tests
 
   it("launches the settings instance with the forwarder registered", () => {
-    expect(readRegistry(settingsUtxo!).get(forwarderHash)).toBe(logicHash);
+    expect(
+      readRegistry(must(settingsUtxo, "settings UTxO")).get(forwarderHash),
+    ).toBe(logicHash);
   });
 
   it("locks the forwarder and V1 state UTxOs", () => {
-    expect(counterDatumFromUtxo(forwarderUtxo!)).toEqual({
-      count: 0,
-      owner: aliceOwner(),
-      prevInput: null,
-    });
-    expect(counterDatumFromUtxo(v1Utxo!)).toEqual({
+    expect(counterDatumFromUtxo(must(forwarderUtxo, "forwarder UTxO"))).toEqual(
+      {
+        count: 0,
+        owner: aliceOwner(),
+        prevInput: null,
+      },
+    );
+    expect(counterDatumFromUtxo(must(v1Utxo, "V1 UTxO"))).toEqual({
       count: 5,
       owner: aliceOwner(),
       prevInput: null,
@@ -565,26 +585,18 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
     // registration.
     await expect(
       (async () => {
-        const builder = newTxBuilder(provider);
-        deregisterWithdrawalScript(builder, logicScript, NETWORK_ID);
-        const collateral = await collateralOf(governor);
-        const tx = await builder
-          .txInCollateral(
-            collateral.input.txHash,
-            collateral.input.outputIndex,
-            collateral.output.amount,
-            collateral.output.address,
-          )
-          .changeAddress(governor.address)
-          .selectUtxosFrom(await governor.wallet.getUtxos())
-          .complete();
+        const tx = await buildWith(
+          provider,
+          governor,
+          deregisterWithdrawalScript(logicScript),
+        );
         await signAndSubmit(governor, tx);
       })(),
-    ).rejects.toThrow(/purpose[^a-z]*publish/);
+    ).rejects.toThrow(REJECTED_BY_PUBLISH);
   });
 
   it("ticks the forwarder through the registered logic (forced)", async () => {
-    const spent = forwarderUtxo!;
+    const spent = must(forwarderUtxo, "forwarder UTxO");
     const continuation = await forwardTick(logicScript.code);
     expect(counterDatumFromUtxo(continuation)).toEqual({
       count: 1,
@@ -595,15 +607,15 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
   });
 
   it("ticks V1 natively without consulting the registry", async () => {
-    const spent = v1Utxo!;
-    const tx = await buildCounterTickTx({
-      txBuilder: newTxBuilder(provider),
-      script: v1Script,
-      counterUtxo: v1Utxo!,
-      utxos: await alice.wallet.getUtxos(),
-      changeAddress: alice.address,
-      collateralUtxo: await collateralOf(alice),
-    });
+    const spent = must(v1Utxo, "V1 UTxO");
+    const tx = await buildWith(
+      provider,
+      alice,
+      counterTickParts({
+        script: v1Script,
+        counterUtxo: must(v1Utxo, "V1 UTxO"),
+      }),
+    );
     const hash = await signAndSubmit(alice, tx);
     await waitForTx(provider, hash);
     const continuation = await scriptOutputOf(provider, hash, v1Addr);
@@ -622,7 +634,7 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
         [v1Hash, migrationHash],
       ]),
     );
-    const registry = readRegistry(settingsUtxo!);
+    const registry = readRegistry(must(settingsUtxo, "settings UTxO"));
     expect(registry.get(forwarderHash)).toBe(logicHash);
     expect(registry.get(v1Hash)).toBe(migrationHash);
   });
@@ -796,36 +808,36 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
   });
 
   it("migrates a V1 UTxO to V2 with the owner's consent", async () => {
-    const upgradeTx = await buildUpgradeTx({
-      txBuilder: newTxBuilder(provider),
-      v1Script,
-      migrationAuthorizer: { scriptCbor: migrationScript.code },
-      v1Utxo: v1Utxo!,
-      settingsUtxo: settingsUtxo!,
-      v2Address: v2Addr,
-      utxos: await alice.wallet.getUtxos(),
-      changeAddress: alice.address,
-      collateralUtxo: await collateralOf(alice),
-    });
+    const upgradeTx = await buildWith(
+      provider,
+      alice,
+      upgradeParts({
+        v1Script,
+        migrationAuthorizer: { scriptCbor: migrationScript.code },
+        v1Utxo: must(v1Utxo, "V1 UTxO"),
+        settingsUtxo: must(settingsUtxo, "settings UTxO"),
+        v2Address: v2Addr,
+      }),
+    );
     const hash = await signAndSubmit(alice, upgradeTx);
     await waitForTx(provider, hash);
     v2Utxo = await scriptOutputOf(provider, hash, v2Addr);
     expect(counterDatumFromUtxo(v2Utxo)).toEqual({
       count: 6,
       owner: aliceOwner(),
-      prevInput: prevOf(v1Utxo!),
+      prevInput: prevOf(must(v1Utxo, "V1 UTxO")),
     });
   });
 
   it("ticks V2 natively under the new script", async () => {
-    const tx = await buildCounterTickTx({
-      txBuilder: newTxBuilder(provider),
-      script: v2Script,
-      counterUtxo: v2Utxo!,
-      utxos: await alice.wallet.getUtxos(),
-      changeAddress: alice.address,
-      collateralUtxo: await collateralOf(alice),
-    });
+    const tx = await buildWith(
+      provider,
+      alice,
+      counterTickParts({
+        script: v2Script,
+        counterUtxo: must(v2Utxo, "V2 UTxO"),
+      }),
+    );
     const hash = await signAndSubmit(alice, tx);
     await waitForTx(provider, hash);
     const continuation = await scriptOutputOf(provider, hash, v2Addr);
@@ -843,17 +855,17 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
     );
     await expect(
       (async () => {
-        const tx = await buildUpgradeTx({
-          txBuilder: newTxBuilder(provider),
-          v1Script,
-          migrationAuthorizer: { scriptCbor: migrationScript.code },
-          v1Utxo: bobUtxo,
-          settingsUtxo: settingsUtxo!,
-          v2Address: v2Addr,
-          utxos: await alice.wallet.getUtxos(),
-          changeAddress: alice.address,
-          collateralUtxo: await collateralOf(alice),
-        });
+        const tx = await buildWith(
+          provider,
+          alice,
+          upgradeParts({
+            v1Script,
+            migrationAuthorizer: { scriptCbor: migrationScript.code },
+            v1Utxo: bobUtxo,
+            settingsUtxo: must(settingsUtxo, "settings UTxO"),
+            v2Address: v2Addr,
+          }),
+        );
         await signAndSubmit(alice, tx);
       })(),
     ).rejects.toThrow();
@@ -871,16 +883,16 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
     // so the tick fails phase-2.
     await expect(
       (async () => {
-        const tx = await buildForwardTx({
-          txBuilder: newTxBuilder(provider),
-          forwarderScript,
-          logicAuthorizer: { scriptCbor: migrationScript.code },
-          forwarderUtxo: forwarderUtxo!,
-          settingsUtxo: settingsUtxo!,
-          utxos: await alice.wallet.getUtxos(),
-          changeAddress: alice.address,
-          collateralUtxo: await collateralOf(alice),
-        });
+        const tx = await buildWith(
+          provider,
+          alice,
+          forwardParts({
+            forwarderScript,
+            logicAuthorizer: { scriptCbor: migrationScript.code },
+            forwarderUtxo: must(forwarderUtxo, "forwarder UTxO"),
+            settingsUtxo: must(settingsUtxo, "settings UTxO"),
+          }),
+        );
         await signAndSubmit(alice, tx);
       })(),
     ).rejects.toThrow();
@@ -990,7 +1002,7 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
           },
         ],
       }),
-    ).rejects.toThrow(/purpose[^a-z]*withdraw/);
+    ).rejects.toThrow(REJECTED_BY_WITHDRAW);
   });
 
   it("rejects a free mint of state tokens alongside a genuine tick", async () => {
@@ -1013,7 +1025,7 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
           },
         ],
       }),
-    ).rejects.toThrow(/purpose[^a-z]*withdraw/);
+    ).rejects.toThrow(REJECTED_BY_WITHDRAW);
   });
 
   it("a schema upgrade converts counters on touch, and a rollback strands converted ones", async () => {
@@ -1042,9 +1054,9 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
           },
         ],
       }),
-    ).rejects.toThrow(/purpose[^a-z]*withdraw/);
+    ).rejects.toThrow(REJECTED_BY_WITHDRAW);
     await expect(mintCounter(steppedScript)).rejects.toThrow(
-      /purpose[^a-z]*withdraw/,
+      REJECTED_BY_WITHDRAW,
     );
 
     // Convert on touch: the original counter continues as Stepped, step 1.
@@ -1088,7 +1100,7 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
           },
         ],
       }),
-    ).rejects.toThrow(/purpose[^a-z]*withdraw/);
+    ).rejects.toThrow(REJECTED_BY_WITHDRAW);
   });
 
   it("ignores a forged registry without the settings NFT", async () => {
@@ -1103,16 +1115,16 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
     );
     await expect(
       (async () => {
-        const tx = await buildForwardTx({
-          txBuilder: newTxBuilder(provider),
-          forwarderScript,
-          logicAuthorizer: { scriptCbor: logicScript.code },
-          forwarderUtxo: forwarderUtxo!,
-          settingsUtxo: forged,
-          utxos: await alice.wallet.getUtxos(),
-          changeAddress: alice.address,
-          collateralUtxo: await collateralOf(alice),
-        });
+        const tx = await buildWith(
+          provider,
+          alice,
+          forwardParts({
+            forwarderScript,
+            logicAuthorizer: { scriptCbor: logicScript.code },
+            forwarderUtxo: must(forwarderUtxo, "forwarder UTxO"),
+            settingsUtxo: forged,
+          }),
+        );
         await signAndSubmit(alice, tx);
       })(),
     ).rejects.toThrow();
@@ -1122,22 +1134,20 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
     // The reference settings validator accepts any value: governance can write
     // a non-map registry, which every consumer then rejects.
     const proposeNow = await chainNowMs();
-    const proposeTx = await buildProposeTx({
-      txBuilder: newTxBuilder(provider),
-      script: settingsScript,
-      settingsUtxo: settingsUtxo!,
-      datum: settingsDatum,
-      newValue: 5,
-      now: proposeNow,
-      ttlMs: PROPOSE_TTL_MS,
-      outputIndex: 0,
-      utxos: await governor.wallet.getUtxos(),
-      changeAddress: governor.address,
-      collateralUtxo: await collateralOf(governor),
-      proposeAuth: { kind: "key", hash: governor.keyHash },
-      applyDelay: APPLY_DELAY,
-      customSlotConfig: slotConfig,
-    });
+    const proposeTx = await buildWith(
+      provider,
+      governor,
+      proposeParts({
+        script: settingsScript,
+        settingsUtxo: must(settingsUtxo, "settings UTxO"),
+        datum: settingsDatum,
+        newValue: 5,
+        validFrom: proposeNow,
+        ttlMs: PROPOSE_TTL_MS,
+        proposeAuth: { kind: "key", hash: governor.keyHash },
+        applyDelay: APPLY_DELAY,
+      }),
+    );
     const proposeHash = await signAndSubmit(governor, proposeTx);
     await waitForTx(provider, proposeHash);
     const proposedUtxo = await scriptOutputOf(
@@ -1146,30 +1156,29 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
       settingsAddr,
     );
     const { nextApply } = proposalTiming({
-      now: proposeNow,
+      validFrom: proposeNow,
       applyDelay: APPLY_DELAY,
       ttlMs: PROPOSE_TTL_MS,
-      slotConfig,
     });
     const proposedDatum: SettingsDatum = {
       current: settingsDatum.current,
       next: 5,
       nextApply,
     };
-    await waitUntilChainTimeMs(proposedDatum.nextApply! + TIME_SLACK);
-    const applyTx = await buildRegistryApplyTx({
-      txBuilder: newTxBuilder(provider),
-      script: settingsScript,
-      settingsUtxo: proposedUtxo,
-      datum: proposedDatum,
-      now: await chainNowMs(),
-      outputIndex: 0,
-      utxos: await governor.wallet.getUtxos(),
-      changeAddress: governor.address,
-      collateralUtxo: await collateralOf(governor),
-      applyAuth: { kind: "key", hash: governor.keyHash },
-      customSlotConfig: slotConfig,
-    });
+    await waitUntilChainTimeMs(
+      must(proposedDatum.nextApply, "nextApply") + TIME_SLACK,
+    );
+    const applyTx = await buildWith(
+      provider,
+      governor,
+      registryApplyParts({
+        script: settingsScript,
+        settingsUtxo: proposedUtxo,
+        datum: proposedDatum,
+        validFrom: await chainNowMs(),
+        applyAuth: { kind: "key", hash: governor.keyHash },
+      }),
+    );
     const applyHash = await signAndSubmit(governor, applyTx);
     await waitForTx(provider, applyHash);
     settingsUtxo = await scriptOutputOf(provider, applyHash, settingsAddr);
@@ -1177,16 +1186,17 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
 
     // Consumers brick — guarded off-chain by the registry decode.
     await expect(
-      buildForwardTx({
-        txBuilder: newTxBuilder(provider),
-        forwarderScript,
-        logicAuthorizer: { scriptCbor: logicScript.code },
-        forwarderUtxo: forwarderUtxo!,
-        settingsUtxo: settingsUtxo!,
-        utxos: await alice.wallet.getUtxos(),
-        changeAddress: alice.address,
-        collateralUtxo: await collateralOf(alice),
-      }),
+      (async () =>
+        buildWith(
+          provider,
+          alice,
+          forwardParts({
+            forwarderScript,
+            logicAuthorizer: { scriptCbor: logicScript.code },
+            forwarderUtxo: must(forwarderUtxo, "forwarder UTxO"),
+            settingsUtxo: must(settingsUtxo, "settings UTxO"),
+          }),
+        ))(),
     ).rejects.toThrow(/not a map/i);
 
     // Governance restores a well-formed registry; the forwarder works again.
@@ -1208,15 +1218,15 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
     forwarderUtxo = ticked;
 
     // The applier closes the instance: the settings NFT is burned.
-    const closeTx = await buildCloseTx({
-      txBuilder: newTxBuilder(provider),
-      script: settingsScript,
-      settingsUtxo: settingsUtxo!,
-      utxos: await governor.wallet.getUtxos(),
-      changeAddress: governor.address,
-      collateralUtxo: await collateralOf(governor),
-      applyAuth: { kind: "key", hash: governor.keyHash },
-    });
+    const closeTx = await buildWith(
+      provider,
+      governor,
+      closeParts({
+        script: settingsScript,
+        settingsUtxo: must(settingsUtxo, "settings UTxO"),
+        applyAuth: { kind: "key", hash: governor.keyHash },
+      }),
+    );
     const closeHash = await signAndSubmit(governor, closeTx);
     await waitForTx(provider, closeHash);
 
@@ -1224,7 +1234,9 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
     // (the earlier forged look-alike has no NFT), and the instance can never
     // be relaunched (the seed UTxO is spent).
     const nftUnit = counterParams.settingsPolicy + SETTINGS_TOKEN_NAME;
-    const remaining = await provider.fetchAddressUTxOs(settingsAddr!);
+    const remaining = await provider.fetchAddressUTxOs(
+      must(settingsAddr, "settings address"),
+    );
     expect(
       remaining.some((u) =>
         u.output.amount.some((asset) => asset.unit === nftUnit),
@@ -1234,16 +1246,16 @@ describe.skipIf(!reachable)("upgradeability e2e (Yaci devnet)", () => {
     // Consumers can never run again: the registry reference input is gone.
     await expect(
       (async () => {
-        const tx = await buildForwardTx({
-          txBuilder: newTxBuilder(provider),
-          forwarderScript,
-          logicAuthorizer: { scriptCbor: logicScript.code },
-          forwarderUtxo: ticked,
-          settingsUtxo: settingsUtxo!,
-          utxos: await alice.wallet.getUtxos(),
-          changeAddress: alice.address,
-          collateralUtxo: await collateralOf(alice),
-        });
+        const tx = await buildWith(
+          provider,
+          alice,
+          forwardParts({
+            forwarderScript,
+            logicAuthorizer: { scriptCbor: logicScript.code },
+            forwarderUtxo: ticked,
+            settingsUtxo: must(settingsUtxo, "settings UTxO"),
+          }),
+        );
         await signAndSubmit(alice, tx);
       })(),
     ).rejects.toThrow();

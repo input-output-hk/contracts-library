@@ -2,8 +2,8 @@
  * DAO governance (proposal / stake / vote) — MeshJS off-chain submodule.
  */
 
-export * from "./types";
 export {
+  acceptDraftRedeemer,
   burnProposalRedeemer,
   burnVotesRedeemer,
   cancelVoteRedeemer,
@@ -11,7 +11,6 @@ export {
   cosignRedeemer,
   createPositionRedeemer,
   daoSettingsToData,
-  acceptDraftRedeemer,
   endProposalRedeemer,
   endVotingStageRedeemer,
   mintProposalRedeemer,
@@ -28,61 +27,53 @@ export {
   rejectDraftRedeemer,
   stakeParamsToData,
   stakePositionDatumToData,
-  stakeTokenRedeemerToData,
   stakeRedeemerToData,
-  tallyVotesRedeemer,
+  stakeTokenRedeemerToData,
   tallyVoteRedeemer,
+  tallyVotesRedeemer,
   voteDatumToData,
   voteParamsToData,
   voteRedeemerToData,
   voteTokenRedeemerToData,
-} from "./datum";
-export { pollEffectScript } from "./effect";
+} from "./datum.js";
+export { pollEffectScript } from "./effect.js";
 export {
-  buildCreateStakePositionTx,
-  buildDepositTx,
-  buildDelegateTx,
-  buildWithdrawTx,
-  buildClosePositionTx,
-  stakeScript,
-  stakeScriptAddress,
-  type ClosePositionParams,
-  type CreateStakePositionParams,
-  type DelegateParams,
-  type DepositParams,
-  type StakeSpendParams,
-  type WithdrawParams,
-} from "./stake";
-export {
-  buildAcceptDraftTx,
-  buildCosignProposalTx,
-  buildCreateProposalTx,
-  buildEndProposalTx,
-  buildEndVotingStageTx,
-  buildRejectDraftTx,
-  buildTallyTx,
-  proposalScript,
-  proposalScriptAddress,
+  acceptDraftParts,
   type CosignProposalParams,
   type CreateProposalParams,
+  cosignProposalParts,
+  createProposalParts,
   type EndProposalParams,
+  endProposalParts,
+  endVotingStageParts,
   type ProposalSpendParams,
+  proposalScript,
+  proposalScriptAddress,
+  rejectDraftParts,
   type SimpleProposalParams,
   type TallyParams,
+  tallyParts,
   type WinnerEffect,
-} from "./proposal";
+} from "./proposal.js";
 export {
-  buildVoteTx,
+  type ClosePositionParams,
+  type CreateStakePositionParams,
+  closePositionParts,
+  createStakePositionParts,
+  type DelegateParams,
+  type DepositParams,
+  delegateParts,
+  depositParts,
+  type StakeSpendParams,
+  stakeScript,
+  stakeScriptAddress,
+  type WithdrawParams,
+  withdrawParts,
+} from "./stake.js";
+export * from "./types.js";
+export {
+  type VoteBuilderParams,
+  voteParts,
   voteScript,
   voteScriptAddress,
-  type VoteBuilderParams,
-} from "./vote";
-export {
-  proposalCompiledCode as proposalCode,
-  proposalValidatorHash,
-  stakeCompiledCode as stakeCode,
-  stakeValidatorHash,
-  voteCompiledCode as voteCode,
-  voteValidatorHash,
-  plutusVersion as daoPlutusVersion,
-} from "./blueprint";
+} from "./vote.js";

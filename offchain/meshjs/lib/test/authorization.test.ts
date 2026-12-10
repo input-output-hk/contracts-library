@@ -1,87 +1,89 @@
-import {
-  applyCborEncoding,
-  resolveScriptHash,
-  serializeRewardAddress,
-  type MeshTxBuilder,
-} from "@meshsdk/core";
+import { applyCborEncoding, resolveScriptHash } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
-import { applyAuthorization } from "../src/authorization";
+import { authorizationParts } from "../src/authorization";
 import { compiledCode, validatorHash } from "../src/vesting/blueprint";
 import type { Credential } from "../src/vesting/types";
-
-/** A MeshTxBuilder stand-in that records the methods called on it. */
-function recorder() {
-  const calls: { method: string; args: unknown[] }[] = [];
-  const proxy: unknown = new Proxy(
-    {},
-    {
-      get(_t, prop) {
-        return (...args: unknown[]) => {
-          calls.push({ method: String(prop), args });
-          return proxy;
-        };
-      },
-    },
-  );
-  return { txBuilder: proxy as MeshTxBuilder, calls };
-}
 
 const KEY_HASH = "ab".repeat(28);
 const cbor = applyCborEncoding(compiledCode);
 const SCRIPT_HASH = resolveScriptHash(cbor, "V3");
 
-describe("applyAuthorization", () => {
+/** The parts as plain data, flattened. */
+function parts(credential: Credential, authorizer?: object) {
+  return (authorizationParts(credential, authorizer) as unknown[]).flat(
+    Infinity,
+  ) as Record<string, unknown>[];
+}
+
+describe("authorizationParts", () => {
   it("derives the same script hash the blueprint pins", () => {
     expect(SCRIPT_HASH).toBe(validatorHash);
   });
 
-  it("key credential adds exactly a required signer", () => {
-    const { txBuilder, calls } = recorder();
-    const cred: Credential = { kind: "key", hash: KEY_HASH };
-    applyAuthorization(txBuilder, cred, undefined, 0);
-    expect(calls).toEqual([{ method: "requiredSignerHash", args: [KEY_HASH] }]);
+  it("key credential gives exactly a required signer", () => {
+    expect(parts({ kind: "key", hash: KEY_HASH })).toEqual([
+      expect.objectContaining({
+        kind: "guard",
+        credential: { type: "KEY", value: KEY_HASH },
+      }),
+    ]);
   });
 
   it("script credential without an authorizer throws", () => {
-    const { txBuilder } = recorder();
-    const cred: Credential = { kind: "script", hash: SCRIPT_HASH };
-    expect(() => applyAuthorization(txBuilder, cred, undefined, 0)).toThrow(
+    expect(() => parts({ kind: "script", hash: SCRIPT_HASH })).toThrow(
       /must be authorized by invoking/i,
     );
   });
 
   it("script credential with a mismatched authorizer hash throws", () => {
-    const { txBuilder } = recorder();
-    const cred: Credential = { kind: "script", hash: "00".repeat(28) };
     expect(() =>
-      applyAuthorization(txBuilder, cred, { scriptCbor: cbor }, 0),
+      parts({ kind: "script", hash: "00".repeat(28) }, { scriptCbor: cbor }),
     ).toThrow(/does not match the credential/i);
   });
 
-  it("manual authorizer wires nothing", () => {
-    const { txBuilder, calls } = recorder();
-    const cred: Credential = { kind: "script", hash: SCRIPT_HASH };
-    applyAuthorization(txBuilder, cred, { manual: true }, 0);
-    expect(calls).toEqual([]);
+  it("manual authorizer gives nothing", () => {
+    expect(
+      parts({ kind: "script", hash: SCRIPT_HASH }, { manual: true }),
+    ).toEqual([]);
   });
 
-  it("inline script authorizer wires the withdraw-0", () => {
-    const { txBuilder, calls } = recorder();
-    const cred: Credential = { kind: "script", hash: SCRIPT_HASH };
-    applyAuthorization(txBuilder, cred, { scriptCbor: cbor }, 0);
+  it("inline script authorizer gives a withdraw-0 of that script", () => {
+    const [part, ...rest] = parts(
+      { kind: "script", hash: SCRIPT_HASH },
+      { scriptCbor: cbor },
+    );
+    expect(rest).toEqual([]);
+    expect(part).toMatchObject({
+      kind: "withdrawal",
+      amount: "0",
+      witness: {
+        type: "plutus",
+        script: { type: "attached", scriptHash: SCRIPT_HASH },
+      },
+    });
+  });
 
-    const methods = calls.map((c) => c.method);
-    expect(methods).toEqual([
-      "withdrawalPlutusScriptV3",
-      "withdrawal",
-      "withdrawalScript",
-      "withdrawalRedeemerValue",
-    ]);
-    // withdraw exactly 0 from the script's reward address, derived from the hash
-    expect(calls[1].args).toEqual([
-      serializeRewardAddress(SCRIPT_HASH, true, 0),
-      "0",
-    ]);
-    expect(calls[2].args).toEqual([cbor]);
+  it("reference authorizer reads the script from its UTxO", () => {
+    const reference = {
+      input: { txHash: "dd".repeat(32), outputIndex: 1 },
+      output: {
+        address:
+          "addr_test1wz7n46v3kk40ejh7tjnswk9ax65m97rj74lk6wsllg8twac0ke9dm",
+        amount: [{ unit: "lovelace", quantity: "20000000" }],
+        scriptRef: `8203${cbor}`,
+        scriptHash: SCRIPT_HASH,
+      },
+    };
+    const [part] = parts(
+      { kind: "script", hash: SCRIPT_HASH },
+      { reference, scriptHash: SCRIPT_HASH },
+    );
+    expect(part).toMatchObject({
+      kind: "withdrawal",
+      witness: { type: "plutus", script: { scriptHash: SCRIPT_HASH } },
+    });
+    expect((part.witness as { script: { type: string } }).script.type).not.toBe(
+      "attached",
+    );
   });
 });

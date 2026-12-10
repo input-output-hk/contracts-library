@@ -3,8 +3,8 @@
  * `onchain/validators/upgradeability/`.
  */
 
-import type { Credential } from "../../common";
-import type { SettingsRefParams } from "../../upgradeability/types";
+import type { Credential } from "../../common.js";
+import type { SettingsRefParams } from "../../upgradeability/types.js";
 
 export type { Credential };
 

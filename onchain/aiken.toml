@@ -1,5 +1,5 @@
 name = "input-output-hk/contracts-library"
-version = "0.0.0"
+version = "0.2.0"
 compiler = "v1.1.24"
 plutus = "v3"
 license = "Apache-2.0"
@@ -12,12 +12,17 @@ platform = "github"
 
 [[dependencies]]
 name = "aiken-lang/stdlib"
-version = "v3.1.0"
+version = "v4.0.0"
+source = "github"
+
+[[dependencies]]
+name = "input-output-hk/contracts-library-aiken"
+version = "v0.2.0"
 source = "github"
 
 [[dependencies]]
 name = "aiken-lang/fuzz"
-version = "v2"
+version = "v3.0.0"
 source = "github"
 
 [config]

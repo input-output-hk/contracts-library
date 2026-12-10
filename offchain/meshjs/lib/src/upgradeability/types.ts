@@ -1,5 +1,5 @@
 /**
- * Off-chain mirror of the registry types in `onchain/lib/upgradeability/`.
+ * Off-chain mirror of the registry types in `contracts_library/upgradeability/`.
  */
 
 /**

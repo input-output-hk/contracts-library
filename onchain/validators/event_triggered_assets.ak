@@ -5,18 +5,18 @@ use cardano/address.{Credential}
 use cardano/assets.{PolicyId}
 use cardano/certificate.{Certificate}
 use cardano/transaction.{OutputReference, Transaction}
-use event_triggered/coupon
-use event_triggered/issuance as issuance_logic
-use event_triggered/third_party as third_party_logic
-use event_triggered/transfer as transfer_logic
-use event_triggered/types.{
+use contracts_library/event_triggered/coupon
+use contracts_library/event_triggered/issuance as issuance_logic
+use contracts_library/event_triggered/third_party as third_party_logic
+use contracts_library/event_triggered/transfer as transfer_logic
+use contracts_library/event_triggered/types.{
   CouponParams, MintingAction, MintingParams, ThirdPartyAction, ThirdPartyParams,
   TransferAction, TransferParams, VaultAction, VaultDatum, VaultNftParams,
   VaultParams,
 }
-use event_triggered/vault as vault_logic
-use event_triggered/vault_nft as vault_nft_logic
-use withdraw_zero.{accept_registration}
+use contracts_library/event_triggered/vault as vault_logic
+use contracts_library/event_triggered/vault_nft as vault_nft_logic
+use contracts_library/withdraw_zero.{accept_registration}
 
 /// Issuance logic (withdraw-0): the registration authority, the permissionless
 /// unit deposit, the coupon claim advance and the maturity retirement (see

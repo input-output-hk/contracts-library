@@ -1,6 +1,6 @@
 use cardano/assets.{AssetName, PolicyId}
 use cardano/script_context.{ScriptContext}
-use upgradeability/forward.{validate_forward}
+use contracts_library/upgradeability/forward.{validate_forward}
 
 /// Forced forwarder for the counter demo: holds the state and is the state
 /// token's policy, and delegates every purpose to the registered logic.

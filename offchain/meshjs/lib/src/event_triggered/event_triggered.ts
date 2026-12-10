@@ -9,55 +9,62 @@
  * including the withdraw-0 chains, registry proofs and ledger index ordering
  * (`params_idx` / `node_idx` / `wdrl_idx`).
  *
- * Builders (all return an unsigned transaction hex):
- *   - `buildCreateVaultTx`      §3.1: mint the vault NFT into a funded vault
- *   - `buildRegisterTx`         §4.1: registry insert (no certificate)
- *   - `buildBondDepositTx`      §4.2: unit deposit → certificate (step 0)
- *   - `buildTransferTx`         §4.3: plain transfer / owner change
- *   - `buildAuthorizeTx`        §4.4: self-transfer committing a payout credit
- *   - `buildClaimOwnerTx`       §4.5: owner-signed coupon claim (advance)
- *   - `buildClaimIssuerTx`      §4.5: issuer-triggered claim (third party)
- *   - `buildRedeemTx`           §4.6: burn-to-pay at the vault
- *   - `buildGraduateOwnerTx`    §4.7: owner-signed retirement + principal coupon
- *   - `buildGraduateIssuerTx`   §4.7: issuer-triggered retirement (third party)
+ * Each returns the parts of a transaction; build them with a Mesh
+ * `TxBuilder`, which selects the payer's inputs, collateral and change. The
+ * redeemers that point at reference inputs and outputs read their positions
+ * from the final transaction.
+ *
+ *   - `createVaultParts`      §3.1: mint the vault NFT into a funded vault
+ *   - `registerParts`         §4.1: registry insert (no certificate)
+ *   - `bondDepositParts`      §4.2: unit deposit → certificate (step 0)
+ *   - `vaultTopUpParts`       §3.1: permissionless vault top-up
+ *   - `transferParts`         §4.3: plain transfer / owner change
+ *   - `authorizeParts`        §4.4: self-transfer committing a payout credit
+ *   - `claimOwnerParts`       §4.5: owner-signed coupon claim (advance)
+ *   - `claimIssuerParts`      §4.5: issuer-triggered claim (third party)
+ *   - `redeemParts`           §4.6: burn-to-pay at the vault
+ *   - `graduateOwnerParts`    §4.7: owner-signed retirement + principal coupon
+ *   - `graduateIssuerParts`   §4.7: issuer-triggered retirement (third party)
  */
 
 import {
-  applyParamsToScript,
   type Asset,
   type Data,
-  type MeshTxBuilder,
+  deserializeAddress,
+  mint,
+  output,
+  type PartEntry,
   type PlutusScript,
+  type RedeemerContext,
+  referenceInput,
+  spend,
   type UTxO,
+  validity,
+  withdrawal,
 } from "@meshsdk/core";
 
 import {
-  applyAuthorization,
-  authorizerReference,
+  authorizationParts,
   authorizerScriptHash,
   type ScriptAuthorizer,
-} from "../authorization";
-import { credentialToData, type Credential } from "../common";
+} from "../authorization.js";
 import {
+  applyScript,
   baseSpendRedeemer,
-  EX_UNITS,
+  type CoreDeployment,
   issuanceLogicRedeemer,
   issuanceMintRedeemer,
-  cip113PlutusVersion,
-  referenceIndexOf,
   registryInsertRedeemer,
-  rewardAddressOf,
   scriptAddressOf,
   scriptHashOf,
-  sortReferenceInputs,
   thirdPartyAct,
   thirdPartyRedeemer,
   transferAct,
   transferRedeemer,
-  withdrawalIndexOf,
-  type CoreDeployment,
   type WithdrawalKey,
-} from "../cip113";
+  withdrawalIndexOf,
+} from "../cip113/index.js";
+import { type Credential, credentialToData } from "../common.js";
 import {
   couponPolicyCompiledCode,
   issuanceCompiledCode,
@@ -65,10 +72,11 @@ import {
   transferCompiledCode,
   vaultCompiledCode,
   vaultNftPolicyCompiledCode,
-} from "./blueprint";
+} from "./blueprint.js";
 import {
   certificateDatumToData,
   couponName,
+  couponParamsToData,
   decodeCouponName,
   mintingActionToData,
   mintingParamsToData,
@@ -82,11 +90,10 @@ import {
   unitRedeemer,
   vaultDatumToData,
   vaultDepositRedeemer,
-  vaultTopUpRedeemer,
   vaultNftParamsToData,
   vaultParamsToData,
-  couponParamsToData,
-} from "./datum";
+  vaultTopUpRedeemer,
+} from "./datum.js";
 import type {
   Bond,
   BondConfig,
@@ -100,40 +107,35 @@ import type {
   VaultDatum,
   VaultNftParams,
   VaultParams,
-} from "./types";
+} from "./types.js";
 
 const MIN_ADA = 2_000_000n;
 const EMPTY_VKEY = { kind: "key" as const, hash: "" };
 
-function applyParams(code: string, params: Data[]): PlutusScript {
-  const applied = applyParamsToScript(code, params, "Mesh") as string;
-  return { code: applied, version: cip113PlutusVersion };
-}
-
 // -------------------------------------------------------------- script setup
 
 export function issuanceScript(p: MintingParams): PlutusScript {
-  return applyParams(issuanceCompiledCode, mintingParamsToData(p));
+  return applyScript(issuanceCompiledCode, mintingParamsToData(p));
 }
 
 export function transferScript(p: TransferParams): PlutusScript {
-  return applyParams(transferCompiledCode, transferParamsToData(p));
+  return applyScript(transferCompiledCode, transferParamsToData(p));
 }
 
 export function thirdPartyScript(p: ThirdPartyParams): PlutusScript {
-  return applyParams(thirdPartyCompiledCode, thirdPartyParamsToData(p));
+  return applyScript(thirdPartyCompiledCode, thirdPartyParamsToData(p));
 }
 
 export function vaultScript(p: VaultParams): PlutusScript {
-  return applyParams(vaultCompiledCode, vaultParamsToData(p));
+  return applyScript(vaultCompiledCode, vaultParamsToData(p));
 }
 
 export function couponPolicyScript(p: CouponParams): PlutusScript {
-  return applyParams(couponPolicyCompiledCode, couponParamsToData(p));
+  return applyScript(couponPolicyCompiledCode, couponParamsToData(p));
 }
 
 export function vaultNftPolicyScript(p: VaultNftParams): PlutusScript {
-  return applyParams(vaultNftPolicyCompiledCode, vaultNftParamsToData(p));
+  return applyScript(vaultNftPolicyCompiledCode, vaultNftParamsToData(p));
 }
 
 // ------------------------------------------------------------ bond assembly
@@ -211,6 +213,25 @@ function validateBondConfig(config: BondConfig): void {
 }
 
 /**
+ * The issuer-triggered coupon/principal output is a plain enterprise output:
+ * the committed payment credential and no stake credential. Reject a base
+ * address at build time rather than produce a transaction the on-chain
+ * third-party logic rejects.
+ */
+function assertEnterpriseAddress(address: string): void {
+  const parsed = deserializeAddress(address);
+  if (
+    parsed.stakeCredentialHash !== "" ||
+    parsed.stakeScriptCredentialHash !== ""
+  ) {
+    throw new Error(
+      "The issuer payout address must be an enterprise address " +
+        "(no stake credential).",
+    );
+  }
+}
+
+/**
  * Apply a bond over a core deployment, in the documented dependency order:
  * transfer / third-party / vault-NFT policy → vault → minting logic →
  * `issuance_mint` (the governed `cipPolicy`) → coupon policy (`cntPolicy`).
@@ -249,7 +270,7 @@ export function applyBond(
     vaultNftCs,
     principal: config.principal,
   });
-  const issuanceMint = applyParams(deployment.issuanceMintCode, [
+  const issuanceMint = applyScript(deployment.issuanceMintCode, [
     credentialToData({ kind: "script", hash: scriptHashOf(issuance) }),
     paramsPolicy,
   ]);
@@ -311,32 +332,9 @@ export function nodeAddress(deployment: CoreDeployment): string {
 
 // ----------------------------------------------------------------- plumbing
 
+/** What every bond transaction reads: the deployed CIP-113 core. */
 export interface TxBase {
-  txBuilder: MeshTxBuilder;
   deployment: CoreDeployment;
-  funding: UTxO[];
-  collateral: UTxO;
-  changeAddress: string;
-}
-
-async function complete(base: TxBase, refs: UTxO[] = []): Promise<string> {
-  for (const ref of refs) {
-    base.txBuilder.readOnlyTxInReference(
-      ref.input.txHash,
-      ref.input.outputIndex,
-    );
-  }
-  const tx = await base.txBuilder
-    .txInCollateral(
-      base.collateral.input.txHash,
-      base.collateral.input.outputIndex,
-      base.collateral.output.amount,
-      base.collateral.output.address,
-    )
-    .changeAddress(base.changeAddress)
-    .selectUtxosFrom(base.funding)
-    .complete();
-  return tx;
 }
 
 /** The certificate holder's credential from its hash (+ script flag). */
@@ -346,24 +344,37 @@ function holderCredential(hash: string, isScript = false) {
     : ({ kind: "key", hash } as const);
 }
 
+/** A withdraw-0 of `script` with `redeemer` (data, or a function of the tx). */
 function w0(
-  tb: MeshTxBuilder,
-  d: CoreDeployment,
   script: PlutusScript,
-  redeemer: Data,
-): void {
-  tb.withdrawalPlutusScriptV3()
-    .withdrawal(rewardAddressOf(scriptHashOf(script), d.config.networkId), "0")
-    .withdrawalScript(script.code)
-    .withdrawalRedeemerValue(redeemer, "Mesh", EX_UNITS);
+  redeemer: Data | ((tx: RedeemerContext) => Data),
+): PartEntry {
+  return withdrawal.plutus({
+    script,
+    redeemer: { data: redeemer },
+    amount: 0n,
+  });
 }
 
 /**
  * Index of `programmable_logic_global` in the ledger's complete withdrawal
- * set. Pass every withdrawal key the transaction carries: the PLB redeemer
- * witnesses PLG's position in the full set, not just the transfer chain.
+ * set: the given chain plus the authorizer's entry, when the credential is
+ * authorized by a script. The PLB redeemer witnesses PLG's position in the
+ * full set, which the redeemer context does not expose, so it is derived here
+ * from the same withdrawals the parts add.
  */
-function wdrlIdxOf(d: CoreDeployment, keys: WithdrawalKey[]): number {
+function wdrlIdxOf(
+  d: CoreDeployment,
+  chain: PlutusScript[],
+  credential: Credential,
+  authorizer: ScriptAuthorizer | undefined,
+): number {
+  const keys: WithdrawalKey[] = chain.map((s) => ({
+    hash: scriptHashOf(s),
+    isScript: true,
+  }));
+  const hash = authorizerScriptHash(credential, authorizer);
+  if (hash !== undefined) keys.push({ hash, isScript: true });
   const unique = new Map<string, WithdrawalKey>();
   for (const key of keys) {
     unique.set(`${key.isScript}:${key.hash.toLowerCase()}`, key);
@@ -374,106 +385,57 @@ function wdrlIdxOf(d: CoreDeployment, keys: WithdrawalKey[]): number {
   });
 }
 
-/** Withdrawal keys of the given withdraw-0 scripts. */
-function withdrawalKeys(scripts: PlutusScript[]): WithdrawalKey[] {
-  return scripts.map((s) => ({ hash: scriptHashOf(s), isScript: true }));
+/** Spend a PLB-custodied certificate; the redeemer points at the params ref. */
+function plbSpend(d: CoreDeployment, utxo: UTxO, wdrlIdx: number): PartEntry {
+  return spend.plutus({
+    utxo,
+    script: d.core.programmableLogicBase,
+    redeemer: {
+      data: (tx) =>
+        baseSpendRedeemer(tx.referenceInput(d.refs.protocolParams), wdrlIdx),
+    },
+  });
 }
 
-/**
- * The transaction's complete withdrawal set: the given chain plus the
- * authorizer's entry, when the credential is authorized by a script. The
- * ledger orders withdrawals canonically, so index-bearing redeemers must count
- * the authorizer's withdraw-0 too.
- */
-function fullWithdrawalKeys(
-  chain: PlutusScript[],
-  credential: Credential,
-  authorizer: ScriptAuthorizer | undefined,
-): WithdrawalKey[] {
-  const keys = withdrawalKeys(chain);
-  const hash = authorizerScriptHash(credential, authorizer);
-  if (hash !== undefined) keys.push({ hash, isScript: true });
-  return keys;
+function vaultSpend(bond: Bond, utxo: UTxO, redeemer: Data): PartEntry {
+  return spend.plutus({
+    utxo,
+    script: bond.vault,
+    redeemer: { data: redeemer },
+  });
 }
 
-/**
- * The transaction's complete reference-input set, canonically sorted,
- * including the authorizer's reference UTxO when it has one.
- */
-function fullReferences(
-  refs: UTxO[],
-  authorizer: ScriptAuthorizer | undefined,
-): UTxO[] {
-  const reference = authorizerReference(authorizer);
-  return sortReferenceInputs(reference ? [...refs, reference] : refs);
-}
-
-function plbSpend(
-  tb: MeshTxBuilder,
+/** Mint or burn certificate names; the redeemer points at the params ref. */
+function mintCertificates(
   d: CoreDeployment,
-  utxo: UTxO,
-  paramsIdx: number,
-  wdrlIdx: number,
-): void {
-  tb.inputForEvaluation(utxo);
-  const s = tb
-    .spendingPlutusScriptV3()
-    .txIn(
-      utxo.input.txHash,
-      utxo.input.outputIndex,
-      utxo.output.amount,
-      utxo.output.address,
-    );
-  s.txInInlineDatumPresent();
-  s.txInRedeemerValue(
-    baseSpendRedeemer(paramsIdx, wdrlIdx),
-    "Mesh",
-    EX_UNITS,
-  ).txInScript(d.core.programmableLogicBase.code);
+  bond: Bond,
+  assets: Record<string, bigint>,
+): PartEntry {
+  return mint.plutus({
+    script: bond.issuanceMint,
+    redeemer: {
+      data: (tx) =>
+        issuanceMintRedeemer(tx.referenceInput(d.refs.protocolParams)),
+    },
+    assets,
+  });
 }
 
-function vaultSpend(
-  tb: MeshTxBuilder,
-  bond: Bond,
-  utxo: UTxO,
-  redeemer: Data,
-): void {
-  tb.inputForEvaluation(utxo);
-  const s = tb
-    .spendingPlutusScriptV3()
-    .txIn(
-      utxo.input.txHash,
-      utxo.input.outputIndex,
-      utxo.output.amount,
-      utxo.output.address,
-    );
-  s.txInInlineDatumPresent();
-  s.txInRedeemerValue(redeemer, "Mesh", EX_UNITS).txInScript(bond.vault.code);
+function mintCoupons(bond: Bond, assets: Record<string, bigint>): PartEntry {
+  return mint.plutus({
+    script: bond.couponPolicy,
+    redeemer: { data: unitRedeemer() },
+    assets,
+  });
 }
 
-function mintCertificate(
-  tb: MeshTxBuilder,
-  bond: Bond,
-  paramsIdx: number,
-  name: string,
-  quantity: string,
-): void {
-  tb.mintPlutusScriptV3()
-    .mint(quantity, bond.cipPolicy, name)
-    .mintRedeemerValue(issuanceMintRedeemer(paramsIdx), "Mesh", EX_UNITS)
-    .mintingScript(bond.issuanceMint.code);
-}
-
-function mintCoupon(
-  tb: MeshTxBuilder,
-  bond: Bond,
-  name: string,
-  quantity: string,
-): void {
-  tb.mintPlutusScriptV3()
-    .mint(quantity, bond.cntPolicy, name)
-    .mintRedeemerValue(unitRedeemer(), "Mesh", EX_UNITS)
-    .mintingScript(bond.couponPolicy.code);
+/** The issuance-logic withdraw-0 proving the bond's registry node by ref. */
+function issuanceLogicW0(d: CoreDeployment, bond: Bond, node: UTxO): PartEntry {
+  return w0(d.core.issuanceLogic, (tx) =>
+    issuanceLogicRedeemer([
+      { policy: bond.cipPolicy, index: tx.referenceInput(node), proof: "ref" },
+    ]),
+  );
 }
 
 function lovelace(quantity: bigint): Asset {
@@ -513,31 +475,27 @@ export interface CreateVaultParams extends TxBase {
 }
 
 /** Mint the vault NFT into a newly funded vault UTxO (§3.1, I10). */
-export async function buildCreateVaultTx(
-  p: CreateVaultParams,
-): Promise<string> {
-  const { deployment: d, bond: b } = p;
-  const tb = p.txBuilder;
-
-  applyAuthorization(
-    tb,
-    b.config.authority ?? b.config.issuer,
-    p.authorizer,
-    d.config.networkId,
-  );
-
-  tb.mintPlutusScriptV3()
-    .mint("1", b.vaultNftCs, b.config.vaultNftName)
-    .mintRedeemerValue(unitRedeemer(), "Mesh", EX_UNITS)
-    .mintingScript(b.vaultNft.code);
-
-  tb.txOut(vaultAddress(b), [
-    lovelace(p.vaultAda),
-    { unit: b.vaultNftCs + b.config.vaultNftName, quantity: "1" },
-  ]);
-  tb.txOutInlineDatumValue(vaultDatumToData({ cntPolicy: b.cntPolicy }));
-
-  return complete(p);
+export function createVaultParts(p: CreateVaultParams): PartEntry[] {
+  const b = p.bond;
+  return [
+    authorizationParts(b.config.authority ?? b.config.issuer, p.authorizer),
+    mint.plutus({
+      script: b.vaultNft,
+      redeemer: { data: unitRedeemer() },
+      assets: { [b.config.vaultNftName]: 1n },
+    }),
+    output({
+      address: vaultAddress(b),
+      value: [
+        lovelace(p.vaultAda),
+        { unit: b.vaultNftCs + b.config.vaultNftName, quantity: "1" },
+      ],
+      datum: {
+        type: "inline",
+        data: vaultDatumToData({ cntPolicy: b.cntPolicy }),
+      },
+    }),
+  ];
 }
 
 // --------------------------------------------------------------- register
@@ -551,64 +509,50 @@ export interface RegisterParams extends TxBase {
 }
 
 /** Registry insert (§4.1): pin the node stance; mint no certificate. */
-export async function buildRegisterTx(p: RegisterParams): Promise<string> {
+export function registerParts(p: RegisterParams): PartEntry[] {
   const { deployment: d, bond: b } = p;
-  const tb = p.txBuilder;
-
-  applyAuthorization(tb, b.config.issuer, p.authorizer, d.config.networkId);
-
-  tb.inputForEvaluation(p.covering);
-  tb.spendingPlutusScriptV3()
-    .txIn(
-      p.covering.input.txHash,
-      p.covering.input.outputIndex,
-      p.covering.output.amount,
-      p.covering.output.address,
-    )
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(unitRedeemer(), "Mesh", EX_UNITS)
-    .txInScript(d.core.registry.code);
-
-  tb.mintPlutusScriptV3()
-    .mint("1", d.core.registryNodeCs, b.cipPolicy)
-    .mintRedeemerValue(
-      registryInsertRedeemer(b.cipPolicy, {
-        kind: "script",
-        hash: scriptHashOf(b.issuance),
-      }),
-      "Mesh",
-      EX_UNITS,
-    )
-    .mintingScript(d.core.registry.code);
-
-  w0(tb, d, b.issuance, mintingActionToData("Register"));
 
   // The covering node is re-emitted pointing at the new key, then the new node.
-  tb.txOut(nodeAddress(d), [
-    lovelace(MIN_ADA),
-    { unit: d.core.registryNodeCs + p.coveringNode.key, quantity: "1" },
-  ]);
-  tb.txOutInlineDatumValue(
-    registryNodeToData({ ...p.coveringNode, next: b.cipPolicy }),
-  );
+  const nextNode: RegistryNode = {
+    key: b.cipPolicy,
+    next: p.coveringNode.next,
+    mintingLogic: { kind: "script", hash: scriptHashOf(b.issuance) },
+    transferLogic: { kind: "script", hash: scriptHashOf(b.transfer) },
+    thirdPartyLogic: { kind: "script", hash: scriptHashOf(b.thirdParty) },
+    unfrackingLogic: EMPTY_VKEY,
+    globalStateCs: "",
+  };
 
-  tb.txOut(nodeAddress(d), [
-    lovelace(MIN_ADA),
-    { unit: d.core.registryNodeCs + b.cipPolicy, quantity: "1" },
-  ]);
-  tb.txOutInlineDatumValue(
-    registryNodeToData({
-      key: b.cipPolicy,
-      next: p.coveringNode.next,
-      mintingLogic: { kind: "script", hash: scriptHashOf(b.issuance) },
-      transferLogic: { kind: "script", hash: scriptHashOf(b.transfer) },
-      thirdPartyLogic: { kind: "script", hash: scriptHashOf(b.thirdParty) },
-      unfrackingLogic: EMPTY_VKEY,
-      globalStateCs: "",
+  return [
+    authorizationParts(b.config.issuer, p.authorizer),
+    spend.plutus({
+      utxo: p.covering,
+      script: d.core.registry,
+      redeemer: { data: unitRedeemer() },
     }),
-  );
-
-  return complete(p, [d.refs.cborHex]);
+    mint.plutus({
+      script: d.core.registry,
+      redeemer: {
+        data: registryInsertRedeemer(b.cipPolicy, {
+          kind: "script",
+          hash: scriptHashOf(b.issuance),
+        }),
+      },
+      assets: { [b.cipPolicy]: 1n },
+    }),
+    w0(b.issuance, mintingActionToData("Register")),
+    [{ ...p.coveringNode, next: b.cipPolicy }, nextNode].map((node) =>
+      output({
+        address: nodeAddress(d),
+        value: [
+          lovelace(MIN_ADA),
+          { unit: d.core.registryNodeCs + node.key, quantity: "1" },
+        ],
+        datum: { type: "inline", data: registryNodeToData(node) },
+      }),
+    ),
+    referenceInput({ utxo: d.refs.cborHex }),
+  ];
 }
 
 // ---------------------------------------------------------------- deposit
@@ -620,57 +564,50 @@ export interface BondDepositParams extends TxBase {
   /** The certificate's stake credential (the depositor). */
   depositorStakeHash: string;
   depositorIsScript?: boolean;
-  /** POSIX-ms start; must equal the upper bound of the tx validity range. */
+  /**
+   * POSIX-ms start, which must equal the upper bound of the tx validity
+   * range: the transaction is valid until `start`. It must be the start of a
+   * slot (`slotStart(txBuilder, time)` gives one), or the builder rounds the
+   * bound down and the validator rejects the deposit.
+   */
   start: number;
-  /** Slot whose validity upper bound is exactly `start`. */
-  validHereafterSlot: number;
 }
 
 /** Unit deposit (§4.2): vault gains the principal; mint certificate step 0. */
-export async function buildBondDepositTx(
-  p: BondDepositParams,
-): Promise<string> {
+export function bondDepositParts(p: BondDepositParams): PartEntry[] {
   const { deployment: d, bond: b } = p;
-  const tb = p.txBuilder;
-
-  const refs = sortReferenceInputs([d.refs.protocolParams, p.node]);
-  const paramsIdx = referenceIndexOf(refs, d.refs.protocolParams);
-  const nodeIdx = referenceIndexOf(refs, p.node);
-
-  vaultSpend(tb, b, p.vault, vaultDepositRedeemer());
-
-  mintCertificate(tb, b, paramsIdx, stepName(0), "1");
-
-  w0(tb, d, b.issuance, mintingActionToData("Deposit"));
-  w0(
-    tb,
-    d,
-    d.core.issuanceLogic,
-    issuanceLogicRedeemer([
-      { policy: b.cipPolicy, index: nodeIdx, proof: "ref" },
-    ]),
-  );
-
-  // Vault continuation: same address/datum/NFT, +principal.
-  tb.txOut(
-    p.vault.output.address,
-    addLovelace(p.vault.output.amount, BigInt(b.config.principal)),
-  );
-  tb.txOutInlineDatumValue(vaultDatumToData({ cntPolicy: b.cntPolicy }));
-
   const datum: CertificateDatum = {
     start: p.start,
     commit: null,
     cntPolicy: b.cntPolicy,
   };
-  tb.txOut(plbAddress(d, p.depositorStakeHash, p.depositorIsScript), [
-    lovelace(MIN_ADA),
-    { unit: b.cipPolicy + stepName(0), quantity: "1" },
-  ]);
-  tb.txOutInlineDatumValue(certificateDatumToData(datum));
 
-  tb.invalidHereafter(p.validHereafterSlot);
-  return complete(p, refs);
+  return [
+    vaultSpend(b, p.vault, vaultDepositRedeemer()),
+    mintCertificates(d, b, { [stepName(0)]: 1n }),
+    w0(b.issuance, mintingActionToData("Deposit")),
+    issuanceLogicW0(d, b, p.node),
+    // Vault continuation: same address/datum/NFT, +principal.
+    output({
+      address: p.vault.output.address,
+      value: addLovelace(p.vault.output.amount, BigInt(b.config.principal)),
+      datum: {
+        type: "inline",
+        data: vaultDatumToData({ cntPolicy: b.cntPolicy }),
+      },
+    }),
+    output({
+      address: plbAddress(d, p.depositorStakeHash, p.depositorIsScript),
+      value: [
+        lovelace(MIN_ADA),
+        { unit: b.cipPolicy + stepName(0), quantity: "1" },
+      ],
+      datum: { type: "inline", data: certificateDatumToData(datum) },
+    }),
+    referenceInput({ utxo: d.refs.protocolParams }),
+    referenceInput({ utxo: p.node }),
+    validity({ until: p.start }),
+  ];
 }
 
 // -------------------------------------------------------------- vault top-up
@@ -687,23 +624,22 @@ export interface VaultTopUpParams extends TxBase {
  * carrying address, datum, NFT and other assets unchanged. This is the escrow
  * funding path — there is no owner withdrawal.
  */
-export async function buildVaultTopUpTx(p: VaultTopUpParams): Promise<string> {
-  const { bond: b } = p;
-  const tb = p.txBuilder;
-
+export function vaultTopUpParts(p: VaultTopUpParams): PartEntry[] {
+  const b = p.bond;
   if (p.amount <= 0n) {
     throw new Error(`Vault top-up amount must be positive, got ${p.amount}.`);
   }
-
-  vaultSpend(tb, b, p.vault, vaultTopUpRedeemer());
-
-  tb.txOut(
-    p.vault.output.address,
-    addLovelace(p.vault.output.amount, p.amount),
-  );
-  tb.txOutInlineDatumValue(vaultDatumToData({ cntPolicy: b.cntPolicy }));
-
-  return complete(p);
+  return [
+    vaultSpend(b, p.vault, vaultTopUpRedeemer()),
+    output({
+      address: p.vault.output.address,
+      value: addLovelace(p.vault.output.amount, p.amount),
+      datum: {
+        type: "inline",
+        data: vaultDatumToData({ cntPolicy: b.cntPolicy }),
+      },
+    }),
+  ];
 }
 
 // ---------------------------------------------------- transfer / authorize
@@ -720,30 +656,44 @@ export interface TransferTxParams extends TxBase {
   authorizer?: ScriptAuthorizer;
 }
 
+/** The transfer-path withdraw-0s: PLG dispatch, core transfer, bond transfer. */
+function transferChainParts(
+  d: CoreDeployment,
+  b: Bond,
+  node: UTxO,
+): PartEntry[] {
+  return [
+    w0(d.core.programmableLogicGlobal, transferAct()),
+    w0(d.core.transfer, (tx) =>
+      transferRedeemer([{ nodeIdx: tx.referenceInput(node) }]),
+    ),
+    w0(b.transfer, moveRedeemer()),
+  ];
+}
+
 /** Plain transfer or owner change (§4.3): name and state preserved. */
-export async function buildTransferTx(p: TransferTxParams): Promise<string> {
+export function transferParts(p: TransferTxParams): PartEntry[] {
   const { deployment: d, bond: b } = p;
-  const tb = p.txBuilder;
-
   const holder = holderCredential(p.holderStakeHash, p.holderIsScript);
-  const refs = fullReferences([d.refs.protocolParams, p.node], p.authorizer);
-  const paramsIdx = referenceIndexOf(refs, d.refs.protocolParams);
-  const nodeIdx = referenceIndexOf(refs, p.node);
+  const wdrlIdx = wdrlIdxOf(
+    d,
+    [d.core.programmableLogicGlobal, d.core.transfer, b.transfer],
+    holder,
+    p.authorizer,
+  );
 
-  const chain = [d.core.programmableLogicGlobal, d.core.transfer, b.transfer];
-  const wdrlIdx = wdrlIdxOf(d, fullWithdrawalKeys(chain, holder, p.authorizer));
-
-  plbSpend(tb, d, p.certificate, paramsIdx, wdrlIdx);
-  w0(tb, d, d.core.programmableLogicGlobal, transferAct());
-  w0(tb, d, d.core.transfer, transferRedeemer([{ nodeIdx }]));
-  w0(tb, d, b.transfer, moveRedeemer());
-
-  applyAuthorization(tb, holder, p.authorizer, d.config.networkId);
-
-  tb.txOut(p.recipientAddress, p.certificate.output.amount);
-  tb.txOutInlineDatumValue(certificateDatumToData(p.outputDatum));
-
-  return complete(p, refs);
+  return [
+    plbSpend(d, p.certificate, wdrlIdx),
+    transferChainParts(d, b, p.node),
+    authorizationParts(holder, p.authorizer),
+    output({
+      address: p.recipientAddress,
+      value: p.certificate.output.amount,
+      datum: { type: "inline", data: certificateDatumToData(p.outputDatum) },
+    }),
+    referenceInput({ utxo: d.refs.protocolParams }),
+    referenceInput({ utxo: p.node }),
+  ];
 }
 
 export interface AuthorizeTxParams extends TxBase {
@@ -757,16 +707,41 @@ export interface AuthorizeTxParams extends TxBase {
   holderStakeHash: string;
   holderIsScript?: boolean;
   authorizer?: ScriptAuthorizer;
+  /**
+   * Required (`true`) to commit a script credential. Issuer-triggered payouts
+   * are datum-less outputs (I9), and a Plutus V1/V2 script can never spend an
+   * output without a datum, so those payouts would be locked forever. Set
+   * this only after checking that the committed script is a native or Plutus
+   * V3 script that accepts a missing datum. The hash alone does not reveal the
+   * script's language, so the builder cannot check this itself.
+   */
+  scriptCommitSpendsWithoutDatum?: boolean;
+}
+
+/**
+ * A committed script credential must be able to spend the datum-less outputs
+ * the issuer-triggered paths produce. Reject a script commit unless the caller
+ * has explicitly confirmed it; key commits and revocations always pass.
+ */
+function assertCommitSpendsWithoutDatum(p: AuthorizeTxParams): void {
+  if (
+    p.commit?.kind === "script" &&
+    p.scriptCommitSpendsWithoutDatum !== true
+  ) {
+    throw new Error(
+      "Committing a script credential requires scriptCommitSpendsWithoutDatum: " +
+        "true. Issuer-triggered payouts carry no datum, so a Plutus V1/V2 " +
+        "script could never spend them; commit only a native or Plutus V3 " +
+        "script that accepts a missing datum.",
+    );
+  }
 }
 
 /** Self-transfer opt-in/revoke (§4.4): same stake, `commit` written. */
-export async function buildAuthorizeTx(p: AuthorizeTxParams): Promise<string> {
-  return buildTransferTx({
-    txBuilder: p.txBuilder,
+export function authorizeParts(p: AuthorizeTxParams): PartEntry[] {
+  assertCommitSpendsWithoutDatum(p);
+  return transferParts({
     deployment: p.deployment,
-    funding: p.funding,
-    collateral: p.collateral,
-    changeAddress: p.changeAddress,
     bond: p.bond,
     node: p.node,
     certificate: p.certificate,
@@ -779,6 +754,9 @@ export async function buildAuthorizeTx(p: AuthorizeTxParams): Promise<string> {
 }
 
 // ------------------------------------------------------------- coupon claim
+
+/** Label of the third-party path's paired output (the core's `outputs_start_idx`). */
+const PAIRED_OUTPUT = "paired";
 
 export interface ClaimOwnerParams extends TxBase {
   bond: Bond;
@@ -793,67 +771,8 @@ export interface ClaimOwnerParams extends TxBase {
   holderStakeHash: string;
   holderIsScript?: boolean;
   authorizer?: ScriptAuthorizer;
-  /** Slot whose validity lower bound reaches `start + k*interval`. */
-  validFromSlot: number;
-}
-
-/** Owner-signed coupon claim (§4.5): advance `k-1 -> k` + coupon mint. */
-export async function buildClaimOwnerTx(p: ClaimOwnerParams): Promise<string> {
-  const { deployment: d, bond: b } = p;
-  const tb = p.txBuilder;
-
-  const holder = holderCredential(p.holderStakeHash, p.holderIsScript);
-  const refs = fullReferences([d.refs.protocolParams, p.node], p.authorizer);
-  const paramsIdx = referenceIndexOf(refs, d.refs.protocolParams);
-  const nodeIdx = referenceIndexOf(refs, p.node);
-
-  const chain = [
-    d.core.programmableLogicGlobal,
-    d.core.transfer,
-    b.transfer,
-    b.issuance,
-    d.core.issuanceLogic,
-  ];
-  const wdrlIdx = wdrlIdxOf(d, fullWithdrawalKeys(chain, holder, p.authorizer));
-
-  plbSpend(tb, d, p.certificate, paramsIdx, wdrlIdx);
-
-  mintCertificate(tb, b, paramsIdx, stepName(p.step - 1), "-1");
-  mintCertificate(tb, b, paramsIdx, stepName(p.step), "1");
-  mintCoupon(tb, b, couponName(b.config.amounts[p.step - 1]), "1");
-
-  w0(tb, d, d.core.programmableLogicGlobal, transferAct());
-  w0(tb, d, d.core.transfer, transferRedeemer([{ nodeIdx }]));
-  w0(tb, d, b.transfer, moveRedeemer());
-  w0(tb, d, b.issuance, mintingActionToData("Advance"));
-  w0(
-    tb,
-    d,
-    d.core.issuanceLogic,
-    issuanceLogicRedeemer([
-      { policy: b.cipPolicy, index: nodeIdx, proof: "ref" },
-    ]),
-  );
-
-  applyAuthorization(tb, holder, p.authorizer, d.config.networkId);
-
-  // Certificate continuation (name advanced, datum preserved).
-  tb.txOut(p.certificate.output.address, [
-    lovelace(MIN_ADA),
-    { unit: b.cipPolicy + stepName(p.step), quantity: "1" },
-  ]);
-  tb.txOutInlineDatumValue(certificateDatumToData(p.datum));
-
-  tb.txOut(p.couponAddress, [
-    lovelace(MIN_ADA),
-    {
-      unit: b.cntPolicy + couponName(b.config.amounts[p.step - 1]),
-      quantity: "1",
-    },
-  ]);
-
-  tb.invalidBefore(p.validFromSlot);
-  return complete(p, refs);
+  /** POSIX ms the transaction is valid from; must reach `start + k*interval`. */
+  validFrom: number;
 }
 
 export interface ClaimIssuerParams extends TxBase {
@@ -862,80 +781,140 @@ export interface ClaimIssuerParams extends TxBase {
   certificate: UTxO;
   step: number;
   datum: CertificateDatum;
-  /** The committed payout address (payment credential = `commit`). */
+  /**
+   * The committed payout address: an enterprise address whose payment
+   * credential is `commit` (no stake credential, no datum, no reference
+   * script on the coupon output).
+   */
   payoutAddress: string;
   authorizer?: ScriptAuthorizer;
-  validFromSlot: number;
+  /** POSIX ms the transaction is valid from; must reach `start + k*interval`. */
+  validFrom: number;
+}
+
+/**
+ * The parts §4.5 claims and §4.7 graduations share: spend the certificate
+ * through PLB, run the owner (transfer) or issuer (third-party) chain plus
+ * the issuance withdraw-0s, authorize, and read params + node. The paths
+ * differ in who signs and in the outputs and mints, which the callers add.
+ */
+function certificateActionParts(p: {
+  deployment: CoreDeployment;
+  bond: Bond;
+  node: UTxO;
+  certificate: UTxO;
+  authorizer?: ScriptAuthorizer;
+  holderStakeHash?: string;
+  holderIsScript?: boolean;
+  /** `transfer` = owner-signed; `thirdParty` = issuer-triggered. */
+  kind: "transfer" | "thirdParty";
+  action: "Advance" | "Retire";
+  validFrom: number;
+}): PartEntry[] {
+  const { deployment: d, bond: b } = p;
+  const credential =
+    p.kind === "transfer"
+      ? holderCredential(p.holderStakeHash ?? "", p.holderIsScript)
+      : b.config.issuer;
+  const spendLogic =
+    p.kind === "transfer" ? d.core.transfer : d.core.thirdParty;
+  const bondLogic = p.kind === "transfer" ? b.transfer : b.thirdParty;
+  const wdrlIdx = wdrlIdxOf(
+    d,
+    [
+      d.core.programmableLogicGlobal,
+      spendLogic,
+      bondLogic,
+      b.issuance,
+      d.core.issuanceLogic,
+    ],
+    credential,
+    p.authorizer,
+  );
+
+  return [
+    plbSpend(d, p.certificate, wdrlIdx),
+    p.kind === "transfer"
+      ? transferChainParts(d, b, p.node)
+      : [
+          w0(d.core.programmableLogicGlobal, thirdPartyAct()),
+          w0(d.core.thirdParty, (tx) =>
+            thirdPartyRedeemer(
+              tx.referenceInput(p.node),
+              tx.output(PAIRED_OUTPUT),
+            ),
+          ),
+          w0(b.thirdParty, triggerRedeemer()),
+        ],
+    w0(b.issuance, mintingActionToData(p.action)),
+    issuanceLogicW0(d, b, p.node),
+    authorizationParts(credential, p.authorizer),
+    referenceInput({ utxo: d.refs.protocolParams }),
+    referenceInput({ utxo: p.node }),
+    validity({ from: p.validFrom }),
+  ];
+}
+
+/** The coupon output of a claim or graduation. */
+function couponOutput(b: Bond, address: string, amount: number): PartEntry {
+  return output({
+    address,
+    value: [
+      lovelace(MIN_ADA),
+      { unit: b.cntPolicy + couponName(amount), quantity: "1" },
+    ],
+  });
+}
+
+/** Owner-signed coupon claim (§4.5): advance `k-1 -> k` + coupon mint. */
+export function claimOwnerParts(p: ClaimOwnerParams): PartEntry[] {
+  const b = p.bond;
+  const amount = b.config.amounts[p.step - 1];
+  return [
+    certificateActionParts({ ...p, kind: "transfer", action: "Advance" }),
+    mintCertificates(p.deployment, b, {
+      [stepName(p.step - 1)]: -1n,
+      [stepName(p.step)]: 1n,
+    }),
+    mintCoupons(b, { [couponName(amount)]: 1n }),
+    // Certificate continuation (name advanced, datum preserved).
+    output({
+      address: p.certificate.output.address,
+      value: [
+        lovelace(MIN_ADA),
+        { unit: b.cipPolicy + stepName(p.step), quantity: "1" },
+      ],
+      datum: { type: "inline", data: certificateDatumToData(p.datum) },
+    }),
+    couponOutput(b, p.couponAddress, amount),
+  ];
 }
 
 /** Issuer-triggered coupon claim (§4.5): third-party spend, coupon to `pay`. */
-export async function buildClaimIssuerTx(
-  p: ClaimIssuerParams,
-): Promise<string> {
-  const { deployment: d, bond: b } = p;
-  const tb = p.txBuilder;
-
-  const refs = fullReferences([d.refs.protocolParams, p.node], p.authorizer);
-  const paramsIdx = referenceIndexOf(refs, d.refs.protocolParams);
-  const nodeIdx = referenceIndexOf(refs, p.node);
-
-  const chain = [
-    d.core.programmableLogicGlobal,
-    d.core.thirdParty,
-    b.thirdParty,
-    b.issuance,
-    d.core.issuanceLogic,
+export function claimIssuerParts(p: ClaimIssuerParams): PartEntry[] {
+  const b = p.bond;
+  assertEnterpriseAddress(p.payoutAddress);
+  const amount = b.config.amounts[p.step - 1];
+  return [
+    certificateActionParts({ ...p, kind: "thirdParty", action: "Advance" }),
+    mintCertificates(p.deployment, b, {
+      [stepName(p.step - 1)]: -1n,
+      [stepName(p.step)]: 1n,
+    }),
+    mintCoupons(b, { [couponName(amount)]: 1n }),
+    // Paired continuation: same address and datum; the core third-party rule
+    // keeps the spent UTxO's lovelace and unrelated assets, so the value is
+    // the input's with only the certificate name swapped.
+    output({
+      label: PAIRED_OUTPUT,
+      address: p.certificate.output.address,
+      value: p.certificate.output.amount
+        .filter((a) => a.unit !== b.cipPolicy + stepName(p.step - 1))
+        .concat([{ unit: b.cipPolicy + stepName(p.step), quantity: "1" }]),
+      datum: { type: "inline", data: certificateDatumToData(p.datum) },
+    }),
+    couponOutput(b, p.payoutAddress, amount),
   ];
-  const wdrlIdx = wdrlIdxOf(
-    d,
-    fullWithdrawalKeys(chain, b.config.issuer, p.authorizer),
-  );
-
-  plbSpend(tb, d, p.certificate, paramsIdx, wdrlIdx);
-
-  mintCertificate(tb, b, paramsIdx, stepName(p.step - 1), "-1");
-  mintCertificate(tb, b, paramsIdx, stepName(p.step), "1");
-  mintCoupon(tb, b, couponName(b.config.amounts[p.step - 1]), "1");
-
-  w0(tb, d, d.core.programmableLogicGlobal, thirdPartyAct());
-  // The pair output (the next certificate) is the first output.
-  w0(tb, d, d.core.thirdParty, thirdPartyRedeemer(nodeIdx, 0));
-  w0(tb, d, b.thirdParty, triggerRedeemer());
-  w0(tb, d, b.issuance, mintingActionToData("Advance"));
-  w0(
-    tb,
-    d,
-    d.core.issuanceLogic,
-    issuanceLogicRedeemer([
-      { policy: b.cipPolicy, index: nodeIdx, proof: "ref" },
-    ]),
-  );
-
-  applyAuthorization(tb, b.config.issuer, p.authorizer, d.config.networkId);
-
-  // Paired continuation: the next certificate, same address and datum. The
-  // core third-party rule requires the pair to keep at least the spent UTxO's
-  // lovelace and unrelated assets, so the continuation is built from the
-  // input value with only the certificate name swapped.
-  tb.txOut(
-    p.certificate.output.address,
-    p.certificate.output.amount
-      .filter((a) => a.unit !== b.cipPolicy + stepName(p.step - 1))
-      .concat([{ unit: b.cipPolicy + stepName(p.step), quantity: "1" }]),
-  );
-  tb.txOutInlineDatumValue(certificateDatumToData(p.datum));
-
-  // Coupon bound to the commitment.
-  tb.txOut(p.payoutAddress, [
-    lovelace(MIN_ADA),
-    {
-      unit: b.cntPolicy + couponName(b.config.amounts[p.step - 1]),
-      quantity: "1",
-    },
-  ]);
-
-  tb.invalidBefore(p.validFromSlot);
-  return complete(p, refs);
 }
 
 // -------------------------------------------------------------- redemption
@@ -953,51 +932,44 @@ export interface RedeemParams extends TxBase {
 }
 
 /** Burn-to-pay at the vault (§4.6): burn coupons, the vault pays them out. */
-export async function buildRedeemTx(p: RedeemParams): Promise<string> {
-  const { bond: b } = p;
-  const tb = p.txBuilder;
-
+export function redeemParts(p: RedeemParams): PartEntry[] {
+  const b = p.bond;
   const burned = couponValue(p.coupons, b.cntPolicy);
 
-  for (const coupon of p.coupons) {
-    tb.inputForEvaluation(coupon);
-    tb.txIn(
-      coupon.input.txHash,
-      coupon.input.outputIndex,
-      coupon.output.amount,
-      coupon.output.address,
-    );
-  }
-
   // Burn each coupon name (aggregate per name).
-  const byName = new Map<string, bigint>();
+  const byName: Record<string, bigint> = {};
   for (const coupon of p.coupons) {
     for (const a of coupon.output.amount) {
       if (a.unit.startsWith(b.cntPolicy) && a.unit.length > 56) {
         const name = a.unit.slice(56);
-        byName.set(name, (byName.get(name) ?? 0n) + BigInt(a.quantity));
+        byName[name] = (byName[name] ?? 0n) - BigInt(a.quantity);
       }
     }
   }
-  for (const [name, qty] of byName) {
-    mintCoupon(tb, b, name, "-" + qty.toString());
-  }
 
-  vaultSpend(tb, b, p.vault, redeemRedeemer(p.payouts));
-
-  // Payouts first (fresh destinations), then the vault continuation. A payout
-  // output still needs min-ADA: the excess over the named amount is covered by
-  // the payer's wallet, so the vault's loss stays exactly `burned`.
-  for (const payout of p.payouts) {
-    const value = payout.amount >= MIN_ADA ? payout.amount : MIN_ADA;
-    tb.txOut(payout.address, [lovelace(value)]);
-  }
-  tb.txOut(p.vault.output.address, addLovelace(p.vault.output.amount, -burned));
-  tb.txOutInlineDatumValue(
-    vaultDatumToData(p.vaultDatum ?? { cntPolicy: b.cntPolicy }),
-  );
-
-  return complete(p);
+  return [
+    p.coupons.map((utxo) => spend.pubKey({ utxo })),
+    Object.keys(byName).length > 0 && mintCoupons(b, byName),
+    vaultSpend(b, p.vault, redeemRedeemer(p.payouts)),
+    // Payouts first (fresh destinations), then the vault continuation. A
+    // payout output still needs min-ADA: the excess over the named amount is
+    // covered by the payer's wallet, so the vault's loss stays exactly
+    // `burned`.
+    p.payouts.map((payout) =>
+      output({
+        address: payout.address,
+        value: [lovelace(payout.amount >= MIN_ADA ? payout.amount : MIN_ADA)],
+      }),
+    ),
+    output({
+      address: p.vault.output.address,
+      value: addLovelace(p.vault.output.amount, -burned),
+      datum: {
+        type: "inline",
+        data: vaultDatumToData(p.vaultDatum ?? { cntPolicy: b.cntPolicy }),
+      },
+    }),
+  ];
 }
 
 // -------------------------------------------------------------- graduation
@@ -1013,57 +985,8 @@ export interface GraduateOwnerParams extends TxBase {
   holderStakeHash: string;
   holderIsScript?: boolean;
   authorizer?: ScriptAuthorizer;
-  validFromSlot: number;
-}
-
-/** Owner-signed retirement (§4.7): burn name `N`, mint the principal coupon. */
-export async function buildGraduateOwnerTx(
-  p: GraduateOwnerParams,
-): Promise<string> {
-  const { deployment: d, bond: b } = p;
-  const tb = p.txBuilder;
-
-  const holder = holderCredential(p.holderStakeHash, p.holderIsScript);
-  const refs = fullReferences([d.refs.protocolParams, p.node], p.authorizer);
-  const paramsIdx = referenceIndexOf(refs, d.refs.protocolParams);
-  const nodeIdx = referenceIndexOf(refs, p.node);
-
-  const chain = [
-    d.core.programmableLogicGlobal,
-    d.core.transfer,
-    b.transfer,
-    b.issuance,
-    d.core.issuanceLogic,
-  ];
-  const wdrlIdx = wdrlIdxOf(d, fullWithdrawalKeys(chain, holder, p.authorizer));
-
-  plbSpend(tb, d, p.certificate, paramsIdx, wdrlIdx);
-
-  mintCertificate(tb, b, paramsIdx, stepName(p.step), "-1");
-  mintCoupon(tb, b, couponName(b.config.principal), "1");
-
-  w0(tb, d, d.core.programmableLogicGlobal, transferAct());
-  w0(tb, d, d.core.transfer, transferRedeemer([{ nodeIdx }]));
-  w0(tb, d, b.transfer, moveRedeemer());
-  w0(tb, d, b.issuance, mintingActionToData("Retire"));
-  w0(
-    tb,
-    d,
-    d.core.issuanceLogic,
-    issuanceLogicRedeemer([
-      { policy: b.cipPolicy, index: nodeIdx, proof: "ref" },
-    ]),
-  );
-
-  applyAuthorization(tb, holder, p.authorizer, d.config.networkId);
-
-  tb.txOut(p.couponAddress, [
-    lovelace(MIN_ADA),
-    { unit: b.cntPolicy + couponName(b.config.principal), quantity: "1" },
-  ]);
-
-  tb.invalidBefore(p.validFromSlot);
-  return complete(p, refs);
+  /** POSIX ms the transaction is valid from. */
+  validFrom: number;
 }
 
 export interface GraduateIssuerParams extends TxBase {
@@ -1073,71 +996,47 @@ export interface GraduateIssuerParams extends TxBase {
   step: number;
   /** The certificate datum (the shell preserves it byte-for-byte). */
   datum: CertificateDatum;
+  /**
+   * The committed payout address: an enterprise address whose payment
+   * credential is `commit` (no stake credential, no datum, no reference
+   * script on the principal-coupon output).
+   */
   payoutAddress: string;
   authorizer?: ScriptAuthorizer;
-  validFromSlot: number;
+  /** POSIX ms the transaction is valid from. */
+  validFrom: number;
+}
+
+/** Owner-signed retirement (§4.7): burn name `N`, mint the principal coupon. */
+export function graduateOwnerParts(p: GraduateOwnerParams): PartEntry[] {
+  const b = p.bond;
+  return [
+    certificateActionParts({ ...p, kind: "transfer", action: "Retire" }),
+    mintCertificates(p.deployment, b, { [stepName(p.step)]: -1n }),
+    mintCoupons(b, { [couponName(b.config.principal)]: 1n }),
+    couponOutput(b, p.couponAddress, b.config.principal),
+  ];
 }
 
 /** Issuer-triggered retirement (§4.7): third-party burn + principal to `pay`. */
-export async function buildGraduateIssuerTx(
-  p: GraduateIssuerParams,
-): Promise<string> {
-  const { deployment: d, bond: b } = p;
-  const tb = p.txBuilder;
-
-  const refs = fullReferences([d.refs.protocolParams, p.node], p.authorizer);
-  const paramsIdx = referenceIndexOf(refs, d.refs.protocolParams);
-  const nodeIdx = referenceIndexOf(refs, p.node);
-
-  const chain = [
-    d.core.programmableLogicGlobal,
-    d.core.thirdParty,
-    b.thirdParty,
-    b.issuance,
-    d.core.issuanceLogic,
+export function graduateIssuerParts(p: GraduateIssuerParams): PartEntry[] {
+  const b = p.bond;
+  assertEnterpriseAddress(p.payoutAddress);
+  return [
+    certificateActionParts({ ...p, kind: "thirdParty", action: "Retire" }),
+    mintCertificates(p.deployment, b, { [stepName(p.step)]: -1n }),
+    mintCoupons(b, { [couponName(b.config.principal)]: 1n }),
+    // Ghost shell: paired continuation keeps address, datum, and — per the
+    // core third-party rule — the spent UTxO's lovelace and unrelated assets,
+    // with only the certificate removed.
+    output({
+      label: PAIRED_OUTPUT,
+      address: p.certificate.output.address,
+      value: p.certificate.output.amount.filter(
+        (a) => a.unit !== b.cipPolicy + stepName(p.step),
+      ),
+      datum: { type: "inline", data: certificateDatumToData(p.datum) },
+    }),
+    couponOutput(b, p.payoutAddress, b.config.principal),
   ];
-  const wdrlIdx = wdrlIdxOf(
-    d,
-    fullWithdrawalKeys(chain, b.config.issuer, p.authorizer),
-  );
-
-  plbSpend(tb, d, p.certificate, paramsIdx, wdrlIdx);
-
-  mintCertificate(tb, b, paramsIdx, stepName(p.step), "-1");
-  mintCoupon(tb, b, couponName(b.config.principal), "1");
-
-  w0(tb, d, d.core.programmableLogicGlobal, thirdPartyAct());
-  // The pair output (the certificate-less shell) is the first output.
-  w0(tb, d, d.core.thirdParty, thirdPartyRedeemer(nodeIdx, 0));
-  w0(tb, d, b.thirdParty, triggerRedeemer());
-  w0(tb, d, b.issuance, mintingActionToData("Retire"));
-  w0(
-    tb,
-    d,
-    d.core.issuanceLogic,
-    issuanceLogicRedeemer([
-      { policy: b.cipPolicy, index: nodeIdx, proof: "ref" },
-    ]),
-  );
-
-  applyAuthorization(tb, b.config.issuer, p.authorizer, d.config.networkId);
-
-  // Ghost shell: the paired continuation preserves address and datum, and —
-  // per the core third-party rule — the spent UTxO's lovelace and unrelated
-  // assets, with only the certificate removed.
-  tb.txOut(
-    p.certificate.output.address,
-    p.certificate.output.amount.filter(
-      (a) => a.unit !== b.cipPolicy + stepName(p.step),
-    ),
-  );
-  tb.txOutInlineDatumValue(certificateDatumToData(p.datum));
-
-  tb.txOut(p.payoutAddress, [
-    lovelace(MIN_ADA),
-    { unit: b.cntPolicy + couponName(b.config.principal), quantity: "1" },
-  ]);
-
-  tb.invalidBefore(p.validFromSlot);
-  return complete(p, refs);
 }

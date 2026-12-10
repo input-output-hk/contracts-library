@@ -1,0 +1,137 @@
+---
+/**
+ * Browser behaviour for content that Markdown cannot express on its own:
+ * the tab groups built by `remark-tabs.ts` and the diagrams built by
+ * `remark-mermaid.ts`.
+ *
+ * Both scripts are inert on pages that use neither, so this can sit in the
+ * footer of every page. The Mermaid library is imported only when a diagram
+ * exists, and only once.
+ */
+---
+
+<script>
+  // Tabs produced by `remark-tabs.ts`. The chosen label is remembered, so
+  // picking Tx3 on one contract keeps Tx3 selected on the next.
+  const STORAGE_KEY = "doc-tabs";
+
+  const groups = [...document.querySelectorAll<HTMLElement>(".doc-tabs")];
+
+  const select = (group: HTMLElement, label: string) => {
+    const tabs = [
+      ...group.querySelectorAll<HTMLElement>(
+        ":scope > [role=tablist] > [role=tab]",
+      ),
+    ];
+    const target = tabs.find((t) => t.dataset.tab === label);
+    if (!target) return;
+    for (const tab of tabs) {
+      const active = tab === target;
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+      const panel = document.getElementById(
+        tab.getAttribute("aria-controls") ?? "",
+      );
+      if (panel) panel.hidden = !active;
+    }
+  };
+
+  const selectEverywhere = (label: string) => {
+    for (const group of groups) select(group, label);
+    try {
+      localStorage.setItem(STORAGE_KEY, label);
+    } catch {}
+  };
+
+  // Links such as the page's table of contents point into a panel that may be
+  // hidden; open it before the browser scrolls.
+  const reveal = (hash: string) => {
+    const id = decodeURIComponent(hash.slice(1));
+    const target = id ? document.getElementById(id) : null;
+    const panel = target?.closest<HTMLElement>(".doc-tabs > [role=tabpanel]");
+    if (!target || !panel?.hidden || !panel.dataset.tab) return;
+    selectEverywhere(panel.dataset.tab);
+    target.scrollIntoView();
+  };
+
+  for (const group of groups) {
+    const list = group.querySelector<HTMLElement>(":scope > [role=tablist]");
+    if (!list) continue;
+    list.addEventListener("click", (event) => {
+      const tab = (event.target as HTMLElement).closest<HTMLElement>(
+        "[role=tab]",
+      );
+      if (tab?.dataset.tab) selectEverywhere(tab.dataset.tab);
+    });
+    list.addEventListener("keydown", (event) => {
+      const step = ({ ArrowRight: 1, ArrowLeft: -1 } as Record<string, number>)[
+        event.key
+      ];
+      if (!step) return;
+      const tabs = [...list.querySelectorAll<HTMLElement>("[role=tab]")];
+      const current = tabs.indexOf(document.activeElement as HTMLElement);
+      if (current === -1) return;
+      event.preventDefault();
+      const next = tabs[(current + step + tabs.length) % tabs.length];
+      if (next.dataset.tab) selectEverywhere(next.dataset.tab);
+      next.focus();
+    });
+  }
+
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) for (const group of groups) select(group, saved);
+  } catch {}
+
+  if (location.hash) reveal(location.hash);
+  window.addEventListener("hashchange", () => reveal(location.hash));
+  document.addEventListener("click", (event) => {
+    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>(
+      "a[href^='#']",
+    );
+    if (link) reveal(link.hash);
+  });
+</script>
+
+<script>
+  // Mermaid blocks from `remark-mermaid.ts`. Loaded on demand because the
+  // library is large and only the usage guides have diagrams.
+  const blocks = [...document.querySelectorAll<HTMLElement>("pre.mermaid")];
+
+  if (blocks.length > 0) {
+    const css = getComputedStyle(document.documentElement);
+    const token = (name: string) => css.getPropertyValue(name).trim();
+    const { default: mermaid } = await import("mermaid");
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: "base",
+      fontFamily: token("--sl-font"),
+      // Keep the text legible; a wide diagram scrolls inside its frame.
+      flowchart: { useMaxWidth: false },
+      state: { useMaxWidth: false },
+      themeVariables: {
+        darkMode: true,
+        fontSize: "14px",
+        background: token("--diagram-canvas"),
+        primaryColor: token("--diagram-card"),
+        primaryBorderColor: token("--color-line-bright"),
+        primaryTextColor: token("--color-bone"),
+        secondaryColor: token("--diagram-card"),
+        tertiaryColor: token("--diagram-canvas"),
+        lineColor: token("--color-teal"),
+        textColor: token("--color-bone"),
+        labelBackgroundColor: token("--diagram-canvas"),
+        edgeLabelBackground: token("--diagram-canvas"),
+        transitionColor: token("--color-teal"),
+        transitionLabelColor: token("--color-muted"),
+        stateLabelColor: token("--color-bone"),
+        stateBkg: token("--diagram-card"),
+        compositeBackground: token("--diagram-canvas"),
+        innerEndBackground: token("--color-brand"),
+        specialStateColor: token("--color-brand"),
+      },
+    });
+    await mermaid.run({ nodes: blocks });
+  }
+</script>

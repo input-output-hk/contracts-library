@@ -62,7 +62,7 @@ vesting ends, the validator groups inputs and continuations by full address
 and inline datum. Each continuation must keep the required remainder, carry
 only ADA and listed assets, and have no reference script. The model's
 `chain_address_fixed` theorem preserves both credentials along a linked
-chain of accepted claims. [Validator](../../../onchain/lib/vesting/linear.ak) · [Chain theorem](MultiTx.lean#L162)
+chain of accepted claims. [Pinned validator logic](https://github.com/input-output-hk/contracts-library-aiken/blob/14845802e638f57c1a241a667fcc3fda1ba042fe/lib/contracts_library/vesting/linear.ak) · [Chain theorem](MultiTx.lean#L162)
 
 ## Properties
 
@@ -131,16 +131,18 @@ warnings are allowed. A missing catalogue theorem or a project proof using
 Follow the toolchain setup using Aiken `v1.1.24+bacbeb3`, Lean 4.24.0 and
 Z3 4.15.2. [Toolchain setup](../../README.md#build)
 
-1. Run the positive and expected-rejection Aiken tests from `onchain/`.
+1. Run the positive and expected-rejection Aiken tests from the root of the
+   pinned `contracts-library-aiken` v0.2.0 checkout.
+   [Pinned Aiken source](https://github.com/input-output-hk/contracts-library-aiken/tree/14845802e638f57c1a241a667fcc3fda1ba042fe)
 
    ```sh
-   aiken check --seed 20261119 --match-tests 'vesting/linear.{cancel_after_recovery_ok,rejects_cancel_before_recovery}'
+   aiken check --seed 20261119 --match-tests 'contracts_library/vesting/linear.{cancel_after_recovery_ok,rejects_cancel_before_recovery}'
    ```
 
    Both tests should pass. The second passes when the validator rejects the
-   premature cancellation. [Aiken test fixtures](../../../onchain/lib/vesting/linear.test.ak#L382-L392)
+   premature cancellation. [Aiken test fixtures](https://github.com/input-output-hk/contracts-library-aiken/blob/14845802e638f57c1a241a667fcc3fda1ba042fe/lib/contracts_library/vesting/linear.test.ak#L341-L351)
 
-2. Prepare the fixtures and build the Lean examples from `formal/`.
+2. Prepare the fixtures and build the Lean examples from this repository's `formal/` directory.
 
    ```sh
    just vesting-snapshot
