@@ -12,8 +12,10 @@
  */
 
 import {
+  type Asset,
   applyParamsToScript,
   type Data,
+  minCoin,
   mint,
   output,
   type PartEntry,
@@ -40,6 +42,41 @@ import {
 import type { SettingsDatum, SettingsParams } from "./types.js";
 
 const DEFAULT_MIN_UTXO_LOVELACE = 1_500_000n;
+
+/** Lovelace per byte of an output on mainnet, preprod and preview. */
+export const DEFAULT_COINS_PER_UTXO_SIZE = 4310;
+
+/**
+ * The Settings continuation of a Propose or Apply. It keeps the input's
+ * value, but tops the lovelace up to the new output's minimum when the new
+ * datum is bigger than the old one (the validator allows adding lovelace,
+ * I9). Without this, a Settings UTxO launched with the default 1.5 ADA can't
+ * take a proposal that grows its datum.
+ */
+function settingsContinuation(
+  utxo: UTxO,
+  datum: SettingsDatum,
+  coinsPerUtxoSize?: number,
+): PartEntry {
+  const params = {
+    label: SETTINGS_OUTPUT,
+    address: utxo.output.address,
+    datum: { type: "inline" as const, data: settingsDatumToData(datum) },
+  };
+  const draft = output({ ...params, value: utxo.output.amount });
+  const need = minCoin(draft, {
+    coinsPerUtxoSize: coinsPerUtxoSize ?? DEFAULT_COINS_PER_UTXO_SIZE,
+  });
+  const have = BigInt(
+    utxo.output.amount.find((a) => a.unit === "lovelace")?.quantity ?? "0",
+  );
+  if (need <= have) return draft;
+  const value: Asset[] = [
+    { unit: "lovelace", quantity: need.toString() },
+    ...utxo.output.amount.filter((a) => a.unit !== "lovelace"),
+  ];
+  return output({ ...params, value });
+}
 
 export const SETTINGS_TOKEN_NAME = "73657474696e6773"; // hex-encoded "settings"
 
@@ -153,6 +190,8 @@ export interface ProposeParams {
   applyDelay: number;
   /** Validity window in ms after `validFrom` (default `DEFAULT_PROPOSE_TTL_MS`). */
   ttlMs?: number;
+  /** Lovelace per byte, for topping the continuation up (default `DEFAULT_COINS_PER_UTXO_SIZE`). */
+  coinsPerUtxoSize?: number;
 }
 
 export function proposeParts(p: ProposeParams): PartEntry[] {
@@ -170,12 +209,7 @@ export function proposeParts(p: ProposeParams): PartEntry[] {
       script: p.script,
       redeemer: { data: (tx) => proposeRedeemer(tx.output(SETTINGS_OUTPUT)) },
     }),
-    output({
-      label: SETTINGS_OUTPUT,
-      address: p.settingsUtxo.output.address,
-      value: p.settingsUtxo.output.amount,
-      datum: { type: "inline", data: settingsDatumToData(newDatum) },
-    }),
+    settingsContinuation(p.settingsUtxo, newDatum, p.coinsPerUtxoSize),
     validity({ from: p.validFrom, until: timing.untilMs }),
   ];
 }
@@ -190,6 +224,8 @@ export interface ApplyParams {
   validFrom: number;
   authorizer?: ScriptAuthorizer;
   applyAuth: Credential;
+  /** Lovelace per byte, for topping the continuation up (default `DEFAULT_COINS_PER_UTXO_SIZE`). */
+  coinsPerUtxoSize?: number;
 }
 
 export function applyParts(p: ApplyParams): PartEntry[] {
@@ -214,12 +250,7 @@ export function applyParts(p: ApplyParams): PartEntry[] {
       script: p.script,
       redeemer: { data: (tx) => applyRedeemer(tx.output(SETTINGS_OUTPUT)) },
     }),
-    output({
-      label: SETTINGS_OUTPUT,
-      address: p.settingsUtxo.output.address,
-      value: p.settingsUtxo.output.amount,
-      datum: { type: "inline", data: settingsDatumToData(newDatum) },
-    }),
+    settingsContinuation(p.settingsUtxo, newDatum, p.coinsPerUtxoSize),
     validity({ from: p.validFrom }),
   ];
 }
