@@ -16,6 +16,7 @@ import {
   type Asset,
   applyParamsToScript,
   guard,
+  minCoin,
   mint,
   output,
   type PartEntry,
@@ -124,6 +125,16 @@ export interface WalletMintParams {
   registerScripts?: PlutusScript[];
   /** Network id of the wallet address: 0 for test networks, 1 for mainnet. */
   networkId?: 0 | 1;
+  /**
+   * Lovelace the new wallet holds. Defaults to 1.5 ADA, or the output's
+   * minimum when its datum needs more (a spender with initial state). More
+   * than the minimum funds the wallet in the transaction that creates it.
+   */
+  lovelace?: bigint;
+  /** Native tokens the new wallet holds, by unit (policy id + asset name). */
+  assets?: Record<string, bigint>;
+  /** Lovelace per byte, for the minimum (default 4310, as on mainnet, preprod and preview). */
+  coinsPerUtxoSize?: number;
 }
 
 export function walletMintParts(p: WalletMintParams): PartEntry[] {
@@ -143,16 +154,34 @@ export function walletMintParts(p: WalletMintParams): PartEntry[] {
       assets: { [p.walletTokenName]: 1n },
     }),
     spend.pubKey({ utxo: p.seedUtxo }),
-    output({
-      label: WALLET_OUTPUT,
-      address: smartWalletScriptAddress(p.script, p.networkId ?? 0),
-      value: {
-        lovelace: DEFAULT_MIN_UTXO_LOVELACE,
-        [policyId + p.walletTokenName]: 1n,
-      },
-      datum: { type: "inline", data: walletDatumToData(p.datum) },
-    }),
+    walletOutput(p, policyId),
   ];
+}
+
+function walletOutput(p: WalletMintParams, policyId: string): PartEntry {
+  if (p.lovelace !== undefined && p.lovelace < 0n) {
+    throw new Error("Invalid lovelace: must be non-negative");
+  }
+  const tokens = { ...p.assets, [policyId + p.walletTokenName]: 1n };
+  const params = {
+    label: WALLET_OUTPUT,
+    address: smartWalletScriptAddress(p.script, p.networkId ?? 0),
+    datum: { type: "inline" as const, data: walletDatumToData(p.datum) },
+  };
+  const need = minCoin(output({ ...params, value: tokens }), {
+    coinsPerUtxoSize: p.coinsPerUtxoSize ?? 4310,
+  });
+  const floor =
+    need > DEFAULT_MIN_UTXO_LOVELACE ? need : DEFAULT_MIN_UTXO_LOVELACE;
+  if (p.lovelace !== undefined && p.lovelace < need) {
+    throw new Error(
+      `The wallet output needs at least ${need} lovelace, got ${p.lovelace}`,
+    );
+  }
+  return output({
+    ...params,
+    value: { ...tokens, lovelace: p.lovelace ?? floor },
+  });
 }
 
 // ---------------------------------------------------- Deposit

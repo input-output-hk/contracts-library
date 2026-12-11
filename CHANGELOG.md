@@ -19,6 +19,21 @@ the version everywhere. Merge that, then push the tag.
 
 ## [Unreleased]
 
+### Added
+
+- `walletMintParts` takes `lovelace` and `assets`, so a wallet can be funded
+  in the transaction that creates it.
+
+### Fixed
+
+- `walletMintParts` no longer fixes the wallet output at 1.5 ADA: it defaults
+  to the output's minimum when the initial datum needs more (a spender with
+  initial state), instead of building an output the ledger rejects.
+- `proposeParts` and `applyParts` top the Settings continuation up to its
+  minimum lovelace when the new datum is bigger, as the validator allows (I9).
+  Before, a Settings UTxO launched with the default 1.5 ADA could not take a
+  proposal that grows its datum, such as adding a Smart Wallet signer.
+
 ## [0.2.0] - 2026-12-06
 
 ### Changed
